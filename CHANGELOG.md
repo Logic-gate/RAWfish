@@ -15,6 +15,12 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Texts: a long name at the top of the menu (the value under the finger)
+  no longer runs off the screen: it wraps, on up to three lines, and gets
+  smaller if need be. The same for the lines said over the viewfinder
+  (notices, the touch rule, the camera's start or error, the white
+  balance, storage, RAW failed, device profile, Σ): wrapped within the
+  image (patch 0573).
 - Menu: the settings band moves only sideways and stops at its ends (it
   floated under the finger, every way and past its ends); a swipe up on
   it, on a button too, still closes the menu. The menu's peek at the start

@@ -1597,6 +1597,9 @@ ApplicationWindow {
                 }
                 Label {
                     anchors.centerIn: parent
+                    // never wider than the image: wrapped, centred (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: !viewfinder.running
                     color: Theme.highlightColor
                     text: viewfinder.errorString.length > 0
@@ -1615,6 +1618,9 @@ ApplicationWindow {
                 // A notice (a bracket goes to the camera's JPEG), a few seconds.
                 Label {
                     anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter }
+                    // never wider than the image: wrapped, centred (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: page.noticeText !== "" && viewfinder.running
                     text: page.noticeText
                     color: "white"; font.pixelSize: Theme.fontSizeSmall
@@ -1636,6 +1642,9 @@ ApplicationWindow {
                 // The probe asked in Settings: the screen waits for it.
                 Label {
                     anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter }
+                    // never wider than the image: wrapped, centred (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: page.probing
                     text: qsTr("Probing the camera…")
                     color: "white"; font.pixelSize: Theme.fontSizeMedium
@@ -1644,6 +1653,9 @@ ApplicationWindow {
                 // The touch rule, two seconds after each tap or hold.
                 Label {
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.paddingLarge * 2 }
+                    // never wider than the image: wrapped, centred (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: page.touchHintShown && viewfinder.running
                     // (auto where a touch may not take the focus: simple mode, a
                     // scene, the automatic flash)
@@ -1658,6 +1670,9 @@ ApplicationWindow {
                 Label {
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.paddingLarge * 3 }
                     visible: page.fineShown !== "" && viewfinder.running
+                    // never wider than the image: wrapped (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                     font.pixelSize: Theme.fontSizeMedium; font.bold: true
                     color: page.fineShown === "warmth" ? page.warmthColor : page.tintColor
@@ -1953,6 +1968,9 @@ ApplicationWindow {
                 Label {
                     id: limitsNotice
                     anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.paddingLarge * 3 }
+                    // never wider than the image: wrapped, centred (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: text !== "" && limitsTimer.running
                     text: {
                         var l = String(viewfinder.caps.limits || "")
@@ -2003,6 +2021,9 @@ ApplicationWindow {
                 Label {
                     id: lowSpaceNotice
                     anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.paddingLarge * 3 }
+                    // never wider than the image: wrapped, centred (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: viewfinder.freeMb >= 0 && viewfinder.freeMb < 300
                     text: viewfinder.freeMb < 30 ? qsTr("Storage full: %1 MB left").arg(viewfinder.freeMb)
                                                  : qsTr("Storage almost full: %1 MB left").arg(viewfinder.freeMb)
@@ -2016,6 +2037,9 @@ ApplicationWindow {
                 Label {
                     id: rawFailNotice
                     anchors { bottom: limitsNotice.top; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.paddingSmall }
+                    // never wider than the image: wrapped, centred (patch 0573)
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: rawFailTimer.running
                     text: qsTr("RAW failed on this camera: back to JPEG")
                     color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
@@ -2033,6 +2057,10 @@ ApplicationWindow {
                     visible: page.stackSelected && !page.stacking
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
+                        // never wider than the image (the column takes its
+                        // width from its lines): wrapped, centred (patch 0573)
+                        width: viewfinderZone.width - 2 * Theme.paddingLarge
+                        wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                         text: qsTr("Σ stacking: experimental feature")
                         color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
                         style: Text.Outline; styleColor: "black"
@@ -2040,6 +2068,10 @@ ApplicationWindow {
                     // The Σ preview at its limits (see the user guide, "Σ").
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
+                        // never wider than the image (the column takes its
+                        // width from its lines): wrapped, centred (patch 0573)
+                        width: viewfinderZone.width - 2 * Theme.paddingLarge
+                        wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                         visible: text !== ""
                         text: exposure.pvTooDark ? qsTr("too dark to measure: ISO and time at their limits")
                             : exposure.pvDeficit > 0.05 ? qsTr("preview %1 EV darker than the photo: histogram too dark, meter compensated").arg(exposure.pvDeficit.toFixed(1))

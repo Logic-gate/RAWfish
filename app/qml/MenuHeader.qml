@@ -16,9 +16,15 @@ Item {
     // swipe was its own).
     signal swipedUp()
     function swipeUp() { hide(); swipedUp() }
+    // Never wider than the screen (patch 0573: a long name ran off both
+    // sides): wrapped on up to three lines within the header's box, and made
+    // smaller (down to the tiny size) when even that does not fit.
     Label {
         id: label
-        anchors.centerIn: parent
+        anchors { fill: parent; leftMargin: Theme.horizontalPageMargin; rightMargin: Theme.horizontalPageMargin }
+        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        wrapMode: Text.Wrap; maximumLineCount: 3
+        fontSizeMode: Text.Fit; minimumPixelSize: Theme.fontSizeTiny
         font { pixelSize: Theme.fontSizeExtraSmall; bold: true }
         color: Theme.highlightColor
         opacity: 0.0
