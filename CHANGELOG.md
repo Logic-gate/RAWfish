@@ -23,14 +23,16 @@ repository). Newest first.
   0563).
 - The lens distortion fix, by Matko Jun (GitHub PR #43, patch 0561).
   Straight lines stay straight (docs/LENS-DISTORTION.md): a new column of
-  the pull-down menu, "Lens fix" (off by default), corrects the lens
-  distortion in the viewfinder and in every JPG, with the camera's measured
-  lens profile. It shows most on the JP2's 18 mm, whose edges and corners
-  bend strongly; the 26 mm and the front camera bend less. The three
-  cameras of the JP2 are measured; on a camera without a profile nothing
-  is corrected, and the menu says so; on a phone with none (the Xperia
-  XA2 and 10 III today) the column is not shown. DNGs are never
-  touched. The picture is cropped by 1 to 2 % (no empty corners), the
+  the pull-down menu, "Lens fix" (on by default on the JP2's 18 mm, off
+  elsewhere: patch 0563 above), corrects the lens distortion in the
+  viewfinder and in every JPG, with the camera's measured lens profile. It
+  shows most on the JP2's 18 mm, whose edges and corners bend strongly;
+  the 26 mm and the front camera bend less. Measured: the
+  JP2's three cameras, the Xperia XA2's two and the Xperia 10 II's four
+  (with a new device profile for the 10 II); on a camera without a
+  profile nothing is corrected, and the menu says so; on a phone with
+  none (the Xperia 10 III today) the column is not shown. DNGs are never
+  touched. The picture is cropped by 1 to 3 % (no empty corners), the
   viewfinder showing exactly what the photo will; a touch on the corrected
   viewfinder focuses where the finger is.
 - How each photo is corrected: our JPG after the merge and the noise

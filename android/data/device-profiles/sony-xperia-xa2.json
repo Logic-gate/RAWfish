@@ -10,7 +10,11 @@
         "_hal_exposure_max_ns": 610665315,
         "observed_shutter_max_ns": 610665315
       },
-      "shading_file": "shading_sony-xperia-xa2_cam0_5984x3392.json"
+      "shading_file": "shading_sony-xperia-xa2_cam0_5984x3392.json",
+      "distortion_file": "distortion_sony-xperia-xa2-dual_cam0.json"
+    },{
+      "camera_id": "1",
+      "distortion_file": "distortion_sony-xperia-xa2-dual_cam1.json"
     }
   ]
 }
