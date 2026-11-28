@@ -702,9 +702,14 @@ Item {
     // the same list, and a list that does not change sends no signal.
     Connections { target: viewfinder; onCapsChanged: settleTimer.restart() }
 
-    // The band always opens on its left end (Mode first): it is wider than
-    // the screen, and it used to reopen wherever it had been left.
-    onVisibleChanged: if (visible) { band.cancelFlick(); band.contentX = 0 }
+    // The band reopens where it was left, for as long as the app runs
+    // (patch 0575; until then it always opened on its left end, Mode first).
+    // Its columns may have changed meanwhile (another camera, the simple
+    // mode): the place is kept within the band's ends.
+    onVisibleChanged: if (visible) {
+        band.cancelFlick()
+        band.contentX = Math.max(0, Math.min(band.contentX, band.contentWidth - band.width))
+    }
 
     // --- the overlay ---
     Rectangle { anchors.fill: parent; color: "black"; opacity: 0.6 }

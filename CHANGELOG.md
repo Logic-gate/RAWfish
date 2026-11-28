@@ -15,6 +15,8 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Menu: the settings band reopens where it was left (while the app runs),
+  no longer on its left end (patch 0575).
 - Texts: a long name at the top of the menu (the value under the finger)
   no longer runs off the screen: it wraps, on up to three lines, and gets
   smaller if need be. The same for the lines said over the viewfinder
