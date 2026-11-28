@@ -344,8 +344,14 @@ static const conf_key_t k_conf_keys[] = {
     { "internal", "knownFacing", "", "any",
         "" },
     { "internal", "menuDiscovered", "0", "list:0,1",
-        "The start's peek: the menu comes down a little and goes back up at the\n"
-        "start, until it has been opened once (then 1). 0 shows the peek again.\n"
+        "The menu's swipe handle: an arrow at the top of the image, \"swipe\" and\n"
+        "\"menu\" in turn, shown until the menu has been opened once (then 1).\n"
+        "0 shows the handle again.\n"
+        "                                              values: 0, 1            default 0\n" },
+    { "internal", "galleryDiscovered", "0", "list:0,1",
+        "The gallery's swipe handle: an arrow at the left of the image, \"swipe\"\n"
+        "and \"gallery\" in turn, shown until the gallery has been reached once\n"
+        "(then 1). 0 shows the handle again.\n"
         "                                              values: 0, 1            default 0\n" },
     { "internal", "captureSizeMap", NULL, "any",
         "Each camera's JPEG size, as last chosen on it (JSON, written by the app).\n" },

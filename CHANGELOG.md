@@ -15,6 +15,13 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Menu: the settings band moves only sideways and stops at its ends (it
+  floated under the finger, every way and past its ends); a swipe up on
+  it, on a button too, still closes the menu. The menu's peek at the start
+  (it came down a little and went back up) is replaced by swipe handles:
+  an arrow at the top of the image for the menu, one at the left for the
+  gallery, each with "swipe" and its name in turn, until it has been used
+  once (`menuDiscovered`, `galleryDiscovered`) (patch 0569).
 - Focus: held for every series, whatever the speed: our JPG of several
   frames, the camera's burst and the bracket x3 / x5 / x7 in jpg (until now
   only from 1/4 s). The continuous autofocus could move the lens between

@@ -158,7 +158,10 @@ Item {
         return " bracket=" + v
     }
     property string flash: "off"                   // off | auto | on | torch (if the camera has a flash)
-    property bool menuDiscovered: false            // the menu opened once: no peek at the start any more
+    // Opened once: their swipe handles (SwipeHandle.qml) are not shown any
+    // more. Set by the camera page; rawfish-ir.conf 0 brings a handle back.
+    property bool menuDiscovered: false            // the menu opened once
+    property bool galleryDiscovered: false         // the gallery reached once
     property int stackDenoise: 1                   // stack: frames multiplied then divided out (1, 2, 4)
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
     property string snapSize: ""                   // snap's JPEG size (WxH listed by the camera); "" = the largest 4:3 <= 5 Mpx
@@ -406,6 +409,7 @@ Item {
         jpgLoad()                                  // our JPG's processing: this camera's (per camera)
         stackDenoise = pick("stackDenoise", "1", ["1", "2", "4"]) * 1
         menuDiscovered = num("menuDiscovered", 0, 0, 1) === 1
+        galleryDiscovered = num("galleryDiscovered", 0, 0, 1) === 1
         gridOn = num("gridOn", 0, 0, 1) === 1
         lensFixLoad()                              // the lens fix: this camera's (per camera)
         levelRoll0 = num("levelRoll0", 0, -45, 45)
@@ -716,7 +720,11 @@ Item {
         onClicked: if (!swiped) menu.closeRequested()
     }
 
-    MenuHeader { id: header; anchors { top: parent.top; topMargin: Theme.paddingMedium; left: parent.left; right: parent.right } }
+    // An upward swipe on a value of the band (MenuColumn) closes the menu,
+    // as one outside the columns does: the columns say so through the header
+    // they all share (swipeUp), and the menu closes.
+    MenuHeader { id: header; anchors { top: parent.top; topMargin: Theme.paddingMedium; left: parent.left; right: parent.right }
+                 onSwipedUp: menu.closeRequested() }
 
     // The settings band, wider than the screen (RAWfish): drag it left/right;
     // the bar below shows where you are, like a scroll indicator.
@@ -724,15 +732,26 @@ Item {
         id: band
         anchors { top: header.bottom; left: parent.left; right: parent.right; bottom: bar.top; bottomMargin: Theme.paddingMedium }
         clip: true
-        // Horizontal scrolling of the band; an upward swipe on it closes the
-        // menu too: the band is made one pixel taller than its view so it can
-        // be dragged vertically, and pulling it up past a third of an item
-        // closes (it never really scrolls vertically).
-        flickableDirection: Flickable.AutoFlickDirection
-        boundsBehavior: Flickable.DragOverBounds
+        // Horizontal scrolling only, stopped at its two ends (patch 0569).
+        // Until then the band could be dragged every way and past its ends,
+        // springing back: it floated under the finger. It was made one pixel
+        // taller than its view so that an upward drag on it closed the menu;
+        // now the upward swipe is seen by the values themselves (MenuColumn)
+        // and, between them, by the area below.
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
         contentWidth: row.width + 2 * Theme.horizontalPageMargin
-        contentHeight: height + 1
-        onContentYChanged: if (draggingVertically && contentY > Theme.itemSizeSmall / 3) { cancelFlick(); contentY = 0; menu.closeRequested() }
+        contentHeight: height
+        // Between and under the columns: an upward swipe closes the menu (a
+        // sideways one is the band's: the Flickable takes it from here). A
+        // tap there does nothing, as before.
+        MouseArea {
+            width: band.contentWidth; height: band.height
+            property real startY: 0
+            property bool swiped: false
+            onPressed: { startY = mouse.y; swiped = false }
+            onPositionChanged: if (!swiped && startY - mouse.y > Theme.itemSizeSmall / 3) { swiped = true; menu.closeRequested() }
+        }
         readonly property real colW: Theme.iconSizeMedium + 2 * Theme.paddingMedium
         // The values one column can stack in the band's height: below it (a
         // landscape screen), a column spreads over two or more (MenuColumn).

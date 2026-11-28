@@ -893,7 +893,22 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     </message>
 </context>
 <context>
+    <name>SwipeHandle</name>
+    <message>
+        <source>swipe</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>rawfish-ir</name>
+    <message>
+        <source>menu</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>gallery</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <location filename="../qml/rawfish-ir.qml" line="+297"/>
         <source>Selfie</source>
@@ -1236,10 +1251,6 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     <message>
         <location line="+22"/>
         <source>Toggling to full auto.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Swipe down on the image: settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

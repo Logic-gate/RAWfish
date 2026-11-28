@@ -11,6 +11,11 @@ Item {
     height: Theme.itemSizeSmall
     function show(text) { label.text = text; label.opacity = 1.0; hold.stop() }
     function hide() { hold.restart() }
+    // An upward swipe that began on a value (MenuColumn): the menu that owns
+    // this header closes on it (patch 0569; the band floated before, and the
+    // swipe was its own).
+    signal swipedUp()
+    function swipeUp() { hide(); swipedUp() }
     Label {
         id: label
         anchors.centerIn: parent

@@ -451,11 +451,15 @@ ApplicationWindow {
             property string noticeText: ""                 // a line in the viewfinder for a few seconds
             property bool probing: false                   // the device profile being written (Settings asked)
             Timer { id: noticeTimer; interval: 3500; onTriggered: page.noticeText = "" }
-            // The start's peek, once the image is there: at the first frame
-            // (the caps come before it, when the viewfinder is not running yet:
-            // started from the caps, the peek never came -- 0447/0448).
-            Timer { id: menuPeekTimer; interval: 800; onTriggered: settingsMenu.peek() }
-            Connections { target: viewfinder; onRunningChanged: if (viewfinder.running) menuPeekTimer.restart() }
+            // The swipe handles (SwipeHandle.qml, in the viewfinder below):
+            // shown over the running image until the menu / the gallery has
+            // been opened once, never over a menu, a stack, the loupe, the
+            // probe or a line already said in the viewfinder (they would
+            // overlap it). They replace the menu's peek at the start (until
+            // patch 0569).
+            readonly property bool handlesAllowed: viewfinder.running && !settingsMenu.open && !page.stacking
+                                                   && !page.loupeOpen && !page.probing
+                                                   && page.noticeText === "" && !page.touchHintShown
             // The touch rule, said each time: a two-second line in the viewfinder.
             property bool touchHintShown: false
             Timer { id: touchHintTimer; interval: 2000; onTriggered: page.touchHintShown = false }
@@ -1361,6 +1365,12 @@ ApplicationWindow {
                 // Leaving the camera for the gallery: the gallery is put on the
                 // newest capture before it shows (Jolla's _positionViewAtBeginning).
                 onMovingChanged: if (moving && currentIndex === 1 && galleryLoader.item) galleryLoader.item.toNewest()
+                // The gallery reached once: its swipe handle is not shown any
+                // more (rawfish-ir.conf galleryDiscovered=0 brings it back).
+                onCurrentIndexChanged: if (currentIndex === 0 && !settingsMenu.galleryDiscovered) {
+                    settingsMenu.galleryDiscovered = true
+                    settingsMenu.save("galleryDiscovered", 1)
+                }
                 model: VisualItemModel {
                     Item {
                         id: galleryItem
@@ -1609,6 +1619,19 @@ ApplicationWindow {
                     text: page.noticeText
                     color: "white"; font.pixelSize: Theme.fontSizeSmall
                     style: Text.Outline; styleColor: "black"
+                }
+                // The swipe handles (page.handlesAllowed): the menu's at the
+                // top, an arrow down; the gallery's at the left, an arrow to
+                // the right. Pictures only: the swipes are made on the image.
+                SwipeHandle {
+                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.paddingMedium }
+                    name: qsTr("menu"); direction: "down"
+                    visible: page.handlesAllowed && !settingsMenu.menuDiscovered
+                }
+                SwipeHandle {
+                    anchors { left: parent.left; leftMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
+                    name: qsTr("gallery"); direction: "right"
+                    visible: page.handlesAllowed && !settingsMenu.galleryDiscovered
                 }
                 // The probe asked in Settings: the screen waits for it.
                 Label {
@@ -2248,23 +2271,10 @@ ApplicationWindow {
                 function settle(want) { open = want; y = want ? viewfinderZone.y : viewfinderZone.y - height }
                 onOpenChanged: {
                     y = open ? viewfinderZone.y : viewfinderZone.y - height
-                    if (open && !menuDiscovered) { menuDiscovered = true; save("menuDiscovered", 1) }   // found: no more peeks
+                    // found: its swipe handle is not shown any more
+                    // (rawfish-ir.conf menuDiscovered=0 brings it back)
+                    if (open && !menuDiscovered) { menuDiscovered = true; save("menuDiscovered", 1) }
                 }
-                // The start's peek (a user did not know there was a menu): until
-                // the menu has been opened once, it comes down a quarter of the
-                // image and goes back up, with a line saying how to open it.
-                // Once per start of the app, at the first caps with the image on;
-                // never over a stack, the loupe or a menu already open.
-                // rawfish-ir.conf menuDiscovered=0 brings it back.
-                property bool peeked: false
-                function peek() {
-                    if (peeked || menuDiscovered || open || page.stacking || page.loupe > 1.01) return
-                    peeked = true
-                    y = viewfinderZone.y - height * 0.75
-                    page.noticeText = qsTr("Swipe down on the image: settings"); noticeTimer.restart()
-                    menuPeekBack.restart()
-                }
-                Timer { id: menuPeekBack; interval: 1200; onTriggered: if (!settingsMenu.open) settingsMenu.settle(false) }
                 z: 6
                 visible: y > viewfinderZone.y - height
                 Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }

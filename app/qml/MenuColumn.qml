@@ -73,10 +73,21 @@ Column {
                 width: col.colW
                 height: Theme.iconSizeMedium + Theme.paddingMedium     // tight: a disc plus a little air
                 readonly property bool selected: modelData === col.current
-                onPressed: if (col.header) col.header.show(col.labelFor(modelData))
+                // An upward swipe that starts on a value closes the menu
+                // (through the header, MenuHeader.swipeUp) and picks nothing.
+                // The band scrolls only sideways (patch 0569): a sideways
+                // drag is the band's and never reaches here; an upward one
+                // stays with this item, so it is seen here.
+                property real pressY: 0
+                property bool swiped: false
+                onPressed: { pressY = mouse.y; swiped = false; if (col.header) col.header.show(col.labelFor(modelData)) }
+                onPositionChanged: if (!swiped && pressY - mouse.y > Theme.itemSizeSmall / 3) {
+                    swiped = true
+                    if (col.header) col.header.swipeUp()
+                }
                 onReleased: if (col.header) col.header.hide()
                 onCanceled: if (col.header) col.header.hide()
-                onClicked: col.tap(modelData)
+                onClicked: if (!swiped) col.tap(modelData)
                 Rectangle {                                   // armed: blinking red
                     anchors.centerIn: parent
                     width: Theme.iconSizeMedium + Theme.paddingSmall; height: width; radius: width / 2

@@ -35,6 +35,12 @@ is the exposure you get.
 | swipe down | opens the settings menu |
 | swipe left to right | opens the gallery (a clearly sideways swipe: a slanting downward one opens the menu instead) |
 
+Until the menu has been opened once, an arrow at the top of the image
+shows where to swipe for it, with "swipe" and "menu" in turn; the same at
+the left of the image for the gallery ("swipe", "gallery"). Each goes for
+good once it has been used (`menuDiscovered`, `galleryDiscovered` in
+`rawfish-ir.conf`: 0 brings it back).
+
 While the loupe is on, the menu and gallery swipes are off. After each
 touch or hold, a line recalls the rule for two seconds: "touch: focus · hold:
 exposure here".
@@ -223,8 +229,9 @@ you go back to the sensor's own zero ("factory").
 
 The image dims; the settings stand as columns of round buttons in a band wider
 than the screen: drag it left and right (the bar at the bottom shows where you
-are). Pressing a button shows its full name at the top. Tap outside the
-columns or swipe up to close.
+are); it moves only sideways and stops at its two ends. Pressing a button
+shows its full name at the top. Tap outside the columns, or swipe up
+anywhere on the menu (on a button too: nothing is picked then), to close.
 
 | Column | What it sets |
 |---|---|

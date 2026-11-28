@@ -898,7 +898,22 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
     </message>
 </context>
 <context>
+    <name>SwipeHandle</name>
+    <message>
+        <source>swipe</source>
+        <translation>glisser</translation>
+    </message>
+</context>
+<context>
     <name>rawfish-ir</name>
+    <message>
+        <source>menu</source>
+        <translation>menu</translation>
+    </message>
+    <message>
+        <source>gallery</source>
+        <translation>galerie</translation>
+    </message>
     <message>
         <location filename="../qml/rawfish-ir.qml" line="+297" />
         <source>Selfie</source>
@@ -1243,10 +1258,6 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
         <location line="+22" />
         <source>Toggling to full auto.</source>
         <translation>Passage en tout automatique.</translation>
-    </message>
-    <message>
-        <source>Swipe down on the image: settings</source>
-        <translation>Glisser vers le bas sur l&apos;image : réglages</translation>
     </message>
     <message>
         <location line="+1230" />
