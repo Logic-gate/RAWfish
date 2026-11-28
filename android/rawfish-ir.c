@@ -4936,7 +4936,10 @@ static void burst_focus_wait(void)
  * from FOCUS_FREEZE_NS up, the focus is held where the lens
  * is at the release, on the viewfinder and on the photo (AF off at that
  * lens position, the HOLD rule of set_focus), and the continuous AF comes
- * back after the photo (focus_thaw). A manual distance, a locked focus or a
+ * back after the photo (focus_thaw). A burst (the camera's JPEG burst, our
+ * merged JPG) and a stack are held the same way whatever their exposure
+ * (bursts since patch 0567): their frames are one series, at one focus.
+ * A manual distance, a locked focus or a
  * tap's single scan are not continuous: nothing to hold, nothing changes. */
 #define FOCUS_FREEZE_NS 250000000LL               /* 1/4 s and longer */
 static int focus_freeze_wanted(int64_t exposure_ns)
@@ -6867,8 +6870,17 @@ IR_API int indraw_burst(const char *const *paths, int n, int quality, int nr, in
     int rc;
     meter_quiesce();
     burst_focus_wait();                          /* the lens at its distance, a search over (0553) */
-    /* a long exposure: the continuous AF held for the whole burst (focus_freeze) */
-    if (focus_freeze_wanted(exposure_ns)) focus_freeze();
+    /* The continuous AF held for the whole burst, whatever the exposure
+     * (focus_freeze; from 1/4 s only until patch 0567): the frames of one
+     * burst are one series, taken at one focus. */
+    focus_freeze();
+    /* The burst's frames are copies of the still request, whose focus is
+     * the last single photo's (a continuous AF, often): given the
+     * viewfinder's focus, as our YUV burst's frames are, so that the held
+     * lens holds on the burst too, and a manual distance or a locked focus
+     * stays as it is. A single photo sets its own focus again
+     * (prepare_capture). */
+    copy_preview_focus(g.still_request);
     lens_note("before");
     rc = indraw_burst_impl(paths, n, quality, nr, edge, exposure_ns, iso, timeout_ms, out, out_size);
     lens_note("after");
@@ -9270,14 +9282,18 @@ static int indraw_yuv_burst_impl(int n, const float *ev, int64_t exposure_ns, in
     return got == n ? rc : (rc == IR_OK ? IR_ECAPTURE : rc);
 }
 
-/* A YUV burst (indraw_yuv_burst_impl): from 1/4 s a frame, the continuous
- * AF held for the whole burst (focus_freeze), and the lens in the log. */
+/* A YUV burst (indraw_yuv_burst_impl): the continuous AF held for the whole
+ * burst (focus_freeze), and the lens in the log. Held whatever the exposure
+ * since patch 0567 (from 1/4 s a frame only until then): the frames are
+ * merged into one JPG, so they must all be taken at one focus; at 1/33 s the
+ * HAL's AF moved the lens during an 8-frame burst (JP2, 27 Nov 2026,
+ * "moved 1.386 during the photo"). */
 IR_API int indraw_yuv_burst(int n, const float *ev, int64_t exposure_ns, int iso, int timeout_ms,
                             ir_yuv_t *frames, int64_t *timestamps, char *out, size_t out_size)
 {
     int rc;
     burst_focus_wait();                          /* the lens at its distance, a search over (0553) */
-    if (focus_freeze_wanted(exposure_ns)) focus_freeze();
+    focus_freeze();
     lens_note("before");
     rc = indraw_yuv_burst_impl(n, ev, exposure_ns, iso, timeout_ms, frames, timestamps, out, out_size);
     /* the DNG asked for this burst (indraw_yuv_dng_next) is used once: cleared

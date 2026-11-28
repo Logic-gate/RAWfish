@@ -95,11 +95,15 @@ closes, and writes the frames added so far with the exposure really reached.
 | `<metres>m nowait` / `inf nowait` (live only) | the same, returning at once instead of waiting for the lens (the controller's volume-key stepping) |
 | `<metres>m` (e.g. `0.5m`) | manual distance; mapped through the focus calibration when there is one. The command (or the photo carrying it) waits, at most 2 s (1.2 s until 0.3.11-551), until the lens is settled: stationary, the same position on two results in a row, and within 0.05 of the target in the HAL's units (0.5 until patch 0542, too wide at close range); not settled by then, it goes on all the same and the log's `lens` line says so |
 
-A photo from 1/4 s, a burst of such frames, and every stack are taken
-with the focus held: a continuous AF is turned off at the lens position of
-the release, on the viewfinder and on the photo, and comes back after the
-photo, so that the AF cannot move the lens during the exposure. A manual
-distance or a locked focus is left as it is. Each photo writes two `lens`
+A photo from 1/4 s, every burst (`burst`, `yuv` of several frames,
+whatever the exposure: from 1/4 s only until patch 0567) and every stack
+are taken with the focus held: a continuous AF is turned off at the lens
+position of the release, on the viewfinder and on the photo, and comes
+back after the photo, so that the AF cannot move the lens during the
+exposure, nor between the frames of one burst (an 8-frame JPG at 1/33 s
+on the JP2, 27 Nov 2026: the lens moved during the burst). A manual
+distance or a locked focus is left as it is; the camera's JPEG burst
+takes the viewfinder's focus, as our YUV burst does. Each photo writes two `lens`
 lines in the log (engine event `lensdiag`): the lens's position (HAL value
 and metres), whether it moves, how the wait for a distance ended and
 whether the focus is held, just before the submit; its position and how far

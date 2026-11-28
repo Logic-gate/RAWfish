@@ -15,6 +15,12 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Focus: held for every series, whatever the speed: our JPG of several
+  frames, the camera's burst and the bracket x3 / x5 / x7 in jpg (until now
+  only from 1/4 s). The continuous autofocus could move the lens between
+  the frames (an 8-frame JPG at 1/33 s on the JP2). The camera's burst now
+  takes the viewfinder's focus, as our JPG does. Docs: how long a JPG of
+  several frames takes at 50 Mpx (patch 0567).
 - Docs: the roadmap's notes on the branches trimmed (patch 0565).
 - Lens fix: kept per camera (its `[camera_N]` section, `lensFix`), on by
   default on the JP2's 18 mm and off on its other cameras (the device
