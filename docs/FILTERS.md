@@ -1,21 +1,20 @@
 # Filters
 
-A filter gives our JPG a look -- a film, a Polaroid, a bleach bypass -- just
+A filter gives our JPG a look -- a film, a Super 8, a bleach bypass -- just
 before it is compressed. Built in steps on a branch (patches 0571-0601),
-in main since patch 0603; this page says what exists now.
+in main since patch 0603; this page says what exists.
 
-| Step | What | State |
-|---|---|---|
-| 1 | the colour table (LUT) on our JPG | done (patch 0571) |
-| 2 | the filters' panel (a swipe from the right, icons and a strength slider) and its swipe handle | done (patch 0578) |
-| 3 | the LUT in the viewfinder (the interface's GPU) | done (patch 0579) |
-| 4 | effects: bleach bypass, vignette | done (patch 0581) |
-| 4b | effects: film grain, soft focus | done (patch 0583) |
-| 4c | a Super 8 film | done (patch 0584) |
-| 4d | light leaks (procedural) | done (patch 0586) |
-| 4e | sepia, toning, split toning | done (patch 0589) |
-| 5 | a white frame added around the picture, its width chosen | |
-| 6 | looks saved from the panel; a script that makes a LUT from a photo and its edited copy; example looks | example tables shipped (patch 0601) |
+| What | Patch |
+|---|---|
+| the colour table (LUT) on our JPG | 0571 |
+| the filters' panel (a swipe from the right, icons and a strength slider) and its swipe handle | 0578 |
+| the LUT in the viewfinder (the interface's GPU) | 0579 |
+| effects: bleach bypass, vignette | 0581 |
+| effects: film grain, soft focus | 0583 |
+| a Super 8 film | 0584 |
+| light leaks (procedural) | 0586 |
+| sepia, toning, split toning | 0589 |
+| example tables shipped | 0601 |
 
 What a filter touches: **our JPG only** (type jpg, the frames from the
 camera's YUV stream). Not snap (a utility shot stays neutral), not the
@@ -27,7 +26,8 @@ A LUT (3D lookup table) maps every colour to another. It holds any global
 colour edit -- curves, levels, saturation, colour balance, a channel mix, a
 toning -- whatever program made it, and nothing else: an edit that depends
 on the neighbouring pixels (blur, sharpening, grain, vignette, a brush or a
-mask) cannot be in a LUT. Those come as the filter's own effects (step 4).
+mask) cannot be in a LUT; some of those are the filter's own effects
+(below).
 
 ### Where the files go
 
@@ -142,7 +142,7 @@ so that a filter left on is not forgotten. Only when the filters apply
   and comes back; the colour planes (4:2:0) average their four pixels. An
   identity table changes nothing, even on colours outside the RGB cube.
 - About 0.2 s for 12.6 Mpx on two PC cores (measured; on the phone, with
-  more but slower cores, not yet measured).
+  more but slower cores, not measured).
 - The photo's description (ImageDescription, UserComment, XMP) ends with
   `; filter "NAME" at 100 %`, the Exif Software tag with `, filter`. With the
   detailed log, the file name carries `_lut-NAME` (letters, digits and

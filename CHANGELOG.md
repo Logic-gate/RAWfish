@@ -15,6 +15,8 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- docs/FILTERS.md says what exists, no more what may come: the list of
+  steps without its open ones (patch 0605).
 - Filters (patch 0603; built on a branch, patches 0571-0601;
   docs/FILTERS.md): looks for our JPG, shown in the viewfinder as the
   photo will get them. A swipe from right to left inside the image pulls
