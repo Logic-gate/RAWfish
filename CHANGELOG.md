@@ -6,7 +6,7 @@ engine's, with the app's and its "ui NN" badge alongside. Patch numbers
 refer to the patch series the changes were delivered as (kept outside the
 repository). Newest first.
 
-## Known issues (as of 0.3.11)
+## Known issues (as of 0.3.12)
 - At high ISO the viewfinder can show a fine "maze" pattern. Not the
   MediaTek 3DNR (tested 21 October 2026: the setting is applied and
   changes nothing visible, docs/VENDOR-TESTS.md); the viewfinder's own
@@ -14,7 +14,14 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## Since 0.3.11-557 (patches 0559–)
+## 0.3.12 (beta) — filters (patches 0559–0635)
+- The version 0.3.12 (patch 0635), the release of the builds that followed
+  0.3.11 (0.3.11-559 to 0.3.11-633, each installed as 0.3.11-NNN; the
+  last one published was 0.3.11-565). As at every new version, the app's
+  first start sets the earlier configuration and device-profile files
+  aside (~/.config/com.rawfish/rawfish-ir/backup-...); your settings are
+  carried into the new rawfish-ir.conf, except our JPG's processing of
+  each camera, which starts again at the new defaults.
 - Filters: the panel's descriptions of the effects shortened (patch 0633).
 - Our JPG on the JP2's 26 mm: the colour shading and vignetting fix. The
   camera leaves a red centre (+11 to +19 % red, fading out by half the
