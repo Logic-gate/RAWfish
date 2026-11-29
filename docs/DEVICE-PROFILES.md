@@ -332,7 +332,7 @@ cause can be looked for and a shipped profile written.
   (1) or off (0, also when absent) on this camera while the user has not
   chosen for it (`lensFix=default` in its `[camera_N]`;
   `docs/LENS-DISTORTION.md`). 1 on the JP2's 18 mm.
-- `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W array=WxH"`
+- `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W vig=V1,V2,... vignette=G array=WxH"`
   (0.3.11, patch 0617): the colour shading fix of our JPG (and snap) on
   this camera, applied while `jpgColourFix=1` in `rawfish-ir.conf`
   (`[shooting]`, the default; the CLI's `colourfix on|off`). `red=`: the
@@ -341,7 +341,12 @@ cause can be looked for and a shipped profile written.
   2 to 32 values, as `scripts/jpg-shading-measure.py` prints them
   (`docs/LENS-SHADING.md`); `strength=`: the part removed, 0..100 (100 by
   default); `warmth=`: the whole picture's red/blue ratio changed by
-  -50..50 % (0 by default); `array=`: the active array the photo's field
+  -50..50 % (0 by default); `vig=` (patch 0627): the light's fall on the
+  same flat fields (the luminance, % of the centre's), on the same kind
+  of rings; `vignette=`: the part of that fall evened out, 0..100 in log
+  terms (100 by default), never by brightening -- the darkest place keeps
+  its light and the rest is darkened towards it, so that no noise is
+  lifted in the corners and nothing pushed to clipping; `array=`: the active array the photo's field
   is given in, so that a zoomed or 16:9 photo is corrected where its
   pixels were on the sensor (absent: the photo is taken as the whole
   array). The rings are joined by a smooth curve (patch 0625; straight
@@ -351,14 +356,17 @@ cause can be looked for and a shipped profile written.
   clipped highlights stay white. Applied
   after the merge and the noise filters, before the lens fix; the
   viewfinder is drawn with the same correction (the CLI's `colourfix`
-  event; a polynomial of the red factor in its shader), so that it shows
+  event; polynomials of the red factor and the vignetting's in its shader), so that it shows
   what the photo will; not the camera's JPEG or the DNG. A description that cannot be
   read is logged and nothing is corrected. The JP2's 26 mm has one (its
   red centre halved, the picture warmed to match the 18 mm better:
   `strength=50 warmth=11`, +10 % red/blue once the centre's red is gone;
   the rings the average of four flat fields taken without the fix -- a
   grey diffuser in daylight and in lamplight, a white wall, an opal
-  plexiglass -- 29 Nov 2026).
+  plexiglass -- 29 Nov 2026; and half its vignetting, `vignette=50`: the
+  light falls to 57 % in the corners (the diffuser's two and the
+  plexiglass, held on the lens: the lens alone), so the centre is
+  darkened x 0.755, -0.4 EV, the corners left as they were).
 
 The shipped profile of the Xperia 10 III used `"streams": "exclusive"` on
 both cameras until 0.3.9-495: the driver's deaths came from the binned

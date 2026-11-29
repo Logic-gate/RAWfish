@@ -14,29 +14,28 @@
  * bent at each ring, and on a smooth surface the bends showed as rings),
  * flat at the centre (the cast is round: mirrored there), held beyond the
  * first ring and the last. */
-static double ring_at(const colourfix_t *cf, int i)
+static double ring_at(const float *v, int n, int i)
 {
-    const int n = cf->rings;
     if (i < 0) i = -i;                       /* mirrored about the centre */
     if (i > n - 1) i = n - 1;
-    return cf->red_pct[i];
+    return v[i];
 }
-static double red_at(const colourfix_t *cf, double r)
+static double curve_at(const float *v, int n, double r)
 {
-    const int n = cf->rings;
     double pos, t, p0, p1, m0, m1;
     int i;
     if (n <= 0) return 0.0;
     pos = r * n - 0.5;                       /* ring i is centred at (i + 0.5) / n */
-    if (pos <= 0.0) return cf->red_pct[0] / 100.0;
-    if (pos >= n - 1) return cf->red_pct[n - 1] / 100.0;
+    if (pos <= 0.0) return v[0];
+    if (pos >= n - 1) return v[n - 1];
     i = (int)pos; t = pos - i;
-    p0 = ring_at(cf, i); p1 = ring_at(cf, i + 1);
-    m0 = (p1 - ring_at(cf, i - 1)) / 2.0;    /* 0 at the first ring: flat at the centre */
-    m1 = (ring_at(cf, i + 2) - p0) / 2.0;
-    return ((2 * t * t * t - 3 * t * t + 1) * p0 + (t * t * t - 2 * t * t + t) * m0
-            + (-2 * t * t * t + 3 * t * t) * p1 + (t * t * t - t * t) * m1) / 100.0;
+    p0 = ring_at(v, n, i); p1 = ring_at(v, n, i + 1);
+    m0 = (p1 - ring_at(v, n, i - 1)) / 2.0;  /* 0 at the first ring: flat at the centre */
+    m1 = (ring_at(v, n, i + 2) - p0) / 2.0;
+    return (2 * t * t * t - 3 * t * t + 1) * p0 + (t * t * t - 2 * t * t + t) * m0
+           + (-2 * t * t * t + 3 * t * t) * p1 + (t * t * t - t * t) * m1;
 }
+static double red_at(const colourfix_t *cf, double r) { return curve_at(cf->red_pct, cf->rings, r) / 100.0; }
 
 /* The tables from the values read. */
 static void build(colourfix_t *cf)
@@ -51,6 +50,24 @@ static void build(colourfix_t *cf)
         cf->red_lut[i] = (float)pow(lin, 1.0 / 2.2);
     }
     cf->blue = (float)pow(1.0 / sqrt(w), 1.0 / 2.2);
+    /* the vignetting (patch 0627): the light falling to v (fraction of the
+     * centre's) evened out by `vignette` in log terms, never brightening --
+     * the darkest place keeps its light, the rest is darkened towards it
+     * (no noise lifted in the corners, nothing pushed to clipping) */
+    {
+        const double sv = cf->vig_rings > 0 ? cf->vignette / 100.0 : 0.0;
+        double vmin = 1e9;
+        for (i = 0; i < COLOURFIX_LUT; ++i) {
+            const double v = curve_at(cf->vig_pct, cf->vig_rings, sqrt((double)i / (COLOURFIX_LUT - 1))) / 100.0;
+            if (v < vmin) vmin = v;
+        }
+        for (i = 0; i < COLOURFIX_LUT; ++i) {
+            double v = curve_at(cf->vig_pct, cf->vig_rings, sqrt((double)i / (COLOURFIX_LUT - 1))) / 100.0;
+            if (sv <= 0.0 || vmin <= 0.0) { cf->lum_lut[i] = 1.0f; continue; }
+            if (v < vmin) v = vmin;
+            cf->lum_lut[i] = (float)pow(pow(v / vmin, -sv), 1.0 / 2.2);
+        }
+    }
 }
 
 int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
@@ -58,6 +75,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
     char buf[1024], *save = NULL, *tok;
     memset(cf, 0, sizeof *cf);
     cf->strength = 100;
+    cf->vignette = 100;
     if (err && errn) err[0] = '\0';
     if (!spec || strlen(spec) >= sizeof buf) { if (err) snprintf(err, errn, "missing or too long"); return -1; }
     snprintf(buf, sizeof buf, "%s", spec);
@@ -78,6 +96,25 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
                 else if (*p) { if (err) snprintf(err, errn, "red=: numbers separated by commas"); memset(cf, 0, sizeof *cf); return -1; }
             }
             if (cf->rings < 2) { if (err) snprintf(err, errn, "red=: at least 2 rings"); memset(cf, 0, sizeof *cf); return -1; }
+        } else if (!strncmp(tok, "vig=", 4)) {
+            const char *p = tok + 4;
+            cf->vig_rings = 0;
+            while (*p) {
+                double v = strtod(p, &e);
+                if (e == p || v < 5.0 || v > 200.0 || cf->vig_rings >= COLOURFIX_RINGS_MAX) {
+                    if (err) snprintf(err, errn, "vig=: values from 5 to 200, at most %d", COLOURFIX_RINGS_MAX);
+                    memset(cf, 0, sizeof *cf); return -1;
+                }
+                cf->vig_pct[cf->vig_rings++] = (float)v;
+                p = e;
+                if (*p == ',') ++p;
+                else if (*p) { if (err) snprintf(err, errn, "vig=: numbers separated by commas"); memset(cf, 0, sizeof *cf); return -1; }
+            }
+            if (cf->vig_rings < 2) { if (err) snprintf(err, errn, "vig=: at least 2 rings"); memset(cf, 0, sizeof *cf); return -1; }
+        } else if (!strncmp(tok, "vignette=", 9)) {
+            long v = strtol(tok + 9, &e, 10);
+            if (e == tok + 9 || *e || v < 0 || v > 100) { if (err) snprintf(err, errn, "vignette=: 0..100"); memset(cf, 0, sizeof *cf); return -1; }
+            cf->vignette = (int)v;
         } else if (!strncmp(tok, "strength=", 9)) {
             long v = strtol(tok + 9, &e, 10);
             if (e == tok + 9 || *e || v < 0 || v > 100) { if (err) snprintf(err, errn, "strength=: 0..100"); memset(cf, 0, sizeof *cf); return -1; }
@@ -92,16 +129,16 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
                 memset(cf, 0, sizeof *cf); return -1;
             }
         } else {
-            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, array=)", tok);
+            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, vig=, vignette=, array=)", tok);
             memset(cf, 0, sizeof *cf); return -1;
         }
     }
     build(cf);
-    cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0;
+    cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0 || (cf->vig_rings > 0 && cf->vignette > 0);
     return 0;
 }
 
-void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb)
+void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb, float *kl)
 {
     int i;
     if (r2 < 0.0f) r2 = 0.0f;
@@ -109,14 +146,26 @@ void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb)
     i = (int)(r2 * (COLOURFIX_LUT - 1) + 0.5f);
     *kr = cf->red_lut[i];
     *kb = cf->blue;
+    *kl = cf->lum_lut[i];
 }
 
+static double poly_fit(const float *lut, double c[8]);
 double colourfix_poly(const colourfix_t *cf, double c[8])
+{
+    memset(c, 0, 8 * sizeof c[0]);
+    if (!cf || !cf->on) return -1.0;
+    return poly_fit(cf->red_lut, c);
+}
+double colourfix_poly_lum(const colourfix_t *cf, double c[8])
+{
+    memset(c, 0, 8 * sizeof c[0]);
+    if (!cf || !cf->on) return -1.0;
+    return poly_fit(cf->lum_lut, c);
+}
+static double poly_fit(const float *lut, double c[8])
 {
     double a[8][9], err = 0.0;
     int i, j, k;
-    memset(c, 0, 8 * sizeof c[0]);
-    if (!cf || !cf->on) return -1.0;
     memset(a, 0, sizeof a);
     for (k = 0; k < COLOURFIX_LUT; ++k) {        /* the normal equations, in t (well conditioned) */
         const double t = 2.0 * k / (COLOURFIX_LUT - 1) - 1.0;
@@ -125,7 +174,7 @@ double colourfix_poly(const colourfix_t *cf, double c[8])
         for (i = 1; i < 8; ++i) p[i] = p[i - 1] * t;
         for (i = 0; i < 8; ++i) {
             for (j = 0; j < 8; ++j) a[i][j] += p[i] * p[j];
-            a[i][8] += p[i] * cf->red_lut[k];
+            a[i][8] += p[i] * lut[k];
         }
     }
     for (i = 0; i < 8; ++i) {                    /* Gauss-Jordan, partial pivoting */
@@ -145,7 +194,7 @@ double colourfix_poly(const colourfix_t *cf, double c[8])
         const double t = 2.0 * k / (COLOURFIX_LUT - 1) - 1.0;
         double v = 0.0;
         for (i = 7; i >= 0; --i) v = v * t + c[i];
-        if (fabs(v - cf->red_lut[k]) > err) err = fabs(v - cf->red_lut[k]);
+        if (fabs(v - lut[k]) > err) err = fabs(v - lut[k]);
     }
     return err;
 }
@@ -165,6 +214,12 @@ void colourfix_words(const colourfix_t *cf, char *out, size_t n)
         if (l < n) l += (size_t)snprintf(out + l, n - l, " ");
     }
     if (l < n) l += (size_t)snprintf(out + l, n - l, "strength=%d warmth=%d", cf->strength, cf->warmth);
+    if (cf->vig_rings > 0 && l < n) {
+        l += (size_t)snprintf(out + l, n - l, " vig=");
+        for (i = 0; i < cf->vig_rings && l < n; ++i)
+            l += (size_t)snprintf(out + l, n - l, "%s%.2f", i ? "," : "", cf->vig_pct[i]);
+        if (l < n) l += (size_t)snprintf(out + l, n - l, " vignette=%d", cf->vignette);
+    }
     if (l < n && cf->aw > 0) snprintf(out + l, n - l, " array=%dx%d", cf->aw, cf->ah);
 }
 
@@ -213,21 +268,23 @@ static void *apply_job(void *arg)
             const double ax = (2.0 * bx + 1.0) * j->sx + j->ox;
             const float u = up[bx] - 128.0f, v = vp[bx] - 128.0f;
             const float cr = 1.402f * v, cg = -0.344136f * u - 0.714136f * v, cb = 1.772f * u;
-            float kr, kb, du = 0.0f, dv = 0.0f;
-            colourfix_factors(j->cf, (float)((ax * ax + ay2) * j->inv_d2), &kr, &kb);
-            kr -= 1.0f; kb -= 1.0f;
+            float kr, kb, kl, du = 0.0f, dv = 0.0f;
+            colourfix_factors(j->cf, (float)((ax * ax + ay2) * j->inv_d2), &kr, &kb, &kl);
+            kr = kr * kl - 1.0f; kb = kb * kl - 1.0f; kl -= 1.0f;   /* the changes: colour and vignetting */
             for (dy = 0; dy < 2; ++dy) {
                 uint8_t *yp = f->y + (size_t)(by * 2 + dy) * f->w + bx * 2;
                 for (dx = 0; dx < 2; ++dx) {
                     const float yv = yp[dx];
                     const float r = clamp255(yv + cr), g = clamp255(yv + cg), b = clamp255(yv + cb);
                     const float m = r > g ? (r > b ? r : b) : (g > b ? g : b);
-                    const float fade = 1.0f - smoothstepf(0.85f * 255.0f, 255.0f, m);   /* highlights stay white */
-                    const float dr = r * kr * fade, db = b * kb * fade;
-                    const float dyv = 0.299f * dr + 0.114f * db;
+                    /* highlights stay white, as a lens's vignetting leaves
+                     * what the sensor clipped clipped */
+                    const float fade = 1.0f - smoothstepf(0.85f * 255.0f, 255.0f, m);
+                    const float dr = r * kr * fade, dg = g * kl * fade, db = b * kb * fade;
+                    const float dyv = 0.299f * dr + 0.587f * dg + 0.114f * db;
                     yp[dx] = to_byte(yv + dyv + (dyv != 0.0f ? dither((uint32_t)(bx * 2 + dx), (uint32_t)(by * 2 + dy), 0u) : 0.0f));
-                    du += -0.168736f * dr + 0.5f * db;
-                    dv += 0.5f * dr - 0.081312f * db;
+                    du += -0.168736f * dr - 0.331264f * dg + 0.5f * db;
+                    dv += 0.5f * dr - 0.418688f * dg - 0.081312f * db;
                 }
             }
             if (du != 0.0f) up[bx] = to_byte(up[bx] + du * 0.25f + dither((uint32_t)bx, (uint32_t)by, 1u));

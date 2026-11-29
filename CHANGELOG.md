@@ -15,6 +15,11 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Our JPG on the JP2's 26 mm: half its vignetting evened out, by
+  darkening the centre (0.4 EV) rather than brightening the corners (no
+  noise lifted there, nothing pushed to clipping); the viewfinder shows
+  it too. A device profile's `jpg_colour_fix` takes `vig=` and
+  `vignette=`; `jpgColourFix=0` turns it off with the rest (patch 0627).
 - Our JPG on the JP2's 26 mm: the colour shading fix made faint rings
   around the centre (its correction rounded by whole levels, and the
   JPEG's coarse steps on slow colour changes); gone. Its profile is now

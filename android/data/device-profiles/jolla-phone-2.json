@@ -23,8 +23,8 @@
         "jpg_moire": 0,
         "jpg_luma_nr": 2,
         "jpg_sharpen": 2,
-        "_jpg_colour_fix_note": "Measured with scripts/jpg-shading-measure.py on four flat fields taken without the fix (29 Nov 2026): a grey diffuser under daylight and under lamplight, a white wall, an opal plexiglass. Our JPG's centre is red (R/G +11 to +19 % over the median, +14.7 on average, fading out by half the radius), its edges a little green (-2 to -3 %); the ring values are the four's average. Half of it is removed (strength 50, the user's choice), and the whole picture warmed so that it matches the 18 mm better: warmth 11 nets +10 % R/B once the centre's red is gone.",
-        "jpg_colour_fix": "red=+14.7,+13.6,+10.1,+5.2,+0.3,-2.6,-2.9,-2.2,-1.9,-0.5 strength=50 warmth=11 array=4096x3072",
+        "_jpg_colour_fix_note": "Measured with scripts/jpg-shading-measure.py on four flat fields taken without the fix (29 Nov 2026): a grey diffuser under daylight and under lamplight, a white wall, an opal plexiglass. Our JPG's centre is red (R/G +11 to +19 % over the median, +14.7 on average, fading out by half the radius), its edges a little green (-2 to -3 %); the ring values are the four's average. Half of it is removed (strength 50, the user's choice), and the whole picture warmed so that it matches the 18 mm better: warmth 11 nets +10 % R/B once the centre's red is gone. The vignetting (vig, luminance % of the centre, on the diffuser's two and the plexiglass, held on the lens: the lens alone) falls to 57 % in the corners; half of it is evened out by darkening the centre (vignette 50: x 0.755, -0.4 EV), never by brightening the corners (the user's choice, 29 Nov 2026).",
+        "jpg_colour_fix": "red=+14.7,+13.6,+10.1,+5.2,+0.3,-2.6,-2.9,-2.2,-1.9,-0.5 strength=50 warmth=11 vig=100,98.6,95.4,91.0,85.5,79.2,72.5,66.2,61.3,57.0 vignette=50 array=4096x3072",
         "_hal_exposure_max_ns": 16000000000,
         "observed_shutter_max_ns": 500000000
       },

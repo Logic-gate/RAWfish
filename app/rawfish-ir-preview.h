@@ -590,6 +590,7 @@ private:
      * (m_cfix.on 0: none); its red factor as a polynomial for the shader. */
     colourfix_t m_cfix;
     double m_cfixPoly[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    double m_cfixLum[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };   /* the vignetting's factor (patch 0627) */
     bool m_lensOn = false;
     ld_model_t m_lensModel;
     int m_lensGen = 0;

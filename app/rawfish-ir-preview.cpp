@@ -1453,10 +1453,11 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         memset(&cf, 0, sizeof cf);
         if (f.value("state") == "on") {
             QByteArray spec;
-            for (const char *k : { "red", "strength", "warmth", "array" })
+            for (const char *k : { "red", "strength", "warmth", "vig", "vignette", "array" })
                 if (f.contains(k)) spec += QByteArray(k) + '=' + f.value(k) + ' ';
             char err[160];
-            if (colourfix_parse(spec.constData(), &cf, err, sizeof err) || colourfix_poly(&cf, m_cfixPoly) < 0.0)
+            if (colourfix_parse(spec.constData(), &cf, err, sizeof err) || colourfix_poly(&cf, m_cfixPoly) < 0.0
+                || colourfix_poly_lum(&cf, m_cfixLum) < 0.0)
                 memset(&cf, 0, sizeof cf);
         }
         if (cf.on || m_cfix.on) { m_cfix = cf; update(); }
@@ -2840,6 +2841,7 @@ struct LutDraw {
     float cfMap[4] = { 0, 0, 0, 0 };
     float cfPoly[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
     float cfBlue = 1.0f;
+    float cfLum[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };   /* patch 0627: the vignetting's factor, the same way */
 };
 
 /* The GLSL of the table, appended to a frame shader's (whose main() then
@@ -3045,15 +3047,16 @@ static const char kLutGlsl[] =
         "uniform LUTP vec4 cfP0;\n"
         "uniform LUTP vec4 cfP1;\n"
         "uniform mediump float cfBlue;\n"
+        "uniform LUTP vec4 cfL0;\n"                  /* the vignetting's factor (patch 0627) */
+        "uniform LUTP vec4 cfL1;\n"
         "mediump vec3 colourFix(mediump vec3 c, LUTP vec2 f) {\n"
         "    LUTP vec2 d = f * cfMap.xy + cfMap.zw;\n"
         "    LUTP float t = clamp(2.0 * dot(d, d) - 1.0, -1.0, 1.0);\n"
         "    LUTP float kr = ((((((cfP1.w * t + cfP1.z) * t + cfP1.y) * t + cfP1.x) * t + cfP0.w) * t + cfP0.z) * t + cfP0.y) * t + cfP0.x;\n"
+        "    LUTP float kl = ((((((cfL1.w * t + cfL1.z) * t + cfL1.y) * t + cfL1.x) * t + cfL0.w) * t + cfL0.z) * t + cfL0.y) * t + cfL0.x;\n"
         "    c = clamp(c, 0.0, 1.0);\n"
         "    mediump float fade = 1.0 - smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)));\n"
-        "    c.r += c.r * (kr - 1.0) * fade;\n"
-        "    c.b += c.b * (cfBlue - 1.0) * fade;\n"
-        "    return c;\n"
+        "    return c + c * (vec3(kr * kl, kl, cfBlue * kl) - 1.0) * fade;\n"
         "}\n"
         "mediump vec3 lookApply(mediump vec3 c, LUTP vec2 t) {\n"
         "    LUTP vec2 f = (t - frameSub.xy) / frameSub.zw;\n"
@@ -3118,7 +3121,7 @@ struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = 
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
                  grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
-                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1; };
+                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, cfl0 = -1, cfl1 = -1; };
 static LutLocs lutLocate(QOpenGLShaderProgram *prog)
 {
     LutLocs l;
@@ -3158,6 +3161,8 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.cfp0 = prog->uniformLocation("cfP0");
     l.cfp1 = prog->uniformLocation("cfP1");
     l.cfblue = prog->uniformLocation("cfBlue");
+    l.cfl0 = prog->uniformLocation("cfL0");
+    l.cfl1 = prog->uniformLocation("cfL1");
     l.tntone = prog->uniformLocation("tnTone");
     l.spshadow = prog->uniformLocation("spShadow");
     l.splight = prog->uniformLocation("spLight");
@@ -3224,6 +3229,8 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         prog->setUniformValue(loc.cfp0, QVector4D(d.cfPoly[0], d.cfPoly[1], d.cfPoly[2], d.cfPoly[3]));
         prog->setUniformValue(loc.cfp1, QVector4D(d.cfPoly[4], d.cfPoly[5], d.cfPoly[6], d.cfPoly[7]));
         prog->setUniformValue(loc.cfblue, d.cfBlue);
+        prog->setUniformValue(loc.cfl0, QVector4D(d.cfLum[0], d.cfLum[1], d.cfLum[2], d.cfLum[3]));
+        prog->setUniformValue(loc.cfl1, QVector4D(d.cfLum[4], d.cfLum[5], d.cfLum[6], d.cfLum[7]));
     }
     /* the film grain (patch 0611): its tile on the unit after the table's */
     prog->setUniformValue(loc.grtex, unit + 1);
@@ -3724,7 +3731,7 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         }
         lutDraw.cfix = true;
         lutDraw.cfMap[0] = float(mx); lutDraw.cfMap[1] = float(my); lutDraw.cfMap[2] = float(ox); lutDraw.cfMap[3] = float(oy);
-        for (int i = 0; i < 8; ++i) lutDraw.cfPoly[i] = float(m_cfixPoly[i]);
+        for (int i = 0; i < 8; ++i) { lutDraw.cfPoly[i] = float(m_cfixPoly[i]); lutDraw.cfLum[i] = float(m_cfixLum[i]); }
         lutDraw.cfBlue = m_cfix.blue;
     }
     /* the frame through the filter's materials when anything is on: the

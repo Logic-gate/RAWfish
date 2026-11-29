@@ -34,7 +34,7 @@ int main(void)
 {
     colourfix_t cf;
     char err[160];
-    float kr, kb;
+    float kr, kb, kl;
     ir_yuv_t f;
 
     /* reading */
@@ -51,12 +51,12 @@ int main(void)
 
     /* the factors: half the centre's +17.9 % removed, half the edge's -2 % given back, the warmth */
     colourfix_parse("red=+17.9,+16.4,+12.4,+6.5,+1.1,-1.9,-2.6,-2.0,-1.8,-0.5 strength=50", &cf, err, sizeof err);
-    colourfix_factors(&cf, 0.0f, &kr, &kb);
+    colourfix_factors(&cf, 0.0f, &kr, &kb, &kl);
     CHECK(fabsf(kr - (float)pow(pow(1.179, -0.5), 1 / 2.2)) < 0.002f && fabsf(kb - 1.0f) < 1e-6f, "centre: kr %.4f kb %.4f", kr, kb);
-    colourfix_factors(&cf, 0.65f * 0.65f, &kr, &kb);
+    colourfix_factors(&cf, 0.65f * 0.65f, &kr, &kb, &kl);
     CHECK(kr > 1.0f && kr < 1.01f, "edge (r 0.65): a little red back, kr %.4f", kr);
     colourfix_parse("warmth=10", &cf, err, sizeof err);
-    colourfix_factors(&cf, 0.5f, &kr, &kb);
+    colourfix_factors(&cf, 0.5f, &kr, &kb, &kl);
     CHECK(fabsf(kr * kr / 1.0f - (float)pow(sqrt(1.1), 2 / 2.2)) < 0.002f && fabsf(kb - (float)pow(1 / sqrt(1.1), 1 / 2.2)) < 1e-4f,
           "warmth 10: kr %.4f kb %.4f", kr, kb);
     {   /* in linear light, R/B grows by 10 % */
@@ -115,8 +115,43 @@ int main(void)
         colourfix_words(&cf, words, sizeof words);
         CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.rings == 10 && back.strength == 50 &&
               back.warmth == 10 && back.aw == 4096 && fabsf(back.red_pct[0] - 17.9f) < 0.01f, "words read back: %s", words);
+        colourfix_parse("red=5,0 vig=100,60 vignette=40", &cf, err, sizeof err);
+        colourfix_words(&cf, words, sizeof words);
+        CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.vig_rings == 2 && back.vignette == 40 &&
+              fabsf(back.vig_pct[1] - 60.0f) < 0.01f, "vignetting words read back: %s", words);
         memset(&back, 0, sizeof back);
         CHECK(colourfix_poly(&back, c) < 0.0, "off: no polynomial");
+    }
+
+    /* the vignetting (patch 0627): the darkest place kept, the centre
+     * darkened by fall^strength, never brightened; a grey frame darker in
+     * the middle than at the corner, the corner unchanged */
+    {
+        double c[8];
+        CHECK(colourfix_parse("vig=100,98.6,95.4,91.0,85.5,79.2,72.5,66.2,61.3,57.0 vignette=50", &cf, err, sizeof err) == 0 && cf.on,
+              "vignetting read: %s", err);
+        colourfix_factors(&cf, 0.0f, &kr, &kb, &kl);
+        CHECK(fabsf(kl - (float)pow(pow(0.57, 0.5), 1 / 2.2)) < 0.003f && kr == 1.0f && kb == 1.0f, "centre: kl %.4f", kl);
+        colourfix_factors(&cf, 1.0f, &kr, &kb, &kl);
+        CHECK(fabsf(kl - 1.0f) < 1e-4f, "corner kept: kl %.4f", kl);
+        colourfix_factors(&cf, 0.25f, &kr, &kb, &kl);
+        CHECK(kl < 1.0f && kl > (float)pow(pow(0.57, 0.5), 1 / 2.2), "half way between: kl %.4f", kl);
+        CHECK(colourfix_poly_lum(&cf, c) < 0.002, "the vignetting's polynomial");
+        frame(&f, 400, 300, 128, 128, 128);
+        colourfix_apply_yuv(&cf, NULL, &f);
+        CHECK(f.y[150 * 400 + 200] < 120 && f.y[0] >= 127 && abs(f.u[75 * 200 + 100] - 128) <= 1 && abs(f.v[75 * 200 + 100] - 128) <= 1,
+              "grey: centre %d, corner %d, still grey", f.y[150 * 400 + 200], f.y[0]);
+        unframe(&f);
+        frame(&f, 64, 48, 255, 128, 128);
+        colourfix_apply_yuv(&cf, NULL, &f);
+        CHECK(f.y[24 * 64 + 32] == 255, "white stays white under the vignetting");
+        unframe(&f);
+        colourfix_parse("vig=100,57 vignette=0", &cf, err, sizeof err);
+        CHECK(!cf.on, "vignette 0: nothing to do");
+        colourfix_parse("vig=100,57", &cf, err, sizeof err);
+        colourfix_factors(&cf, 0.0f, &kr, &kb, &kl);
+        CHECK(fabsf(kl - (float)pow(0.57, 1 / 2.2)) < 0.003f, "vignette default 100: kl %.4f", kl);
+        CHECK(colourfix_parse("vig=100,2", &cf, err, sizeof err) != 0, "a fall below 5 %% refused");
     }
 
     /* off and bad frames */

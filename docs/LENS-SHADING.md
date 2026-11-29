@@ -162,6 +162,10 @@ all without the fix): the centre +11 to +19 % red (it changes from one
 photo to the next), gone by half the radius, the edges -2 to -3 %; the
 profile, their average, removes half of it. Our JPEG keeps the colour's
 slowest variations at the finest step (patch 0625, `sailfish/yuvjpeg.c`):
-at quality 95 the correction's gentle gradient came out in rings.
+at quality 95 the correction's gentle gradient came out in rings. The
+same profile evens out half the JPG's vignetting (`vig=`, `vignette=`,
+patch 0627): on the 26 mm the light falls to 57 % of the centre's in the
+corners (the diffuser and the plexiglass on the lens); the centre is
+darkened towards the corners, never the corners brightened.
 The blue's drift changed with the light (bluer corners in daylight), so
 it is not corrected.

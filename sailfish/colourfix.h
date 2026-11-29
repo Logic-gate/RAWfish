@@ -5,11 +5,13 @@
  * +20 % over the median on a grey diffuser, under daylight and lamplight
  * alike, fading out by half the radius) and slightly green edges (-2 %).
  * The camera's processing does not remove it from the YUV frames our JPG is
- * made from. This module corrects a part of it, and can warm or cool the
- * whole picture, from a description in the camera's device profile
+ * made from. This module corrects a part of it, can warm or cool the whole
+ * picture, and evens out a part of the light's fall towards the corners
+ * (the vignetting), from a description in the camera's device profile
  * (docs/DEVICE-PROFILES.md, "jpg_colour_fix"):
  *
- *   "red=+18.0,+16.4,... strength=50 warmth=10 array=4096x3072"
+ *   "red=+18.0,+16.4,... strength=50 warmth=10 vig=100,98.6,... vignette=50
+ *    array=4096x3072"
  *
  *   red=      the red cast measured (R/G, % over the median) on rings at
  *             (i + 0.5) / n of the half-diagonal, centre first (2 to 32
@@ -23,6 +25,15 @@
  *             deficit back). Default 100.
  *   warmth=   a change of the whole picture's red/blue ratio, -50..50 %
  *             (10: red x 1.049, blue / 1.049). Default 0.
+ *   vig=      the light's fall measured on the same flat fields (the
+ *             luminance, % of the centre's), on the same kind of rings,
+ *             joined the same way (patch 0627);
+ *   vignette= the part of that fall evened out, 0..100 % (in log terms;
+ *             default 100), never by brightening: the darkest place keeps
+ *             its light and the rest is darkened towards it, so that no
+ *             noise is lifted in the corners and nothing is pushed to
+ *             clipping (50 on a fall to 57 %: the centre x 0.755, -0.4 EV,
+ *             the corners as they were).
  *   array=    the active array the photo's field is given in (the radius
  *             is measured on it, so a zoomed or 16:9 photo is corrected
  *             where its pixels were on the sensor). Absent: the frame is
@@ -59,25 +70,33 @@ typedef struct {
     int aw, ah;                    /* the active array (0: the frame)              */
     float red_lut[COLOURFIX_LUT];  /* the factor on R' by r^2 (warmth included)    */
     float blue;                    /* the factor on B' (the warmth)                */
+    int vig_rings;                 /* the light's fall measured (0: none)          */
+    float vig_pct[COLOURFIX_RINGS_MAX];
+    int vignette;                  /* 0..100                                       */
+    float lum_lut[COLOURFIX_LUT];  /* the factor on R', G', B' by r^2 (vignetting) */
 } colourfix_t;
 
 /* Reads a description (see the top) into cf; cf->on when it changes
  * anything. 0, or -1 with the reason in err (cf then off). */
 int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn);
 
-/* The factors on R' and B' (gamma-encoded) at a distance r2 = r^2 from the
- * centre (r: 1 at the array's corners), before the highlight fade. */
-void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb);
+/* The factors on R' and B' (gamma-encoded; the colour) and on all three
+ * (kl, the vignetting) at a distance r2 = r^2 from the centre (r: 1 at the
+ * array's corners), before the highlight fade. */
+void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb, float *kl);
 
 /* The red factor as a polynomial for a shader (the viewfinder, which must
  * show what the photo will): kr ~ sum c[i] t^i, t = 2 r^2 - 1, fitted on
  * the table (least squares, degree 7). The largest error over the table
  * is returned (about 0.001 on the JP2's description); -1 when off. */
 double colourfix_poly(const colourfix_t *cf, double c[8]);
+/* The same for the vignetting's factor kl (1 everywhere without it). */
+double colourfix_poly_lum(const colourfix_t *cf, double c[8]);
 
 /* The description's own words again (for an event: no spaces inside a
- * value): "red=...", "strength=...", "warmth=...", "array=WxH" (when
- * given), separated by spaces. */
+ * value): "red=...", "strength=...", "warmth=...", "vig=...",
+ * "vignette=..." (when vig= is given), "array=WxH" (when given), separated
+ * by spaces. */
 void colourfix_words(const colourfix_t *cf, char *out, size_t n);
 
 /* Corrects f in place (planar 4:2:0, even sizes). field: what the frame
