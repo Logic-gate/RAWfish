@@ -208,6 +208,19 @@ Item {
     readonly property bool filtersActive: !yuvColumnsOff
         && ["lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"].some(effectActive)
     function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) > 0) }   // the film: its gate even at 0 %
+    // The Super 8 film turned on brings the look of a Super 8 frame with
+    // it (patch 0621; patches 0590-0591 did it for two, 0607 for none):
+    // the grain at "3200" 60 %, the light leaks 100 %, the soft focus
+    // 50 %, the vignette 80 % -- each can be changed or turned off after.
+    // The film itself has no grain of its own.
+    function super8Starts() {
+        if (super8On) return
+        filterGrainSize = "3200"; save("filterGrainSize", "3200")
+        filterGrain = 60; save("filterGrain", 60); grainOn = true
+        filterLeaks = 100; save("filterLeaks", 100); leaksOn = true
+        filterSoft = 50; save("filterSoft", 50); softOn = true
+        filterVignette = 80; save("filterVignette", 80); vignetteOn = true
+    }
     // A tap on a square: the effect off, or on again at its level (the
     // table: only when one is chosen).
     function setEffectOn(key, on) {
@@ -222,7 +235,7 @@ Item {
         else if (key === "vignette") vignetteOn = on
         else if (key === "grain") grainOn = on
         else if (key === "soft") softOn = on
-        else if (key === "super8") super8On = on   // alone: no other effect with it (patch 0607)
+        else if (key === "super8") { if (on) super8Starts(); super8On = on }
         else if (key === "tone") toneOn = on
         else if (key === "split") splitOn = on
         else leaksOn = on
@@ -236,7 +249,7 @@ Item {
         else if (key === "vignette") { filterVignette = v; save("filterVignette", v); vignetteOn = true }
         else if (key === "grain") { filterGrain = v; save("filterGrain", v); grainOn = true }
         else if (key === "soft") { filterSoft = v; save("filterSoft", v); softOn = true }
-        else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8On = true }
+        else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8Starts(); super8On = true }
         else if (key === "tone") { filterTone = v; save("filterTone", v); toneOn = true }
         else if (key === "split") { filterSplit = v; save("filterSplit", v); splitOn = true }
         else { filterLeaks = v; save("filterLeaks", v); leaksOn = true }

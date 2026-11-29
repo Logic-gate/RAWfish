@@ -30,9 +30,8 @@
  *    from an edge (leaks.h), the moment given in lf.
  *  - Super 8 (patch 0584): last, one moment of a Super 8 film (super8.h:
  *    its colour, flicker, scratches, dust, a hair, the gate's frame), the
- *    moment given in s8; just before it, the film's grain: the grain
- *    model at its coarsest size (GRAIN_SUPER8_SIZE, GRAIN_SUPER8; patch
- *    0619).
+ *    moment given in s8. No grain of its own (patch 0621): turning it on
+ *    in the app turns on the Grain effect ("3200" at 60 %) with others.
  *
  * Each pixel goes to RGB (JFIF, full range), through the effects, back to
  * YUV; as in lut3d_apply_yuv, the CHANGE at the colour clamped to the RGB
@@ -59,8 +58,6 @@ typedef struct {
     int grain_size;          /* its size (grain.h: 0 "100" .. 3 "3200")    */
     const grain_view_t *gv;  /* the tile at the picture's scale (set by
                                 looks_apply_yuv; NULL: level 0)            */
-    const grain_view_t *gv8; /* the same at the Super 8 grain's size
-                                (GRAIN_SUPER8_SIZE; NULL: level 0)         */
     int soft;                /* the soft focus, 0..100 (0: none)           */
     unsigned seed;           /* the grain's pattern                        */
     int super8;              /* the Super 8 effect, 0..100 (0: none)       */

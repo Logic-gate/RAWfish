@@ -210,16 +210,20 @@ loupe: in the loupe it shows what the photo has at that place.
     grain (two more readings of the tile, on opposed hues), in proportion
     to the colour's saturation: none on a black and white or toned
     picture.
-  - *Coarse grain, softer picture*: the picture under the grain is blurred
-    by about the grain's size (two box blurs of 0.6 x the radius x the
-    strength, in pixels; half that on the colour planes), the grain then
-    the finest detail.
+  - *Coarse grain, softer picture*: a film records nothing much finer
+    than its grain clumps, so the picture under the grain is blurred by
+    about the grain's size, **whatever the strength** (patch 0621; it
+    followed the strength until then): two box blurs of 0.6 x the radius,
+    in pixels (half that on the colour planes) -- about 2/3 of a detail a
+    grain wide kept, a tenth of one half that. The grain is then the
+    finest detail; at a low strength the picture is as soft, with little
+    grain on it.
   - *No repetition*: four readings of the tile, each turned (0, 60, 135,
     210 degrees) and shifted by the seed: no two repeat together.
   The amount: 0.045 x the strength x the weight, at a pixel that shows
   single texels (less where it averages several); the slider's 100 % is
   a strength of 0.5 (`GRAIN_FILTER_MAX`, patch 0619: what 50 % gave
-  before), the softness under it likewise. Applied after the light
+  before). Applied after the light
   leaks, before the Super 8 film. In the viewfinder it keeps the pattern
   drawn when it was turned on (a new one at each turning on; patch 0599);
   each photo has its own seed. The GPU draws the same tile (8 bits, its
@@ -229,7 +233,11 @@ loupe: in the loupe it shows what the photo has at that place.
   frame blurred by two box blurs of radius width / 250 (16 px on a 4096 px
   photo; half that on the colour planes), mixed in at 0.75 x the strength.
   The viewfinder takes the mean of nine samples (the centre and eight
-  around it at 0.7 x width / 250) instead: near enough to judge it.
+  around it at 0.7 x width / 250) instead: near enough to judge it. With
+  a grain on too, the photo's order is kept: the soft focus first, the
+  softness under the grain over it (in the viewfinder, the grain's blur
+  mixed with a blur of both widths combined; patch 0621: the grain's
+  blur replaced the soft focus there).
 
 In the description: `; grain 400 30 %; soft focus 40 %`; in the name
 (detailed log): `_gr400-30_soft40`.
@@ -239,8 +247,12 @@ In the description: `; grain 400 30 %; soft focus 40 %`; in the name
 `[filters]` `filterSuper8`, 0 to 100 %: one slider for the whole film.
 Turned on (its square), the film shows its gate's frame **even at 0 %**,
 the rest coming in as the slider goes up (patch 0590; the CLI's
-`super8on=1`). It turns no other effect on (patch 0607; from patches 0590
-and 0591 it brought the vignette and the light leaks with it).
+`super8on=1`). Turning it on also sets, in the app, the rest of a Super 8
+frame's look (patch 0621): the film grain at "3200" 60 %, the light leaks
+at 100 %, the soft focus at 50 % and the vignette at 80 % -- each can be
+changed or turned off after (from patches 0590 and 0591 it brought the
+vignette and the light leaks; from 0607, nothing). The CLI's `fx` turns
+nothing on by itself.
 
 What a Super 8 film looks like as it runs, made by a simulation, never a
 loop (`sailfish/super8.c`); in the viewfinder held still on one moment,
@@ -251,12 +263,9 @@ a new one at each turning on, unless animated (`filterAnimate=1`, patch
   up, blue down);
 - a flicker of the brightness (a slow wander and a quick tremble, within
   ±12 %);
-- its own grain: the film grain's model (above) at its coarsest size
-  ("3200", a Super 8 frame being about six times smaller than a 35 mm
-  one), coloured as a colour film's, at 0.52 x the film's strength --
-  at 100 % about what the value noise of 500 cells used until patch 0619
-  gave at 75 %; added just before the rest of the film, on top of the
-  Grain effect if that is on too;
+- no grain of its own (patch 0621; a value noise of 500 cells until
+  patch 0619, the film grain's model in 0619): the Grain effect, set to
+  "3200" at 60 % when the film is turned on, gives it;
 - scratches, nine in ten dark, one in ten light (patch 0588) -- the dark
   ones brown, the light ones beige, each scratch its own shade (patch
   0590). A scratch runs along the film, so it is **never partial**: it

@@ -3,8 +3,8 @@
  * afresh at every frame -- never a loop:
  *  - its colour: muted, warm, the blacks lifted;
  *  - a brightness that flickers a little;
- *  - its grain: the grain model's at the coarsest size, added by looks.c
- *    just before super8_colour (GRAIN_SUPER8; patch 0619);
+ *  - no grain of its own (patch 0621): the app turns the Grain effect on
+ *    with the film;
  *  - scratches, always vertical as the picture is seen (along its height,
  *    or along its width when the phone is turned a quarter: quarter,
  *    patches 0587, 0591), nine in ten dark (patch 0588), the dark ones

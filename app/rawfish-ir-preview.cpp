@@ -2906,9 +2906,7 @@ static const char kLutGlsl[] =
         /* the grain at `texel` picture heights a texel, `amount` its
          * standard deviation at mid-grey: the Grain filter (its slider's
          * 100 % is half the model's full strength, GRAIN_FILTER_MAX, patch
-         * 0619), and the Super 8 film's own grain (the coarsest size,
-         * GRAIN_SUPER8; patch 0619, was a value noise) */
-        "uniform LUTP float s8GrTexel;\n"
+         * 0619); the Super 8 film has none of its own (patch 0621) */
         "mediump vec3 grainAt(mediump vec3 c, LUTP vec2 f, LUTP float texel, mediump float amount) {\n"
         "    LUTP vec2 p = vec2(f.x * frameAspect, f.y) / texel;\n"
         "    mediump float r0 = grRead(vec2(grRot01.x * p.x - grRot01.y * p.y, grRot01.y * p.x + grRot01.x * p.y) + grShift01.xy);\n"
@@ -3077,7 +3075,6 @@ static const char kLutGlsl[] =
         "    }\n"
         "    if (lkStrength > 0.0) o = leaksApply(o, f);\n"
         "    if (fxGrain > 0.0) o = grainApply(o, f);\n"
-        "    if (s8Strength > 0.0 && s8GrTexel > 0.0) o = grainAt(o, f, s8GrTexel, 0.0234 * s8Strength);\n"
         "    if (s8On > 0.0) o = super8Apply(o, f);\n"
         "    return o;\n"
         "}\n";
@@ -3090,29 +3087,27 @@ static const char kLutGlsl[] =
 static const char kSoftGlsl[] =
         "uniform lowp float fxSoft;\n"
         "uniform LUTP float grSoft;\n"
+        /* the mean of nine samples: t and eight around it at r (x, y) */
+        "mediump vec3 blur9(highp vec2 t, highp vec2 r) {\n"
+        "    highp vec2 q = r * 0.7071068;\n"
+        "    mediump vec3 b = frameAt(t);\n"
+        "    b += frameAt(t + vec2(r.x, 0.0)); b += frameAt(t - vec2(r.x, 0.0));\n"
+        "    b += frameAt(t + vec2(0.0, r.y)); b += frameAt(t - vec2(0.0, r.y));\n"
+        "    b += frameAt(t + q); b += frameAt(t - q);\n"
+        "    b += frameAt(t + vec2(q.x, -q.y)); b += frameAt(t + vec2(-q.x, q.y));\n"
+        "    return b / 9.0;\n"
+        "}\n"
+        /* the soft focus mixed in first, then the softness under a coarse
+         * grain over it, as looks.c does (patch 0621: the grain's blur
+         * replaced the soft focus): blurring the soft mix is mixing the
+         * grain's blur with both blurs in a row, a blur of the two widths
+         * combined (sqrt of the sum of their squares) */
         "mediump vec3 softAt(highp vec2 t) {\n"
-        "    mediump vec3 c = frameAt(t);\n"
+        "    highp vec2 rg = grSoft > 0.0 ? vec2(grSoft * frameSub.z / frameAspect, grSoft * frameSub.w) : vec2(0.0);\n"
+        "    mediump vec3 c = grSoft > 0.0 ? blur9(t, rg) : frameAt(t);\n"
         "    if (fxSoft > 0.0) {\n"
-        "        highp vec2 r = vec2(1.0 / 250.0, frameAspect / 250.0) * frameSub.zw * 0.7;\n"
-        "        highp vec2 q = r * 0.7071068;\n"
-        "        mediump vec3 b = c;\n"
-        "        b += frameAt(t + vec2(r.x, 0.0)); b += frameAt(t - vec2(r.x, 0.0));\n"
-        "        b += frameAt(t + vec2(0.0, r.y)); b += frameAt(t - vec2(0.0, r.y));\n"
-        "        b += frameAt(t + q); b += frameAt(t - q);\n"
-        "        b += frameAt(t + vec2(q.x, -q.y)); b += frameAt(t + vec2(-q.x, q.y));\n"
-        "        c = mix(c, b / 9.0, 0.75 * fxSoft);\n"
-        "    }\n"
-        /* the softness under a coarse grain (patch 0611; looks.c's
-         * soften_r): nine samples at grSoft picture heights, mixed fully */
-        "    if (grSoft > 0.0) {\n"
-        "        highp vec2 r = vec2(grSoft * frameSub.z / frameAspect, grSoft * frameSub.w);\n"
-        "        highp vec2 q = r * 0.7071068;\n"
-        "        mediump vec3 b = c;\n"
-        "        b += frameAt(t + vec2(r.x, 0.0)); b += frameAt(t - vec2(r.x, 0.0));\n"
-        "        b += frameAt(t + vec2(0.0, r.y)); b += frameAt(t - vec2(0.0, r.y));\n"
-        "        b += frameAt(t + q); b += frameAt(t - q);\n"
-        "        b += frameAt(t + vec2(q.x, -q.y)); b += frameAt(t + vec2(-q.x, q.y));\n"
-        "        c = b / 9.0;\n"
+        "        highp vec2 rs = vec2(1.0 / 250.0, frameAspect / 250.0) * frameSub.zw * 0.7;\n"
+        "        c = mix(c, blur9(t, sqrt(rs * rs + rg * rg)), 0.75 * fxSoft);\n"
         "    }\n"
         "    return c;\n"
         "}\n";
@@ -3123,7 +3118,7 @@ struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = 
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
                  grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
-                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, s8grtexel = -1; };
+                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1; };
 static LutLocs lutLocate(QOpenGLShaderProgram *prog)
 {
     LutLocs l;
@@ -3159,7 +3154,6 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.grshift23 = prog->uniformLocation("grShift23");
     l.grsoft = prog->uniformLocation("grSoft");
     l.cfon = prog->uniformLocation("cfOn");
-    l.s8grtexel = prog->uniformLocation("s8GrTexel");
     l.cfmap = prog->uniformLocation("cfMap");
     l.cfp0 = prog->uniformLocation("cfP0");
     l.cfp1 = prog->uniformLocation("cfP1");
@@ -3234,10 +3228,7 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
     /* the film grain (patch 0611): its tile on the unit after the table's */
     prog->setUniformValue(loc.grtex, unit + 1);
     prog->setUniformValue(loc.grsoft, d.grain > 0.0f ? d.grainSoft : 0.0f);
-    /* the Super 8 film's grain (patch 0619): the same tile, the coarsest size */
-    const bool s8grain = d.super8 > 0.0f && d.grainTex;
-    prog->setUniformValue(loc.s8grtexel, s8grain ? grain_radius(GRAIN_SUPER8_SIZE) / GRAIN_TEXEL_RADII : 0.0f);
-    if (d.grain > 0.0f || s8grain) {
+    if (d.grain > 0.0f) {
         float ang[4], sh[4][2];
         grain_readings(unsigned(d.seed), ang, sh);
         prog->setUniformValue(loc.grtexel, grain_radius(d.grainSize) / GRAIN_TEXEL_RADII);
@@ -3653,14 +3644,14 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     lutDraw.seed = float(m_grainFrame % 997);
     /* the film grain (patch 0611): its tile on the GPU once, its size, the
      * softness under it */
-    if (m_viewGrain > 0 || (m_viewSuper8On && m_viewSuper8 > 0)) {   /* the Super 8 film's grain uses it too */
+    if (m_viewGrain > 0) {
         if (!root->grain) root->grain = QSharedPointer<GrainTexture>::create();
         if (root->grain->ready() || root->grain->upload()) lutDraw.grainTex = root->grain;
         else lutDraw.grain = 0.0f;                       /* no tile: drawn without the grain */
         lutDraw.grainSize = m_viewGrainSize;
-        /* grain_soft_px / height, at the slider's strength (100 % =
-         * GRAIN_FILTER_MAX, patch 0619) */
-        lutDraw.grainSoft = 0.6f * grain_radius(m_viewGrainSize) * float(m_viewGrain) * GRAIN_FILTER_MAX;
+        /* grain_soft_px / height: the grain's size, whatever its
+         * strength (patch 0621) */
+        lutDraw.grainSoft = grain_soft_px(m_viewGrainSize, 1);
     }
     /* the Super 8 film: its next frame for each new camera frame (not at
      * each repaint: the aids and the magnifier repaint too) */

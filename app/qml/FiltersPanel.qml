@@ -75,7 +75,7 @@ Item {
         { key: "soft", word: qsTr("Soft"), name: qsTr("Soft focus"),
           what: qsTr("An old lens's softness: the picture slightly blurred, its outlines kept faintly.") },
         { key: "super8", word: qsTr("Super 8"), name: qsTr("Super 8 film"),
-          what: qsTr("A Super 8 film: its colours, a flicker, grain, scratches, now and then dust or a hair, in the gate's frame. A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.") },
+          what: qsTr("A Super 8 film: its colours, a flicker, scratches, now and then dust or a hair, in the gate's frame. Turning it on also sets a coarse grain (3200, 60 %), the light leaks, the soft focus (50 %) and the vignette (80 %). A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.") },
         { key: "leaks", word: qsTr("Leaks"), name: qsTr("Light leaks"),
           what: qsTr("Light that got into an old camera: warm glows coming in from an edge. A new moment each time it is turned on, held still; the photo shows them as the viewfinder does.") }
     ]

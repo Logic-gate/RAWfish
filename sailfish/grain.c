@@ -230,4 +230,9 @@ void grain_colour(float s, float mono, float ca, float cb, const float in[3], fl
     out[1] = c1 + a * (mono - 0.5f * k * (ca + cb));
     out[2] = c2 + a * (mono + k * cb);
 }
-float grain_soft_px(int kind, float s, int frame_h) { return 0.6f * grain_radius(kind) * (float)frame_h * s; }
+/* About the grain's size whatever the strength (patch 0621; it followed
+ * the strength until then, and from 0619 reached only 0.3 x the radius,
+ * so detail finer than a grain stayed): as on film, nothing much finer
+ * than a grain clump is recorded. A Gaussian of 0.6 x the radius keeps
+ * about 2/3 of a detail a grain wide, a tenth of one half that. */
+float grain_soft_px(int kind, int frame_h) { return 0.6f * grain_radius(kind) * (float)frame_h; }

@@ -162,7 +162,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>A Super 8 film: its colours, a flicker, grain, scratches, now and then dust or a hair, in the gate's frame. A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
+        <source>A Super 8 film: its colours, a flicker, scratches, now and then dust or a hair, in the gate's frame. Turning it on also sets a coarse grain (3200, 60 %), the light leaks, the soft focus (50 %) and the vignette (80 %). A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

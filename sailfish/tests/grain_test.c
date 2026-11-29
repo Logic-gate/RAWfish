@@ -91,7 +91,7 @@ int main(void)
         printf("grain: 400 at 1000 px high sd %.3f, at 6000 %.3f; 3200 at 1000 %.3f\n", small, big, coarse);
         CHECK(small > 0 && small < big * 0.8, "the 400 at 1000 px (%f) not fainter than at 6000 (%f)", small, big);
         CHECK(coarse > small * 1.3, "the 3200 (%f) not stronger than the 400 (%f)", coarse, small);
-        CHECK(grain_soft_px(3, 1.0f, 3000) > grain_soft_px(0, 1.0f, 3000) * 4 && grain_soft_px(2, 0.0f, 3000) == 0.0f, "the softness");
+        CHECK(grain_soft_px(3, 3000) > grain_soft_px(0, 3000) * 4 && fabsf(grain_soft_px(1, 3000) - 0.6f * 0.0006f * 3000) < 1e-3f, "the softness");
         cases += 3;
     }
     {   /* the seed: other shifts */

@@ -51,7 +51,7 @@ int main(void)
     char *t = cube(9);
     ir_yuv_t a, b;
     looks_t lk;
-    float c[3], o[3], p1s8[3];
+    float c[3], o[3];
     int cases = 0;
     if (lut3d_parse_cube(t, strlen(t), &l, err, sizeof err)) { printf("cube: %s\n", err); return 1; }
 
@@ -122,27 +122,22 @@ int main(void)
         unframe(&f);
         cases += 3;
     }
-    /* the Super 8 film's grain (patch 0619): the grain model at its
-     * coarsest size, GRAIN_SUPER8 x the film's strength; none with the film
-     * on at 0 % (its gate only) */
+    /* the Super 8 film has no grain of its own (patch 0621): a grey stays
+     * even inside the gate */
     {
-        int i, nn = 0;
-        double sum = 0, sq = 0;
+        int i;
+        float lo = 1.0f, hi = 0.0f;
         memset(&lk, 0, sizeof lk);
         lk.super8 = 100; lk.super8_on = 1; lk.aspect = 4.0f / 3.0f; lk.seed = 7;
         lk.s8.flicker = 1.0f;
         c[0] = c[1] = c[2] = 0.5f;
-        for (i = 0; i < 20000; ++i) {
-            float u = 0.2f + 0.6f * (float)(i % 200) / 200.0f, v = 0.2f + 0.6f * (float)(i / 200) / 100.0f;
-            looks_colour(&lk, c, u, v, o);
-            sum += o[1]; sq += o[1] * o[1]; nn++;
+        for (i = 0; i < 2000; ++i) {
+            looks_colour(&lk, c, 0.3f + 0.4f * (float)(i % 50) / 50.0f, 0.3f + 0.4f * (float)(i / 50) / 40.0f, o);
+            if (o[1] < lo) lo = o[1];
+            if (o[1] > hi) hi = o[1];
         }
-        sum /= nn;
-        CHECK(sqrt(sq / nn - sum * sum) > 0.012 && sqrt(sq / nn - sum * sum) < 0.03, "Super 8 grain sd %f", sqrt(sq / nn - sum * sum));
-        lk.super8 = 0;
-        looks_colour(&lk, c, 0.4f, 0.5f, o); looks_colour(&lk, c, 0.41f, 0.5f, p1s8);
-        CHECK(fabsf(o[1] - 0.5f) < 1e-6f && fabsf(p1s8[1] - 0.5f) < 1e-6f, "Super 8 at 0 %%: grain inside the gate");
-        cases += 2;
+        CHECK(hi - lo < 1e-5f, "Super 8: a grey not even inside the gate (%f..%f)", lo, hi);
+        cases += 1;
     }
     /* film grain (grain.h): zero on average, about GRAIN_AMOUNT x
      * GRAIN_FILTER_MAX x the weight (level 0: no view) in the mid tones at

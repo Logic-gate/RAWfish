@@ -161,8 +161,8 @@
         <translation>Film Super 8</translation>
     </message>
     <message>
-        <source>A Super 8 film: its colours, a flicker, grain, scratches, now and then dust or a hair, in the gate's frame. A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
-        <translation>Un film Super 8 : ses couleurs, un scintillement, du grain, des rayures, de temps en temps une poussière ou un poil, dans le cadre de la fenêtre. Un nouvel instant à chaque activation, figé ; la photo montre ce que montre le viseur.</translation>
+        <source>A Super 8 film: its colours, a flicker, scratches, now and then dust or a hair, in the gate's frame. Turning it on also sets a coarse grain (3200, 60 %), the light leaks, the soft focus (50 %) and the vignette (80 %). A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
+        <translation>Un film Super 8 : ses couleurs, un scintillement, des rayures, de temps en temps une poussière ou un poil, dans le cadre de la fenêtre. L’activer règle aussi un grain grossier (3200, 60 %), les fuites de lumière, le flou léger (50 %) et le vignettage (80 %). Un nouvel instant à chaque activation, figé ; la photo montre ce que montre le viseur.</translation>
     </message>
     <message>
         <source>Grain</source>

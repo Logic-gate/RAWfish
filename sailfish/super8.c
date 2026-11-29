@@ -217,8 +217,9 @@ void super8_colour(const super8_frame_t *f, float s, const float in[3], float u,
     }
     /* the flicker */
     for (k = 0; k < 3; ++k) c[k] *= 1.0f + s * (f->flicker - 1.0f);
-    /* the film's grain: the grain model's, added by looks.c just before
-     * (GRAIN_SUPER8; patch 0619: was a value noise of 500 cells here) */
+    /* no grain of its own (patch 0621; a value noise of 500 cells until
+     * 0619, the grain model's in 0619): the app turns the Grain effect on
+     * with the film */
     /* the scratches: light or dark lines, vertical as the picture is seen:
      * shown at 0 or 180 degrees, across X and along v; at 90 or 270 (the
      * phone turned a quarter), across Y and along u, their place x

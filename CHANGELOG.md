@@ -15,6 +15,13 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters: turning the Super 8 film on sets the grain (3200, 60 %), the
+  light leaks (100 %), the soft focus (50 %) and the vignette (80 %); the
+  film has no grain of its own any more. The viewfinder lost the soft
+  focus when a grain was on: both now show, the soft focus first, as on
+  the photo. The picture under the grain is softened by about the grain's
+  size whatever its strength, so no detail finer than the grain shows,
+  as on film (patch 0621).
 - Filters: the Grain slider's 100 % is now what 50 % gave (finer steps,
   no more harsh grain). The Super 8 film's grain is the new film grain's
   (at its coarsest, a little coloured), its 100 % about what its 75 % gave
