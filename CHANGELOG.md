@@ -15,6 +15,8 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters: turning the Super 8 film on no longer turns the vignette and
+  the light leaks on with it (patch 0607).
 - docs/FILTERS.md says what exists, no more what may come: the list of
   steps without its open ones (patch 0605).
 - Filters (patch 0603; built on a branch, patches 0571-0601;

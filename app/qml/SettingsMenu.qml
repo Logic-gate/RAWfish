@@ -197,16 +197,6 @@ Item {
     readonly property bool filtersActive: !yuvColumnsOff
         && ["lut", "sepia", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"].some(effectActive)
     function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) > 0) }   // the film: its gate even at 0 %
-    // The Super 8 film turned on brings the vignette on with it, at 40 % if
-    // its level was 0 (patch 0590), and the light leaks at 100 % (patch
-    // 0591); either can be turned off after.
-    function super8Starts() {
-        if (super8On) return
-        if (filterVignette === 0) { filterVignette = 40; save("filterVignette", 40) }
-        vignetteOn = true
-        if (filterLeaks !== 100) { filterLeaks = 100; save("filterLeaks", 100) }
-        leaksOn = true
-    }
     // A tap on a square: the effect off, or on again at its level (the
     // table: only when one is chosen).
     function setEffectOn(key, on) {
@@ -221,7 +211,7 @@ Item {
         else if (key === "vignette") vignetteOn = on
         else if (key === "grain") grainOn = on
         else if (key === "soft") softOn = on
-        else if (key === "super8") { if (on) super8Starts(); super8On = on }
+        else if (key === "super8") super8On = on   // alone: no other effect with it (patch 0607)
         else if (key === "sepia") sepiaOn = on
         else if (key === "tone") toneOn = on
         else if (key === "split") splitOn = on
@@ -236,7 +226,7 @@ Item {
         else if (key === "vignette") { filterVignette = v; save("filterVignette", v); vignetteOn = true }
         else if (key === "grain") { filterGrain = v; save("filterGrain", v); grainOn = true }
         else if (key === "soft") { filterSoft = v; save("filterSoft", v); softOn = true }
-        else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8Starts(); super8On = true }
+        else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8On = true }
         else if (key === "sepia") { filterSepia = v; save("filterSepia", v); sepiaOn = true }
         else if (key === "tone") { filterTone = v; save("filterTone", v); toneOn = true }
         else if (key === "split") { filterSplit = v; save("filterSplit", v); splitOn = true }

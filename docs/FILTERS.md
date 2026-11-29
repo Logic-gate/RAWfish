@@ -209,9 +209,8 @@ log): `_gr30_soft40`.
 `[filters]` `filterSuper8`, 0 to 100 %: one slider for the whole film.
 Turned on (its square), the film shows its gate's frame **even at 0 %**,
 the rest coming in as the slider goes up (patch 0590; the CLI's
-`super8on=1`). Turning it on also turns the **vignette** on, at 40 % if its
-level was 0 (patch 0590), and the **light leaks** at 100 % (patch 0591);
-either can be turned off after.
+`super8on=1`). It turns no other effect on (patch 0607; from patches 0590
+and 0591 it brought the vignette and the light leaks with it).
 
 What a Super 8 film looks like as it runs, made by a simulation, never a
 loop (`sailfish/super8.c`); in the viewfinder held still on one moment,
