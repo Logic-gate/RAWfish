@@ -130,3 +130,25 @@ positions spread over the HAL's range (0 = infinity to the closest the
 caps report), three captures each, a progress bar and the settled
 exposure. Step 3 shows the written path or the reason, and returns to the
 camera, restarting the engine so the new file is loaded.
+
+## Our JPG's colour shading, measured (scripts/jpg-shading-measure.py)
+
+The camera corrects its own lens shading in what it streams (the HAL's
+map); what it leaves, if anything, shows in our JPG as a colour drift
+across a uniform surface -- a magenta halo in the middle, say. The script
+measures it, on a PC, from photos taken with RAWfish-ir (its JPG, every
+filter off, the lens correction off) of a surface the same colour
+everywhere and evenly lit (a well-lit white sheet filling the frame, or
+tracing paper over the lens facing the light), one illuminant per photo:
+
+    scripts/jpg-shading-measure.py --json jp2-26mm.json --png jp2-26mm.png daylight.jpg tungsten.jpg
+
+For each photo: the picture in a grid of cells (16 x 12 by default), each
+cell's mean colour made linear, as R/G and B/G (the colour alone: the
+brightness falling towards the edges does not count) over their medians;
+a radial profile in ten rings from the centre to the corners; the drift
+as CIELAB a* (green-magenta, > 0 magenta) and b* (blue-yellow) against
+the median colour at the same lightness (about 1 is visible side by side,
+2-3 at a glance); cells near clipping or too dark left out and counted.
+--json writes the maps and the profile with the photo's make, model and
+size; --png a picture of the drift, ten times exaggerated over a grey.

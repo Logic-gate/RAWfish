@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- For maintainers: `scripts/jpg-shading-measure.py` measures the colour
+  drift left in our JPG across a uniform surface (a magenta halo in the
+  middle), from flat-field photos, as maps and a radial profile
+  (docs/LENS-SHADING.md) (patch 0615).
 - Filters: `[filters]` `filterShown` chooses the effects the panel shows
   (all by default); one left out stays off (patch 0613).
 - Filters: the film grain made as a film's -- grains sown at random, of
