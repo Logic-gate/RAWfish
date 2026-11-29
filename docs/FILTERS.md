@@ -13,7 +13,8 @@ in main since patch 0603; this page says what exists.
 | effects: film grain, soft focus | 0583 |
 | a Super 8 film | 0584 |
 | light leaks (procedural) | 0586 |
-| sepia, toning, split toning | 0589 |
+| toning (sepia among its toners since 0611), split toning | 0589 |
+| the film grain as a film's, its size chosen | 0611 |
 | example tables shipped | 0601 |
 
 What a filter touches: **our JPG only** (type jpg, the frames from the
@@ -85,7 +86,7 @@ back).
 
 It has two positions (patch 0580):
 - **open**: at its left the strength slider, then the effects as small
-  squares -- **Colour**, **Sepia**, **Toning**, **Split**, **Bleach**,
+  squares -- **Colour**, **Toning**, **Split**, **Bleach**,
   **Vignette**, **Grain**, **Soft**, **Super 8**, **Leaks**, a dot on those
   that are on -- and the chosen effect's choices: for Colour, "none" and the
   files of the folder, read again each time it opens; for Toning, the
@@ -172,37 +173,57 @@ the same formulas on the GPU (checked against `looks.c` on a PC: within
 1.9/255, with and without a table). The vignette follows the frame, not the
 loupe: in the loupe it shows what the photo has at that place.
 
-## Film grain and soft focus (patch 0583)
+## Film grain and soft focus (patches 0583, 0611)
 
 `[filters]` `filterGrain`, `filterSoft`, 0 (off) to 100 %.
 
-- **Film grain**: value noise -- a random value at each node of a grid of
-  1200 cells across the picture, whatever its size (the grain looks the
-  same in the viewfinder and on a 50 Mpx photo), bilinear between nodes --
-  added to the three colours alike (no colour noise), up to 0.12 x the
-  strength, most in the mid tones (1 - 0.7 (2 l - 1)^2: a third as much in
-  black and white). Applied last, on top of the other effects. In the
-  viewfinder it keeps the pattern drawn when it was turned on (a new one at
-  each turning on), or, with `filterAnimate=1`, changes at every frame
-  (patch 0599: see "Frozen or animated"); each photo has its own seed. The GPU's hash is another than the CPU's:
-  the same kind of grain, the same amount (checked on a PC: about 10/255
-  of standard deviation at 100 %, both), not the same pattern. Since patch
-  0592 the GPU's is Dave Hoskins' "hash without sine" of the grid node,
-  the node shifted by a whole number of cells drawn from the frame's seed:
-  each frame's pattern a jump, unrelated to the last. The sine hash of
-  before ran out of float precision at a thousand cells and more, and its
-  pattern partly slid from frame to frame (seen on the phone as the grain
-  drifting right and up; on a PC, consecutive frames correlated at 0.13
-  for a shift, now 0.02 -- noise). The Super 8 film's noises (its coarse
-  grain, the gate's edge) use the same hash.
+- **Film grain** (patch 0611; `sailfish/grain.c`): grains as a film has
+  them, its size chosen among four steps named as films' speeds
+  (`filterGrainSize`: **100** fine, **400** the default, **1600** coarse,
+  **3200** a pushed film's). What a real grain is and what is kept of it:
+  - *Grains sown at random, of varied sizes, overlapping*: the Boolean
+    model of Newson, Delon and Galerne (2017, "A Stochastic Film Grain
+    Model for Resolution-Independent Rendering"): small discs dropped at
+    random (Poisson), their radii log-normal (they clump into visible
+    grains), the film covered where any disc falls, softened by the
+    emulsion's light scatter (a Gaussian of a texel). No grid, no single
+    frequency: not the "digital" noise of the value noise used before patch
+    0611. Drawn once into a tile of 1024 x 1024 texels that wraps around,
+    half covered, made zero on average and of standard deviation 1.
+  - *The size follows the film's speed*: a step is a mean grain radius in
+    picture heights (0.0003, 0.0006, 0.0011, 0.0018: on a 35 mm frame 24 mm
+    high, clumps of some 7 to 45 um), so the grain is the same on the
+    viewfinder's frame and on a 12 or 50 Mpx photo. Where a pixel spans
+    several grains it shows their average (a mip-map of the tile, levels
+    blended): fine grain is faint on a small picture, as it is on film.
+  - *More silver, more grain*: almost none in the blacks, the most in the
+    mid to light tones (from l 0.02 up to l 0.55, smoothstep), 0.3 of it
+    left in the whites (grainy skies).
+  - *Colour film*: each layer has its own dye clouds, so a little coloured
+    grain (two more readings of the tile, on opposed hues), in proportion
+    to the colour's saturation: none on a black and white or toned
+    picture.
+  - *Coarse grain, softer picture*: the picture under the grain is blurred
+    by about the grain's size (two box blurs of 0.6 x the radius x the
+    strength, in pixels; half that on the colour planes), the grain then
+    the finest detail.
+  - *No repetition*: four readings of the tile, each turned (0, 60, 135,
+    210 degrees) and shifted by the seed: no two repeat together.
+  The amount: 0.045 x the strength x the weight, at a pixel that shows
+  single texels (less where it averages several). Applied after the light
+  leaks, before the Super 8 film. In the viewfinder it keeps the pattern
+  drawn when it was turned on (a new one at each turning on; patch 0599);
+  each photo has its own seed. The GPU draws the same tile (8 bits, its
+  mip-maps made by the GPU), the same readings and formulas (checked on a
+  PC on a 1000 x 750 picture: the same amount and look).
 - **Soft focus**: first, before the colour effects, as a lens would: the
   frame blurred by two box blurs of radius width / 250 (16 px on a 4096 px
   photo; half that on the colour planes), mixed in at 0.75 x the strength.
   The viewfinder takes the mean of nine samples (the centre and eight
   around it at 0.7 x width / 250) instead: near enough to judge it.
 
-In the description: `; grain 30 %; soft focus 40 %`; in the name (detailed
-log): `_gr30_soft40`.
+In the description: `; grain 400 30 %; soft focus 40 %`; in the name
+(detailed log): `_gr400-30_soft40`.
 
 ## Super 8 (patch 0584)
 
@@ -312,24 +333,23 @@ scratch on its way out could sit a little differently if the phone was
 turned in between. The grain, random in the photo, is never the
 viewfinder's pattern.
 
-## Sepia, toning and split toning (patch 0589)
+## Toning and split toning (patch 0589)
 
-Three effects applied right after the colour table, in this order, before
+Two effects applied right after the colour table, in this order, before
 the bleach bypass and the rest (so the leaks and the Super 8 film's
 scratches stay in colour over them; `sailfish/tones.c`):
 
-- **Sepia** (`[filters]` `filterSepia`, 0..100 %): the picture in black and
-  white, toned brown as an old print. A duotone: each pixel's luminance l
-  (0.299 R + 0.587 G + 0.114 B) mapped from black through the sepia colour
-  at the mid grey (0.66, 0.47, 0.30) to white, then mixed with the picture
-  at the strength.
-- **Toning** ("virage"; `filterTone`, 0..100 %, and `filterToner`): the
-  same with a toner's colour at the mid grey, chosen in the panel:
+- **Toning** ("virage"; `[filters]` `filterTone`, 0..100 %, and
+  `filterToner`): the picture in black and white, toned as a print in a
+  toner bath. A duotone: each pixel's luminance l (0.299 R + 0.587 G +
+  0.114 B) mapped from black through the toner's colour at the mid grey to
+  white, then mixed with the picture at the strength. The toner, chosen in
+  the panel: **sepia** (the brown of an old print, a sulphide toner, 0.66
+  0.47 0.30; the first and the default; its own effect until patch 0611),
   selenium (a cool purple-brown, 0.56 0.47 0.50), blue (cyanotype, 0.28
   0.53 0.80), copper (red-brown, 0.75 0.42 0.33), green (0.42 0.56 0.40),
   platinum (a warm, faint neutral, 0.55 0.50 0.43). Each colour's
-  luminance is about 0.5: the picture's tones stay where they were. After
-  the sepia, if both are on (the toning then wins).
+  luminance is about 0.5: the picture's tones stay where they were.
 - **Split toning** (`filterSplit`, 0..100 %, and `filterPair`): the picture
   kept in colour, its shadows pushed towards one hue and its light parts
   towards another, a pair chosen in the panel: teal-orange, blue-yellow,
@@ -338,9 +358,9 @@ scratches stay in colour over them; `sailfish/tones.c`):
   in the mid tones, nothing in pure black or white), going from the
   shadows' hue to the lights' between l 0.15 and 0.85 (smoothstep).
 
-In the description: `; sepia 80 %`, `; toning selenium 60 %`, `; split
-toning teal-orange 50 %`; in the name (detailed log): `_sep80`,
-`_tone-selenium60`, `_split-teal-orange50`. The GPU draws them with the
+In the description: `; toning sepia 60 %`, `; split toning teal-orange
+50 %`; in the name (detailed log): `_tone-sepia60`,
+`_split-teal-orange50`. The GPU draws them with the
 same formulas (`duotone`, `splitApply` in `kLutGlsl`; checked on a PC:
 within 0.6/255 on average, 3/255 at the 99th percentile).
 
@@ -367,8 +387,8 @@ and OpenGL ES): within 1.3/255 for tables of 2, 17, 64 and 65 points. Code:
 ```
 fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100]   the effects (0: off), kept until changed
 fx super8on=0|1   the Super 8 film on even at 0 %: its gate's frame (patch 0590)
-fx [sepia=0..100] [tone=0..100] [toner=selenium|blue|copper|green|platinum]
-   [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta]   (patch 0589; with the others on one line)
+fx [tone=0..100] [toner=sepia|selenium|blue|copper|green|platinum] [grainsize=100|400|1600|3200]
+   [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta]   (patches 0589, 0611; with the others on one line)
 fx off | fx status
 fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]   the next press's photos take the viewfinder's frame (patch 0588)
 lut file=PATH.cube [strength=0..100] [name=NAME]   the table, kept until changed

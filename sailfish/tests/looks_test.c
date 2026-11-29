@@ -3,8 +3,10 @@
  * bleach bypass (a grey darkened below mid grey, lightened above, the
  * saturation lowered); the vignette (the centre untouched, the corners at
  * 1 - 0.8 x strength, symmetric); the film grain (zero on average, its
- * size, weaker in the shadows, the seed); the soft focus (a noisy frame
- * smoother, its mean kept). */
+ * size, weaker in the shadows, grey on a grey, the seed; patch 0611: the
+ * coarser size stronger on a picture of a given size, the picture under
+ * a coarse grain softened); the soft focus (a noisy frame smoother, its
+ * mean kept). */
 #define _POSIX_C_SOURCE 200809L
 #include "looks.h"
 
@@ -120,9 +122,9 @@ int main(void)
         unframe(&f);
         cases += 3;
     }
-    /* film grain: zero on average, about 0.12 x s / sqrt(3) x 0.83 (bilinear
-     * value noise) in the mid tones, less towards black and white; another
-     * seed, another pattern */
+    /* film grain (grain.h): zero on average, about GRAIN_AMOUNT x the weight
+     * (level 0: no view) in the mid tones, much less in the shadows; grey on
+     * a grey; another seed, another pattern */
     {
         int i, nn = 0;
         double sum = 0, sq = 0, sum_w = 0;
@@ -136,16 +138,58 @@ int main(void)
             CHECK(fabsf(o[0] - o[2]) < 1e-6f, "grain coloured a grey");
         }
         CHECK(fabs(sum / nn) < 0.004, "grain mean %f", sum / nn);
-        CHECK(sqrt(sq / nn) > 0.03 && sqrt(sq / nn) < 0.08, "grain sd %f", sqrt(sq / nn));
+        CHECK(sqrt(sq / nn) > 0.04 && sqrt(sq / nn) < 0.08, "grain sd %f", sqrt(sq / nn));
         c[0] = c[1] = c[2] = 0.05f;
         for (i = 0; i < 2000; ++i) { looks_colour(&lk, c, (float)i / 2000.0f, 0.3f, o); sum_w += fabs(o[0] - 0.05f); }
-        CHECK(sum_w / 2000 < sqrt(sq / nn) * 0.8, "grain not weaker in the shadows (%f)", sum_w / 2000);
+        CHECK(sum_w / 2000 < sqrt(sq / nn) * 0.3, "grain not much weaker in the shadows (%f)", sum_w / 2000);
         {
             float p1[3], p2[3]; c[0] = c[1] = c[2] = 0.5f;
             looks_colour(&lk, c, 0.31f, 0.47f, p1); lk.seed = 8; looks_colour(&lk, c, 0.31f, 0.47f, p2);
             CHECK(fabsf(p1[0] - p2[0]) > 1e-4f, "the seed changes nothing");
         }
         cases += 4;
+    }
+    /* film grain on a frame (patch 0611): on a flat grey picture of a given
+     * size, the coarser grain stronger per pixel than the finer (fine grains
+     * average out within a pixel); under the coarsest grain, fine detail
+     * (columns alternating black and white) softened */
+    {
+        ir_yuv_t f;
+        int w = 1200, h = 900, i, k;
+        double sd[2];
+        for (k = 0; k < 2; ++k) {
+            double m = 0, q = 0;
+            memset(&f, 0, sizeof f);
+            f.w = w; f.h = h;
+            f.y = malloc((size_t)w * h); f.u = malloc((size_t)w * h / 4); f.v = malloc((size_t)w * h / 4);
+            memset(f.y, 128, (size_t)w * h); memset(f.u, 128, (size_t)w * h / 4); memset(f.v, 128, (size_t)w * h / 4);
+            memset(&lk, 0, sizeof lk);
+            lk.grain = 100; lk.grain_size = k ? grain_size_find("3200") : grain_size_find("100"); lk.seed = 3;
+            CHECK(looks_apply_yuv(&lk, &f) == 0, "grain apply");
+            for (i = 0; i < w * h; ++i) m += f.y[i];
+            m /= (double)w * h;
+            for (i = 0; i < w * h; ++i) q += (f.y[i] - m) * (f.y[i] - m);
+            sd[k] = sqrt(q / ((double)w * h));
+            unframe(&f);
+        }
+        printf("looks: grain on a %dx%d grey: sd %.2f (100), %.2f (3200)\n", w, h, sd[0], sd[1]);
+        CHECK(sd[1] > sd[0] * 1.5 && sd[0] > 0.5, "grain sizes: sd %f (100) %f (3200)", sd[0], sd[1]);
+        {   /* the softness under the coarsest grain */
+            double amp = 0;
+            memset(&f, 0, sizeof f);
+            f.w = w; f.h = h;
+            f.y = malloc((size_t)w * h); f.u = malloc((size_t)w * h / 4); f.v = malloc((size_t)w * h / 4);
+            for (i = 0; i < w * h; ++i) f.y[i] = (i % w) & 1 ? 200 : 56;
+            memset(f.u, 128, (size_t)w * h / 4); memset(f.v, 128, (size_t)w * h / 4);
+            memset(&lk, 0, sizeof lk);
+            lk.grain = 100; lk.grain_size = grain_size_find("3200"); lk.seed = 3;
+            CHECK(looks_apply_yuv(&lk, &f) == 0, "grain apply");
+            for (i = h / 2 * w; i < h / 2 * w + 400; i += 2) amp += fabs((double)f.y[i + 1] - f.y[i]);
+            amp /= 200;
+            CHECK(amp < 144 * 0.7, "no softness under the coarse grain (%f of 144)", amp);
+            unframe(&f);
+        }
+        cases += 5;
     }
     /* soft focus: a noisy frame gets smoother; 0 changes nothing */
     {
@@ -166,24 +210,25 @@ int main(void)
         unframe(&f); unframe(&g);
         cases += 3;
     }
-    /* sepia, toning, split toning (patch 0589): a red goes brown with the
-     * sepia, blue with the blue toner; the split keeps black; the order:
-     * the sepia before the bleach (a sepia picture bleached stays warm) */
+    /* toning, split toning (patch 0589): a red goes brown with the sepia
+     * toner (patch 0611), blue with the blue toner; the split keeps black;
+     * the order: the toning before the bleach (a sepia picture bleached
+     * stays warm) */
     {
         const float red[3] = { 0.8f, 0.2f, 0.1f }, black[3] = { 0, 0, 0 };
         float o[3];
         memset(&lk, 0, sizeof lk);
-        lk.sepia = 100;
+        lk.tone = 100; lk.tone_kind = tones_find("sepia");
         CHECK(looks_active(&lk), "the sepia not active");
         looks_colour(&lk, red, 0.5f, 0.5f, o);
         CHECK(o[0] > o[1] && o[1] > o[2] && o[0] < 0.6f, "sepia: %f %f %f", o[0], o[1], o[2]);
-        lk.sepia = 0; lk.tone = 100; lk.tone_kind = tones_find("blue");
+        lk.tone_kind = tones_find("blue");
         looks_colour(&lk, red, 0.5f, 0.5f, o);
         CHECK(o[2] > o[1] && o[1] > o[0], "blue toning: %f %f %f", o[0], o[1], o[2]);
         lk.tone = 0; lk.split = 100; lk.split_kind = 0;
         looks_colour(&lk, black, 0.5f, 0.5f, o);
         CHECK(o[0] == 0 && o[1] == 0 && o[2] == 0, "split moved black");
-        lk.split = 0; lk.sepia = 100; lk.bleach = 100;
+        lk.split = 0; lk.tone = 100; lk.tone_kind = tones_find("sepia"); lk.bleach = 100;
         looks_colour(&lk, red, 0.5f, 0.5f, o);
         CHECK(o[0] > o[2], "sepia then bleach: %f %f %f", o[0], o[1], o[2]);
         cases += 5;

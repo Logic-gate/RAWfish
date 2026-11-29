@@ -15,6 +15,12 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters: the film grain made as a film's -- grains sown at random, of
+  varied sizes, faint in the blacks, a little coloured on a coloured
+  picture, the picture under a coarse grain softer -- its size chosen as a
+  film's speed (100, 400, 1600, 3200 pushed; `filterGrainSize`). The sepia
+  is now one of the toning's toners (the first, by default), no longer its
+  own square (`filterSepia` gone; the CLI's `toner=sepia`) (patch 0611).
 - Filters: turning the Super 8 film on no longer turns the vignette and
   the light leaks on with it (patch 0607).
 - docs/FILTERS.md says what exists, no more what may come: the list of
@@ -28,7 +34,7 @@ repository). Newest first.
   a colour table of yours (`.cube` or Hald CLUT `.png` files in
   ~/.config/com.rawfish/rawfish-ir/luts/; three examples are put there:
   desaturate, oversaturate and a neutral Hald to start one's own from),
-  sepia, toning (selenium, blue, copper, green, platinum), split toning
+  toning (sepia, selenium, blue, copper, green, platinum), split toning
   (four pairs of hues), bleach bypass, vignette, film grain, soft focus, a
   Super 8 film (its colours, flicker, grain, scratches, dust, a hair, the
   gate's frame; vertical as the photo is held) and light leaks. The

@@ -5,18 +5,19 @@
 #include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 int looks_active(const looks_t *lk)
 {
     return lk && ((lk->lut && lk->lut->rgb && lk->lut_strength > 0) || lk->bleach > 0 || lk->vignette > 0 ||
                   lk->grain > 0 || lk->soft > 0 || lk->super8 > 0 || lk->super8_on || lk->leaks > 0 ||
-                  lk->sepia > 0 || lk->tone > 0 || lk->split > 0);
+                  lk->tone > 0 || lk->split > 0);
 }
 static int pixel_pass(const looks_t *lk)
 {
     return (lk->lut && lk->lut->rgb && lk->lut_strength > 0) || lk->bleach > 0 || lk->vignette > 0 || lk->grain > 0
-           || lk->super8 > 0 || lk->super8_on || lk->leaks > 0 || lk->sepia > 0 || lk->tone > 0 || lk->split > 0;
+           || lk->super8 > 0 || lk->super8_on || lk->leaks > 0 || lk->tone > 0 || lk->split > 0;
 }
 
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -24,26 +25,6 @@ static float smoothstepf(float e0, float e1, float x)
 {
     float t = clampf((x - e0) / (e1 - e0), 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
-}
-
-/* The grain: a value in -1..1 at a node of the grid (an integer hash), and
- * between nodes, bilinear (value noise). */
-#define GRAIN_CELLS 1200.0f
-static float grain_node(int x, int y, unsigned seed)
-{
-    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + seed * 2246822519u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    h ^= h >> 16;
-    return (float)(h & 0xffffffu) / 8388607.5f - 1.0f;
-}
-static float grain_at(float u, float v, float aspect, unsigned seed)
-{
-    float gx = u * GRAIN_CELLS, gy = v * GRAIN_CELLS / (aspect > 0.0f ? aspect : 1.0f);
-    int ix = (int)floorf(gx), iy = (int)floorf(gy);
-    float wx = gx - ix, wy = gy - iy;
-    float a = grain_node(ix, iy, seed), b = grain_node(ix + 1, iy, seed);
-    float c = grain_node(ix, iy + 1, seed), d = grain_node(ix + 1, iy + 1, seed);
-    return (a + wx * (b - a)) + wy * ((c + wx * (d - c)) - (a + wx * (b - a)));
 }
 
 void looks_colour(const looks_t *lk, const float in[3], float u, float v, float out[3])
@@ -54,11 +35,6 @@ void looks_colour(const looks_t *lk, const float in[3], float u, float v, float 
         float t[3], s = (lk->lut_strength > 100 ? 100 : lk->lut_strength) / 100.0f;
         lut3d_sample(lk->lut, c[0], c[1], c[2], t);
         for (k = 0; k < 3; ++k) c[k] += s * (t[k] - c[k]);
-    }
-    if (lk->sepia > 0) {                                       /* the sepia (patch 0589) */
-        float mid[3];
-        tones_sepia(mid);
-        tones_duotone(mid, (lk->sepia > 100 ? 100 : lk->sepia) / 100.0f, c, c);
     }
     if (lk->tone > 0) {                                        /* the toning */
         float mid[3];
@@ -90,11 +66,24 @@ void looks_colour(const looks_t *lk, const float in[3], float u, float v, float 
     if (lk->leaks > 0)                                         /* the light leaks */
         leaks_colour(&lk->lf, (lk->leaks > 100 ? 100 : lk->leaks) / 100.0f, c, u, v,
                      lk->aspect > 0.0f ? lk->aspect : 4.0f / 3.0f, c);
-    if (lk->grain > 0) {                                       /* the film grain */
-        float s = (lk->grain > 100 ? 100 : lk->grain) / 100.0f;
-        float l = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2], m = 2.0f * l - 1.0f;
-        float g = 0.12f * s * (1.0f - 0.7f * m * m) * grain_at(u, v, lk->aspect, lk->seed);
-        for (k = 0; k < 3; ++k) c[k] += g;
+    if (lk->grain > 0) {                                       /* the film grain (grain.h) */
+        const float s = (lk->grain > 100 ? 100 : lk->grain) / 100.0f;
+        float mono, ca, cb;
+        grain_view_t g0;
+        const grain_view_t *gv = lk->gv;
+        if (!gv) {                                             /* no view: level 0, as a large picture */
+            memset(&g0, 0, sizeof g0);
+            g0.texel = grain_radius(lk->grain_size) / GRAIN_TEXEL_RADII;
+            g0.scale = 1.0f; g0.n = GRAIN_TILE;
+            g0.img = (float *)grain_level(0);
+            grain_readings(lk->seed, g0.angle, g0.shift);
+            grain_view_turns(&g0);
+            gv = &g0;
+        }
+        if (gv->img) {
+            grain_read(gv, u * (lk->aspect > 0.0f ? lk->aspect : 1.0f), v, &mono, &ca, &cb);
+            grain_colour(s, mono, ca, cb, c, c);
+        }
     }
     if (lk->super8 > 0 || lk->super8_on)                       /* the Super 8 film, last (its gate even at 0 %) */
         super8_colour(&lk->s8, (lk->super8 > 100 ? 100 : lk->super8) / 100.0f, c, u, v,
@@ -145,6 +134,22 @@ static int soften(ir_yuv_t *f, int soft)
     soften_plane(f->y, blur, tmp, f->w, f->h, r > 0 ? r : 1, mix);
     soften_plane(f->u, blur, tmp, cw, ch, rc, mix);
     soften_plane(f->v, blur, tmp, cw, ch, rc, mix);
+    free(blur); free(tmp);
+    return 0;
+}
+
+/* The blur under a coarse grain: about a Gaussian of sigma ~ rb pixels (two
+ * box blurs), mixed in fully; a fraction of a pixel by a partial mix. */
+static int soften_r(ir_yuv_t *f, float rb)
+{
+    const int r = (int)ceilf(rb), cw = f->w / 2, ch = f->h / 2;
+    const float mix = rb / (float)r;
+    const int rc = (int)ceilf(rb * 0.5f);
+    uint8_t *blur = malloc((size_t)f->w * f->h), *tmp = malloc((size_t)f->w * f->h);
+    if (!blur || !tmp) { free(blur); free(tmp); return -2; }
+    soften_plane(f->y, blur, tmp, f->w, f->h, r, mix);
+    soften_plane(f->u, blur, tmp, cw, ch, rc, (rb * 0.5f) / (float)rc);
+    soften_plane(f->v, blur, tmp, cw, ch, rc, (rb * 0.5f) / (float)rc);
     free(blur); free(tmp);
     return 0;
 }
@@ -200,12 +205,22 @@ int looks_apply_yuv(const looks_t *lk, ir_yuv_t *f)
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
     int n = ncpu < 1 ? 1 : ncpu > 8 ? 8 : (int)ncpu, k, ch;
     looks_t l2;
+    grain_view_t gv;
+    memset(&gv, 0, sizeof gv);
     if (!lk || !f || !f->y || !f->u || !f->v || f->w < 2 || f->h < 2 || (f->w & 1) || (f->h & 1)) return -1;
     if (!looks_active(lk)) return 0;
     if (lk->soft > 0 && soften(f, lk->soft)) return -2;      /* first: as the lens would */
+    if (lk->grain > 0) {                                      /* the softness under the grain */
+        const float rb = grain_soft_px(lk->grain_size, (lk->grain > 100 ? 100 : lk->grain) / 100.0f, f->h);
+        if (rb > 0.25f && soften_r(f, rb)) return -2;
+    }
     if (!pixel_pass(lk)) return 0;
     l2 = *lk;
-    l2.aspect = (float)f->w / (float)f->h;                    /* the grain's grid */
+    l2.aspect = (float)f->w / (float)f->h;                    /* the grain's place */
+    if (lk->grain > 0) {
+        if (grain_view(&gv, lk->grain_size, f->h, lk->seed)) return -2;
+        l2.gv = &gv;
+    }
     ch = f->h / 2;
     for (k = 0; k < n; ++k) {
         jobs[k].lk = &l2; jobs[k].f = f;
@@ -218,5 +233,6 @@ int looks_apply_yuv(const looks_t *lk, ir_yuv_t *f)
         if (started[k]) pthread_join(th[k], NULL);
         else apply_job(&jobs[k]);
     }
+    grain_view_free(&gv);
     return 0;
 }

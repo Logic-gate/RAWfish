@@ -8,7 +8,8 @@
 #include "procstats.h"
 #include "conftable.h"   /* every key of rawfish-ir.conf: section, default, values, text */
 #include "../sailfish/lut3d.h"   /* the filter's colour table: .cube and Hald CLUT */
-#include "../sailfish/tones.h"   /* the filter's sepia, toning, split toning (patch 0589) */
+#include "../sailfish/tones.h"
+#include "../sailfish/grain.h"   /* the film grain's tile (patch 0611) */   /* the filter's sepia, toning, split toning (patch 0589) */
 #include "../sailfish/super8.h"  /* the filter's Super 8 film: its frames, made afresh */
 #include "../sailfish/leaks.h"   /* the filter's light leaks: their glows, moving */
 #include <QTimer>
@@ -1148,15 +1149,26 @@ static quint32 freshSeed()
  * to thirty seconds of film), as super8_moment's. */
 static quint32 frozenSteps(quint32 seed) { return 30u + ((seed * 2246822519u) >> 8) % 871u; }
 
-/* The filter's sepia, toning (toner by name) and split toning (pair by
- * name) in the viewfinder, 0..100 % each (patch 0589). GUI thread. */
-void IndrawPreview::setViewTone(int sepia, int tone, const QString &toner, int split, const QString &pair)
+/* The filter's toning (toner by name, sepia among them since patch 0611)
+ * and split toning (pair by name) in the viewfinder, 0..100 % each (patch
+ * 0589). GUI thread. */
+void IndrawPreview::setViewTone(int tone, const QString &toner, int split, const QString &pair)
 {
-    const qreal e = qBound(0, sepia, 100) / 100.0, t = qBound(0, tone, 100) / 100.0, s = qBound(0, split, 100) / 100.0;
+    const qreal t = qBound(0, tone, 100) / 100.0, s = qBound(0, split, 100) / 100.0;
     const int tk = qMax(0, tones_find(toner.toLatin1().constData())), pk = qMax(0, splits_find(pair.toLatin1().constData()));
-    if (qFuzzyCompare(1.0 + e, 1.0 + m_viewSepia) && qFuzzyCompare(1.0 + t, 1.0 + m_viewTone)
+    if (qFuzzyCompare(1.0 + t, 1.0 + m_viewTone)
         && qFuzzyCompare(1.0 + s, 1.0 + m_viewSplit) && tk == m_viewToner && pk == m_viewPair) return;
-    m_viewSepia = e; m_viewTone = t; m_viewSplit = s; m_viewToner = tk; m_viewPair = pk;
+    m_viewTone = t; m_viewSplit = s; m_viewToner = tk; m_viewPair = pk;
+    update();
+}
+
+/* The film grain's size by name ("100" .. "3200", grain.h; patch 0611).
+ * GUI thread. */
+void IndrawPreview::setViewGrainSize(const QString &size)
+{
+    const int k = grain_size_find(size.toLatin1().constData());
+    if (k < 0 || k == m_viewGrainSize) return;
+    m_viewGrainSize = k;
     update();
 }
 
@@ -2737,6 +2749,46 @@ private:
     QOpenGLContext *m_ctx = nullptr;
 };
 
+/* The film grain's tile (grain.h, patch 0611) as a texture: 8 bits, one
+ * channel, 1024 x 1024, repeating, mip-mapped (a pixel reads the average
+ * of the grains it spans, as the photo's grain_view). Made once per GL
+ * context. */
+class GrainTexture
+{
+public:
+    ~GrainTexture()
+    {
+        QOpenGLContext *ctx = QOpenGLContext::currentContext();
+        if (m_tex && ctx && ctx == m_ctx) ctx->functions()->glDeleteTextures(1, &m_tex);
+    }
+    bool ready() const { return m_tex && m_ctx == QOpenGLContext::currentContext(); }
+    /* Render thread. */
+    bool upload()
+    {
+        QOpenGLContext *ctx = QOpenGLContext::currentContext();
+        const uint8_t *t = grain_tile8();
+        if (!ctx || !t) return false;
+        QOpenGLFunctions *gl = ctx->functions();
+        if (ctx != m_ctx) { m_tex = 0; m_ctx = ctx; }
+        if (!m_tex) gl->glGenTextures(1, &m_tex);
+        gl->glBindTexture(GL_TEXTURE_2D, m_tex);
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, GRAIN_TILE, GRAIN_TILE, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, t);
+        gl->glGenerateMipmap(GL_TEXTURE_2D);
+        gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        gl->glBindTexture(GL_TEXTURE_2D, 0);
+        return true;
+    }
+    GLuint tex() const { return m_tex; }
+private:
+    GLuint m_tex = 0;
+    QOpenGLContext *m_ctx = nullptr;
+};
+
 /* What a LUT material draws with: the texture, its layout, the strength;
  * the bleach bypass and the vignette (0..1; patch 0581), and where the frame
  * lies in its texture (an RGB frame may be part of a larger one) for the
@@ -2755,10 +2807,15 @@ struct LutDraw {
     super8_frame_t s8;                 /* and the frame of it drawn now */
     float leaks = 0.0f;                /* the light leaks' strength (patch 0586), */
     leaks_frame_t lf;                  /* and their glows now */
-    /* patch 0589: the sepia, the toning, the split toning (tones.h): their
-     * strengths, the mid colours, the pushes of shadows and lights */
-    float sepia = 0.0f, tone = 0.0f, split = 0.0f;
-    float sepiaMid[3] = { 0, 0, 0 }, toneMid[3] = { 0, 0, 0 }, splitShadow[3] = { 0, 0, 0 }, splitLight[3] = { 0, 0, 0 };
+    /* patch 0589: the toning, the split toning (tones.h): their strengths,
+     * the mid colour, the pushes of shadows and lights */
+    float tone = 0.0f, split = 0.0f;
+    float toneMid[3] = { 0, 0, 0 }, splitShadow[3] = { 0, 0, 0 }, splitLight[3] = { 0, 0, 0 };
+    /* patch 0611: the film grain's tile, its size, the seed's readings, the
+     * softness under it (picture heights) */
+    QSharedPointer<GrainTexture> grainTex;
+    int grainSize = 1;
+    float grainSoft = 0.0f;
 };
 
 /* The GLSL of the table, appended to a frame shader's (whose main() then
@@ -2797,16 +2854,10 @@ static const char kLutGlsl[] =
         "uniform LUTP float fxSeed;\n"
         "uniform LUTP float frameAspect;\n"
         "uniform LUTP vec4 frameSub;\n"
-        /* the film grain, as looks.c's: value noise on a grid of 1200 cells
-         * across the frame, its nodes from a hash (another than the CPU's:
-         * the same kind of grain, not the same pattern), seeded per frame */
-        /* the grains' random values (patch 0592): a hash without sine (Dave
-         * Hoskins' hash12) of the grid node, the node shifted by a whole
-         * number of cells drawn at random from the frame's seed. The sine
-         * hash of before, at a thousand cells and more, ran out of float
-         * precision and its pattern slid across the picture from frame to
-         * frame (seen: the grain drifting right and up); here each frame's
-         * pattern is a jump, unrelated to the one before. */
+        /* random values for the Super 8 film's noises (patch 0592): a hash
+         * without sine (Dave Hoskins' hash12) of a grid node, the node
+         * shifted by a whole number of cells drawn from a seed (the sine
+         * hash of before ran out of float precision) */
         "LUTP float hash12(LUTP vec2 p) {\n"
         "    LUTP vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n"
         "    p3 += dot(p3, p3.yzx + 33.33);\n"
@@ -2815,16 +2866,33 @@ static const char kLutGlsl[] =
         "LUTP vec2 seedShift(LUTP float s) {\n"
         "    return floor(vec2(hash12(vec2(s, 7.0)), hash12(vec2(13.0, s))) * 4096.0);\n"
         "}\n"
-        "LUTP float grainNode(LUTP vec2 p) {\n"
-        "    return hash12(p) * 2.0 - 1.0;\n"
-        "}\n"
-        "LUTP float grainAt(LUTP vec2 f) {\n"
-        "    LUTP vec2 g = f * vec2(1200.0, 1200.0 / frameAspect);\n"
-        "    LUTP vec2 i = floor(g) + seedShift(fxSeed);\n"
-        "    LUTP vec2 w = fract(g);\n"
-        "    LUTP float a = grainNode(i), b = grainNode(i + vec2(1.0, 0.0));\n"
-        "    LUTP float c = grainNode(i + vec2(0.0, 1.0)), d = grainNode(i + vec2(1.0, 1.0));\n"
-        "    return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);\n"
+        /* the film grain (patch 0611), as sailfish/grain.c's: the tile of
+         * sown grains (grainTex, 8 bits, mip-mapped: a pixel shows the
+         * average of the grains it spans), read four times, each turned
+         * and shifted (grRot: cos, sin; grShift: texels; from the seed by
+         * grain_readings), at grTexel picture heights a texel; the weight
+         * by the tone, a little colour on a coloured picture */
+        "uniform sampler2D grainTex;\n"
+        "uniform LUTP float grTexel;\n"
+        "uniform LUTP vec4 grRot01;\n"
+        "uniform LUTP vec4 grRot23;\n"
+        "uniform LUTP vec4 grShift01;\n"
+        "uniform LUTP vec4 grShift23;\n"
+        "mediump float grRead(LUTP vec2 q) { return (texture2D(grainTex, q * (1.0 / 1024.0)).r - 0.50196) * 7.96875; }\n"
+        "mediump vec3 grainApply(mediump vec3 c, LUTP vec2 f) {\n"
+        "    LUTP vec2 p = vec2(f.x * frameAspect, f.y) / grTexel;\n"
+        "    mediump float r0 = grRead(vec2(grRot01.x * p.x - grRot01.y * p.y, grRot01.y * p.x + grRot01.x * p.y) + grShift01.xy);\n"
+        "    mediump float r1 = grRead(vec2(grRot01.z * p.x - grRot01.w * p.y, grRot01.w * p.x + grRot01.z * p.y) + grShift01.zw);\n"
+        "    mediump float ca = grRead(vec2(grRot23.x * p.x - grRot23.y * p.y, grRot23.y * p.x + grRot23.x * p.y) + grShift23.xy);\n"
+        "    mediump float cb = grRead(vec2(grRot23.z * p.x - grRot23.w * p.y, grRot23.w * p.x + grRot23.z * p.y) + grShift23.zw);\n"
+        "    mediump float mono = 0.8 * r0 + 0.6 * r1;\n"
+        "    c = clamp(c, 0.0, 1.0);\n"
+        "    mediump float l = dot(c, vec3(0.299, 0.587, 0.114));\n"
+        "    mediump float t = clamp((l - 0.55) / 0.45, 0.0, 1.0);\n"
+        "    mediump float w = l < 0.55 ? smoothstep(0.02, 0.55, l) : 1.0 - 0.7 * t * t;\n"
+        "    mediump float k = 0.35 * (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));\n"
+        "    mediump float a = 0.045 * fxGrain * w;\n"
+        "    return c + a * vec3(mono + k * ca, mono - 0.5 * k * (ca + cb), mono + k * cb);\n"
         "}\n"
         /* the Super 8 film (patch 0584), as sailfish/super8.c's
          * super8_colour: P = (u x aspect, v); the frame's events in the
@@ -2923,11 +2991,10 @@ static const char kLutGlsl[] =
         "    }\n"
         "    return c;\n"
         "}\n"
-        /* the sepia and the toning (a duotone: black, the mid colour at
-         * the mid grey, white) and the split toning, as sailfish/tones.c
-         * (patch 0589): tnSepia, tnTone: mid colour, strength; spShadow:
-         * the shadows' push, strength; spLight: the lights' push */
-        "uniform mediump vec4 tnSepia;\n"
+        /* the toning (a duotone: black, the mid colour at the mid grey,
+         * white) and the split toning, as sailfish/tones.c (patch 0589):
+         * tnTone: mid colour, strength; spShadow: the shadows' push,
+         * strength; spLight: the lights' push */
         "uniform mediump vec4 tnTone;\n"
         "uniform mediump vec4 spShadow;\n"
         "uniform mediump vec3 spLight;\n"
@@ -2945,7 +3012,6 @@ static const char kLutGlsl[] =
         "mediump vec3 lookApply(mediump vec3 c, LUTP vec2 t) {\n"
         "    LUTP vec2 f = (t - frameSub.xy) / frameSub.zw;\n"
         "    mediump vec3 o = lutStrength > 0.0 ? lutApply(c) : clamp(c, 0.0, 1.0);\n"
-        "    if (tnSepia.a > 0.0) o = duotone(o, tnSepia);\n"
         "    if (tnTone.a > 0.0) o = duotone(o, tnTone);\n"
         "    if (spShadow.a > 0.0) o = splitApply(o);\n"
         "    if (fxBleach > 0.0) {\n"
@@ -2961,11 +3027,7 @@ static const char kLutGlsl[] =
         "        o *= 1.0 - 0.8 * fxVignette * smoothstep(0.4, 1.0, d);\n"
         "    }\n"
         "    if (lkStrength > 0.0) o = leaksApply(o, f);\n"
-        "    if (fxGrain > 0.0) {\n"
-        "        mediump float l = dot(o, vec3(0.299, 0.587, 0.114));\n"
-        "        mediump float m = 2.0 * l - 1.0;\n"
-        "        o += 0.12 * fxGrain * (1.0 - 0.7 * m * m) * grainAt(f);\n"
-        "    }\n"
+        "    if (fxGrain > 0.0) o = grainApply(o, f);\n"
         "    if (s8On > 0.0) o = super8Apply(o, f);\n"
         "    return o;\n"
         "}\n";
@@ -2977,6 +3039,7 @@ static const char kLutGlsl[] =
  * softness, near enough for a viewfinder). */
 static const char kSoftGlsl[] =
         "uniform lowp float fxSoft;\n"
+        "uniform LUTP float grSoft;\n"
         "mediump vec3 softAt(highp vec2 t) {\n"
         "    mediump vec3 c = frameAt(t);\n"
         "    if (fxSoft > 0.0) {\n"
@@ -2989,6 +3052,18 @@ static const char kSoftGlsl[] =
         "        b += frameAt(t + vec2(q.x, -q.y)); b += frameAt(t + vec2(-q.x, q.y));\n"
         "        c = mix(c, b / 9.0, 0.75 * fxSoft);\n"
         "    }\n"
+        /* the softness under a coarse grain (patch 0611; looks.c's
+         * soften_r): nine samples at grSoft picture heights, mixed fully */
+        "    if (grSoft > 0.0) {\n"
+        "        highp vec2 r = vec2(grSoft * frameSub.z / frameAspect, grSoft * frameSub.w);\n"
+        "        highp vec2 q = r * 0.7071068;\n"
+        "        mediump vec3 b = c;\n"
+        "        b += frameAt(t + vec2(r.x, 0.0)); b += frameAt(t - vec2(r.x, 0.0));\n"
+        "        b += frameAt(t + vec2(0.0, r.y)); b += frameAt(t - vec2(0.0, r.y));\n"
+        "        b += frameAt(t + q); b += frameAt(t - q);\n"
+        "        b += frameAt(t + vec2(q.x, -q.y)); b += frameAt(t + vec2(-q.x, q.y));\n"
+        "        c = b / 9.0;\n"
+        "    }\n"
         "    return c;\n"
         "}\n";
 
@@ -2996,7 +3071,8 @@ static const char kSoftGlsl[] =
 struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = -1, sub = -1,
                  grain = -1, soft = -1, seed = -1, aspect = -1,
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
-                 lk = -1, lkpos = -1, lkcol = -1, tnsepia = -1, tntone = -1, spshadow = -1, splight = -1; };
+                 lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
+                 grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1; };
 static LutLocs lutLocate(QOpenGLShaderProgram *prog)
 {
     LutLocs l;
@@ -3024,7 +3100,13 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.lk = prog->uniformLocation("lkStrength");
     l.lkpos = prog->uniformLocation("lkPos");
     l.lkcol = prog->uniformLocation("lkCol");
-    l.tnsepia = prog->uniformLocation("tnSepia");
+    l.grtex = prog->uniformLocation("grainTex");
+    l.grtexel = prog->uniformLocation("grTexel");
+    l.grrot01 = prog->uniformLocation("grRot01");
+    l.grrot23 = prog->uniformLocation("grRot23");
+    l.grshift01 = prog->uniformLocation("grShift01");
+    l.grshift23 = prog->uniformLocation("grShift23");
+    l.grsoft = prog->uniformLocation("grSoft");
     l.tntone = prog->uniformLocation("tnTone");
     l.spshadow = prog->uniformLocation("spShadow");
     l.splight = prog->uniformLocation("spLight");
@@ -3070,7 +3152,6 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         prog->setUniformValue(loc.s8hair2, QVector4D(f.hfreq2, f.hphase2, f.hmix, f.hbend));
         prog->setUniformValue(loc.s8gate, QVector4D(f.gx, f.gy, f.gnx, f.gny));
     }
-    prog->setUniformValue(loc.tnsepia, QVector4D(d.sepiaMid[0], d.sepiaMid[1], d.sepiaMid[2], d.sepia));
     prog->setUniformValue(loc.tntone, QVector4D(d.toneMid[0], d.toneMid[1], d.toneMid[2], d.tone));
     prog->setUniformValue(loc.spshadow, QVector4D(d.splitShadow[0], d.splitShadow[1], d.splitShadow[2], d.split));
     prog->setUniformValue(loc.splight, QVector3D(d.splitLight[0], d.splitLight[1], d.splitLight[2]));
@@ -3085,7 +3166,21 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         prog->setUniformValueArray(loc.lkpos, pos, LEAKS_N);
         prog->setUniformValueArray(loc.lkcol, col, LEAKS_N);
     }
+    /* the film grain (patch 0611): its tile on the unit after the table's */
+    prog->setUniformValue(loc.grtex, unit + 1);
+    prog->setUniformValue(loc.grsoft, d.grain > 0.0f ? d.grainSoft : 0.0f);
+    if (d.grain > 0.0f) {
+        float ang[4], sh[4][2];
+        grain_readings(unsigned(d.seed), ang, sh);
+        prog->setUniformValue(loc.grtexel, grain_radius(d.grainSize) / GRAIN_TEXEL_RADII);
+        prog->setUniformValue(loc.grrot01, QVector4D(cosf(ang[0]), sinf(ang[0]), cosf(ang[1]), sinf(ang[1])));
+        prog->setUniformValue(loc.grrot23, QVector4D(cosf(ang[2]), sinf(ang[2]), cosf(ang[3]), sinf(ang[3])));
+        prog->setUniformValue(loc.grshift01, QVector4D(sh[0][0], sh[0][1], sh[1][0], sh[1][1]));
+        prog->setUniformValue(loc.grshift23, QVector4D(sh[2][0], sh[2][1], sh[3][0], sh[3][1]));
+    }
     QOpenGLFunctions *gl = QOpenGLContext::currentContext()->functions();
+    gl->glActiveTexture(GL_TEXTURE0 + unit + 1);
+    gl->glBindTexture(GL_TEXTURE_2D, d.grainTex ? d.grainTex->tex() : 0);
     gl->glActiveTexture(GL_TEXTURE0 + unit);
     gl->glBindTexture(GL_TEXTURE_2D, d.tex ? d.tex->tex() : 0);
 }
@@ -3263,6 +3358,7 @@ public:
     quint64 aidsUploaded = 0;      /* m_aidSerial of the maps in them */
     QSharedPointer<LutTexture> lut;    /* the filter's colour table, on the GPU */
     quint64 lutUploaded = 0;       /* m_lutSerial of the table in it */
+    QSharedPointer<GrainTexture> grain;   /* the film grain's tile, on the GPU (patch 0611) */
 };
 
 static QSGTextureMaterial *textureMaterial(QSGTexture *texture, bool linear)
@@ -3487,6 +3583,15 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     if (m_grainReseed) { m_grainFrame = freshSeed() % 997u; m_grainReseed = false; }
     else if (m_viewAnimate) ++m_grainFrame;
     lutDraw.seed = float(m_grainFrame % 997);
+    /* the film grain (patch 0611): its tile on the GPU once, its size, the
+     * softness under it */
+    if (m_viewGrain > 0) {
+        if (!root->grain) root->grain = QSharedPointer<GrainTexture>::create();
+        if (root->grain->ready() || root->grain->upload()) lutDraw.grainTex = root->grain;
+        else lutDraw.grain = 0.0f;                       /* no tile: drawn without the grain */
+        lutDraw.grainSize = m_viewGrainSize;
+        lutDraw.grainSoft = 0.6f * grain_radius(m_viewGrainSize) * float(m_viewGrain);   /* grain_soft_px / height */
+    }
     /* the Super 8 film: its next frame for each new camera frame (not at
      * each repaint: the aids and the magnifier repaint too) */
     lutDraw.super8 = float(m_viewSuper8);
@@ -3533,11 +3638,9 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         if (m_viewAnimate && shownFrame != m_lkFrame) { m_lk.aspect = aspect; leaks_step(&m_lk); m_lkFrame = shownFrame; m_lkSteps.fetchAndAddRelease(1); }
         lutDraw.lf = m_lk.f;
     }
-    /* the sepia, the toning, the split toning (setViewTone, patch 0589) */
-    lutDraw.sepia = float(m_viewSepia);
+    /* the toning, the split toning (setViewTone, patch 0589) */
     lutDraw.tone = float(m_viewTone);
     lutDraw.split = float(m_viewSplit);
-    tones_sepia(lutDraw.sepiaMid);
     tones_mid(m_viewToner, lutDraw.toneMid);
     tones_split_pushes(m_viewPair, lutDraw.splitShadow, lutDraw.splitLight);
     lutDraw.aspect = frameSize.height() > 0 ? float(frameSize.width()) / frameSize.height() : 4.0f / 3.0f;
@@ -3546,7 +3649,7 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
      * table, or an effect */
     const bool lutDrawn = lutDraw.strength > 0.0f || lutDraw.bleach > 0.0f || lutDraw.vignette > 0.0f
                           || lutDraw.grain > 0.0f || lutDraw.soft > 0.0f || lutDraw.super8On || lutDraw.leaks > 0.0f
-                          || lutDraw.sepia > 0.0f || lutDraw.tone > 0.0f || lutDraw.split > 0.0f;
+                          || lutDraw.tone > 0.0f || lutDraw.split > 0.0f;
     if (oesTex) {
         QSGGeometryNode *frame = new QSGGeometryNode;
         QSGGeometry *geo = frameGeometry(drawRect, sourceRect, frameSize, lens);

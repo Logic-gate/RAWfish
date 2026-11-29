@@ -1,12 +1,13 @@
-/* tones.h -- the filter's sepia, toning and split toning (docs/FILTERS.md;
+/* tones.h -- the filter's toning and split toning (docs/FILTERS.md;
  * patch 0589), applied right after the colour table:
  *
- *  - Sepia: the picture in black and white, then toned brown, as an old
- *    print -- a duotone: black, the sepia colour at the mid grey, white.
- *  - Toning ("virage"): the same with another toner's colour at the mid
- *    grey, chosen among TONES_KINDS (selenium, blue, copper, green,
- *    platinum). Each mid colour has a luminance of about 0.5, so that the
- *    picture's tones stay where they were.
+ *  - Toning ("virage"): the picture in black and white, then toned as a
+ *    print in a toner bath -- a duotone: black, the toner's colour at the
+ *    mid grey, white. The toner chosen among TONES_KINDS: sepia (the brown
+ *    of an old print, a sulphide toner; its own effect until patch 0611),
+ *    selenium, blue, copper, green, platinum. Each mid colour has a
+ *    luminance of about 0.5, so that the picture's tones stay where they
+ *    were.
  *  - Split toning: the picture kept in colour, its shadows pushed towards
  *    one hue and its light parts towards another, a pair chosen among
  *    SPLITS_KINDS (teal-orange, blue-yellow, purple-gold, green-magenta).
@@ -25,18 +26,17 @@
 extern "C" {
 #endif
 
-#define TONES_KINDS 5
+#define TONES_KINDS 6
 #define SPLITS_KINDS 4
 
-/* The toners' names ("selenium", ...), and a name's index (-1: unknown). */
+/* The toners' names ("sepia", "selenium", ...), and a name's index (-1: unknown). */
 const char *tones_name(int kind);
 int tones_find(const char *name);
 /* The split pairs' names ("teal-orange", ...), and a name's index. */
 const char *splits_name(int kind);
 int splits_find(const char *name);
 
-/* The mid grey's colour of the sepia, of toner `kind`. */
-void tones_sepia(float mid[3]);
+/* The mid grey's colour of toner `kind`. */
 void tones_mid(int kind, float mid[3]);
 /* The split pair `kind`'s pushes (each hue less its own grey): shadows, lights. */
 void tones_split_pushes(int kind, float shadow[3], float light[3]);

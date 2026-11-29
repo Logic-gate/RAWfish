@@ -34,7 +34,7 @@ is the exposure you get.
 | double tap, loupe on | closes the loupe (back to the zoom in force). A single touch in the loupe acts 0.3 s later, so that a double tap does not move the focus point |
 | swipe down | opens the settings menu |
 | swipe left to right | opens the gallery (a clearly sideways swipe: a slanting downward one opens the menu instead) |
-| swipe right to left | opens the filters' panel: a colour table (LUT) of yours, a sepia, a toning, a split toning, a bleach bypass, a vignette, a film grain, a soft focus, a Super 8 film, light leaks, each with its strength, applied to our JPG and shown in the viewfinder (docs/FILTERS.md). Start inside the image, not at the screen's edge. A swipe to the right on the panel leaves only its strength slider at the image's edge; another closes it |
+| swipe right to left | opens the filters' panel: a colour table (LUT) of yours, a toning (sepia, selenium...), a split toning, a bleach bypass, a vignette, a film grain (its size as a film's speed), a soft focus, a Super 8 film, light leaks, each with its strength, applied to our JPG and shown in the viewfinder (docs/FILTERS.md). Start inside the image, not at the screen's edge. A swipe to the right on the panel leaves only its strength slider at the image's edge; another closes it |
 
 Until the menu has been opened once, an arrow at the top of the image
 shows where to swipe for it, with "swipe" and "menu" in turn; the same at

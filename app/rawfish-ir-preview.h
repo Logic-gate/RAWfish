@@ -420,7 +420,9 @@ public:
     Q_INVOKABLE void setViewLook(int bleach, int vignette, int grain, int soft, int super8, int leaks, bool super8On);
     /* The filter's sepia, toning and split toning in the viewfinder, 0..100 %
      * each; the toner and the pair by name (tones.h; patch 0589). */
-    Q_INVOKABLE void setViewTone(int sepia, int tone, const QString &toner, int split, const QString &pair);
+    Q_INVOKABLE void setViewTone(int tone, const QString &toner, int split, const QString &pair);
+    /* The film grain's size, "100" .. "3200" (grain.h; patch 0611). */
+    Q_INVOKABLE void setViewGrainSize(const QString &size);
     /* The moving effects (grain, Super 8, leaks) animated, or frozen on the
      * moment drawn when each was turned on (patch 0599; filterAnimate). */
     Q_INVOKABLE void setViewAnimate(bool on);
@@ -650,7 +652,8 @@ private:
     bool m_s8Started = false;
     quint64 m_s8Frame = 0;                  /* the camera frame it last stepped for      */
     qreal m_viewLeaks = 0.0;                /* the light leaks (patch 0586), the same way */
-    qreal m_viewSepia = 0.0, m_viewTone = 0.0, m_viewSplit = 0.0;   /* setViewTone (patch 0589), 0..1 */
+    qreal m_viewTone = 0.0, m_viewSplit = 0.0;   /* setViewTone (patch 0589), 0..1 */
+    int m_viewGrainSize = 1;                /* setViewGrainSize: "400" (patch 0611) */
     int m_viewToner = 0, m_viewPair = 0;    /* the toner, the pair (tones.h indexes) */
     leaks_state_t m_lk;
     bool m_lkStarted = false;

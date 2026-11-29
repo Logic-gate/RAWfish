@@ -70,7 +70,6 @@ Item {
     property bool softOn: false
     property bool super8On: false
     property bool leaksOn: false
-    property bool sepiaOn: false                 // patch 0589
     property bool toneOn: false
     property bool splitOn: false
     // A table that cannot be used: said by the camera page (a line in the
@@ -137,25 +136,30 @@ Item {
     property int filterVignette: 0
     // patch 0583: the film grain and the soft focus (filterGrain, filterSoft)
     property int filterGrain: 0
+    // patch 0611: the grain's size, as a film's speed (filterGrainSize; the
+    // CLI's names, sailfish/grain.h), shown in the panel's choices
+    property string filterGrainSize: "400"
+    readonly property var grainSizes: ["100", "400", "1600", "3200"]
+    function setGrainSize(v) { filterGrainSize = v; save("filterGrainSize", v); setEffectOn("grain", true) }
     property int filterSoft: 0
     // patch 0584: the Super 8 film (filterSuper8); 0586: the light leaks
     property int filterSuper8: 0
     property int filterLeaks: 0
-    // patch 0589: the sepia, the toning and its toner, the split toning and
-    // its pair (filterSepia, filterTone, filterToner, filterSplit,
-    // filterPair), applied right after the table; the toners and the pairs
-    // by the CLI's names (sailfish/tones.h), shown in the panel's choices
-    property int filterSepia: 0
+    // patch 0589: the toning and its toner (sepia the first since patch
+    // 0611), the split toning and its pair (filterTone, filterToner,
+    // filterSplit, filterPair), applied right after the table; the toners
+    // and the pairs by the CLI's names (sailfish/tones.h), shown in the
+    // panel's choices
     // [filters] filterAnimate (patch 0599): the moving effects -- grain,
     // Super 8 film, light leaks -- animated in the viewfinder (1), or each
     // frozen on the moment drawn when it was turned on (0, the default);
     // a new moment at every turning on, either way
     property bool filterAnimate: false
     property int filterTone: 0
-    property string filterToner: "selenium"
+    property string filterToner: "sepia"
     property int filterSplit: 0
     property string filterPair: "teal-orange"
-    readonly property var toners: ["selenium", "blue", "copper", "green", "platinum"]
+    readonly property var toners: ["sepia", "selenium", "blue", "copper", "green", "platinum"]
     readonly property var pairs: ["teal-orange", "blue-yellow", "purple-gold", "green-magenta"]
     function setToner(v) { filterToner = v; save("filterToner", v); setEffectOn("tone", true) }
     function setPair(v) { filterPair = v; save("filterPair", v); setEffectOn("split", true) }
@@ -164,7 +168,7 @@ Item {
     function fxCommand() {
         return "fx bleach=" + effectNow("bleach") + " vignette=" + effectNow("vignette") + " grain=" + effectNow("grain")
                + " soft=" + effectNow("soft") + " super8=" + effectNow("super8") + " leaks=" + effectNow("leaks")
-               + " sepia=" + effectNow("sepia") + " tone=" + effectNow("tone") + " toner=" + filterToner
+               + " grainsize=" + filterGrainSize + " tone=" + effectNow("tone") + " toner=" + filterToner
                + " split=" + effectNow("split") + " pair=" + filterPair
                + " super8on=" + (super8On ? 1 : 0)       // its gate even at 0 % (patch 0590)
     }
@@ -174,7 +178,8 @@ Item {
         o = o || {}
         function v(k) { return yuvColumnsOff ? 0 : (o[k] !== undefined ? o[k] : effectNow(k)) }
         viewfinder.setViewLook(v("bleach"), v("vignette"), v("grain"), v("soft"), v("super8"), v("leaks"), super8On && !yuvColumnsOff)
-        viewfinder.setViewTone(v("sepia"), v("tone"), filterToner, v("split"), filterPair)
+        viewfinder.setViewTone(v("tone"), filterToner, v("split"), filterPair)
+        viewfinder.setViewGrainSize(filterGrainSize)
         viewfinder.setViewAnimate(filterAnimate)
     }
     onYuvColumnsOffChanged: viewLookUpdate()
@@ -184,18 +189,18 @@ Item {
     function effectStrength(key) {
         return key === "lut" ? filterLutStrength : key === "bleach" ? filterBleach : key === "vignette" ? filterVignette
              : key === "grain" ? filterGrain : key === "soft" ? filterSoft : key === "super8" ? filterSuper8
-             : key === "sepia" ? filterSepia : key === "tone" ? filterTone : key === "split" ? filterSplit : filterLeaks
+             : key === "tone" ? filterTone : key === "split" ? filterSplit : filterLeaks
     }
     function effectOn(key) {
         return key === "lut" ? lutOn : key === "bleach" ? bleachOn : key === "vignette" ? vignetteOn
              : key === "grain" ? grainOn : key === "soft" ? softOn : key === "super8" ? super8On
-             : key === "sepia" ? sepiaOn : key === "tone" ? toneOn : key === "split" ? splitOn : leaksOn
+             : key === "tone" ? toneOn : key === "split" ? splitOn : leaksOn
     }
     // on and doing something (the panel's dot)
     // Some effect of the filter applied now (our JPG, an effect on with a
     // level, or a table chosen): the viewfinder's dot (patch 0601)
     readonly property bool filtersActive: !yuvColumnsOff
-        && ["lut", "sepia", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"].some(effectActive)
+        && ["lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"].some(effectActive)
     function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) > 0) }   // the film: its gate even at 0 %
     // A tap on a square: the effect off, or on again at its level (the
     // table: only when one is chosen).
@@ -212,7 +217,6 @@ Item {
         else if (key === "grain") grainOn = on
         else if (key === "soft") softOn = on
         else if (key === "super8") super8On = on   // alone: no other effect with it (patch 0607)
-        else if (key === "sepia") sepiaOn = on
         else if (key === "tone") toneOn = on
         else if (key === "split") splitOn = on
         else leaksOn = on
@@ -227,7 +231,6 @@ Item {
         else if (key === "grain") { filterGrain = v; save("filterGrain", v); grainOn = true }
         else if (key === "soft") { filterSoft = v; save("filterSoft", v); softOn = true }
         else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8On = true }
-        else if (key === "sepia") { filterSepia = v; save("filterSepia", v); sepiaOn = true }
         else if (key === "tone") { filterTone = v; save("filterTone", v); toneOn = true }
         else if (key === "split") { filterSplit = v; save("filterSplit", v); splitOn = true }
         else { filterLeaks = v; save("filterLeaks", v); leaksOn = true }
@@ -611,10 +614,10 @@ Item {
         filterSoft = num("filterSoft", 0, 0, 100)
         filterSuper8 = num("filterSuper8", 0, 0, 100)
         filterLeaks = num("filterLeaks", 0, 0, 100)
-        filterSepia = num("filterSepia", 0, 0, 100)
+        filterGrainSize = pick("filterGrainSize", "400", grainSizes)
         filterAnimate = num("filterAnimate", 0, 0, 1) === 1
         filterTone = num("filterTone", 0, 0, 100)
-        filterToner = pick("filterToner", "selenium", toners)
+        filterToner = pick("filterToner", "sepia", toners)
         filterSplit = num("filterSplit", 0, 0, 100)
         filterPair = pick("filterPair", "teal-orange", pairs)
         viewLookUpdate()

@@ -5,8 +5,8 @@
  * compressed. The interface's GPU draws the same, with the same formulas,
  * in the viewfinder (app/rawfish-ir-preview.cpp, kLutGlsl).
  *
- *  - Sepia, toning, split toning (patch 0589): right after the table, in
- *    that order (tones.h).
+ *  - Toning (its toners, sepia first: patch 0611) and split toning (patch
+ *    0589): right after the table, in that order (tones.h).
  *  - Bleach bypass (the film process that skips the bleach: the silver
  *    stays with the colour): each colour blended with its own luminance --
  *    multiplied below a mid grey, screened above, a soft switch between
@@ -17,13 +17,11 @@
  *    in the corners; an ellipse on a non-square picture), nothing up to
  *    0.4, then smoothly (smoothstep) down to 1 - 0.8 x strength of the
  *    brightness in the corners.
- *  - Film grain (patch 0583): value noise -- a random value at each node
- *    of a grid of 1200 cells across the picture (whatever its size, so the
- *    grain looks the same on the viewfinder's frame and on a 50 Mpx photo),
- *    bilinear between nodes -- added to the three colours alike, up to
- *    0.12 x strength, most in the mid tones (1 - 0.7 (2 l - 1)^2). The
- *    photo's pattern comes from its seed; the viewfinder's changes at every
- *    frame (animated).
+ *  - Film grain (patch 0611; grain.h): grains sown as a film's are, of the
+ *    size chosen (as a film's speed), faint in the blacks, a little
+ *    coloured on a coloured picture, the picture under them softened by
+ *    about their size (before the pixel pass, as the soft focus). The
+ *    photo's pattern comes from its seed.
  *  - Soft focus (patch 0583): the frame blurred (two box blurs of radius
  *    width / 250 on Y, half that on U and V) and mixed in at 0.75 x
  *    strength: an old lens's softness, edges kept faintly.
@@ -43,6 +41,7 @@
 #include "super8.h"
 #include "leaks.h"
 #include "tones.h"
+#include "grain.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -54,6 +53,9 @@ typedef struct {
     int bleach;              /* the bleach bypass, 0..100 (0: none)        */
     int vignette;            /* the vignette, 0..100 (0: none)             */
     int grain;               /* the film grain, 0..100 (0: none)           */
+    int grain_size;          /* its size (grain.h: 0 "100" .. 3 "3200")    */
+    const grain_view_t *gv;  /* the tile at the picture's scale (set by
+                                looks_apply_yuv; NULL: level 0)            */
     int soft;                /* the soft focus, 0..100 (0: none)           */
     unsigned seed;           /* the grain's pattern                        */
     int super8;              /* the Super 8 effect, 0..100 (0: none)       */
@@ -62,7 +64,6 @@ typedef struct {
                                 (patch 0590)                               */
     int leaks;               /* the light leaks, 0..100 (0: none)          */
     leaks_frame_t lf;        /* their moment (leaks_moment)                */
-    int sepia;               /* the sepia, 0..100 (0: none; patch 0589)    */
     int tone, tone_kind;     /* the toning, 0..100, its toner (tones.h)    */
     int split, split_kind;   /* the split toning, 0..100, its pair         */
     float aspect;            /* the picture's width / height (the grain's grid;

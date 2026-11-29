@@ -66,11 +66,23 @@
 <context>
     <name>FiltersPanel</name>
     <message>
-        <source>Sepia</source>
+        <source>Fine (100)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The picture in black and white, toned brown as an old print.</source>
+        <source>Medium (400)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coarse (1600)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Very coarse (3200, pushed)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sepia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -162,7 +174,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>A fine random grain, most in the mid tones. A new pattern each time it is turned on, held still; each photo has its own.</source>
+        <source>Grains as a film has them: faint in the blacks, a little coloured on a coloured picture, the picture under a coarse grain softer. A new pattern each time it is turned on, held still. Its size, as a film's speed:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

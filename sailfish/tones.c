@@ -3,16 +3,16 @@
 
 #include <string.h>
 
-static const char *const tone_names[TONES_KINDS] = { "selenium", "blue", "copper", "green", "platinum" };
+static const char *const tone_names[TONES_KINDS] = { "sepia", "selenium", "blue", "copper", "green", "platinum" };
 /* the mid grey's colour of each toner (luminance about 0.5) */
 static const float tone_mid[TONES_KINDS][3] = {
+    { 0.66f, 0.47f, 0.30f },   /* sepia: the brown of an old print (a sulphide toner) */
     { 0.56f, 0.47f, 0.50f },   /* selenium: a cool purple-brown */
     { 0.28f, 0.53f, 0.80f },   /* blue: an iron (cyanotype) blue */
     { 0.75f, 0.42f, 0.33f },   /* copper: a red-brown */
     { 0.42f, 0.56f, 0.40f },   /* green */
     { 0.55f, 0.50f, 0.43f },   /* platinum: a warm, faint neutral */
 };
-static const float sepia_mid[3] = { 0.66f, 0.47f, 0.30f };
 static const char *const split_names[SPLITS_KINDS] = { "teal-orange", "blue-yellow", "purple-gold", "green-magenta" };
 /* each pair's hues: shadows, lights */
 static const float split_hues[SPLITS_KINDS][2][3] = {
@@ -40,7 +40,6 @@ int splits_find(const char *name)
     return -1;
 }
 
-void tones_sepia(float mid[3]) { memcpy(mid, sepia_mid, sizeof sepia_mid); }
 void tones_mid(int kind, float mid[3])
 {
     if (kind < 0 || kind >= TONES_KINDS) kind = 0;

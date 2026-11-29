@@ -272,6 +272,10 @@ static const conf_key_t k_conf_keys[] = {
         "the viewfinder a new pattern held at each turning on; each photo has its\n"
         "own); 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
+    { "filters", "filterGrainSize", "400", "list:100,400,1600,3200",
+        "The film grain's size, as a film's speed: 100 fine .. 3200 a pushed film's\n"
+        "coarse grain (the picture under it a little softer).\n"
+        "                                              e.g. 1600               default 400\n" },
     { "filters", "filterSoft", "0", "range:0..100",
         "The filter's soft focus: the picture slightly blurred, as by an old lens;\n"
         "0 off .. 100 full.                            range 0..100            default 0\n" },
@@ -291,18 +295,14 @@ static const conf_key_t k_conf_keys[] = {
         "leaks): 0 frozen, each on the moment drawn when it was turned on (a new\n"
         "one at every turning on); 1 animated, a new frame at every camera frame.\n"
         "The photo shows what the viewfinder shows.     range 0..1              default 0\n" },
-    { "filters", "filterSepia", "0", "range:0..100",
-        "The filter's sepia: the picture in black and white, toned brown as an old\n"
-        "print, right after the colour table. 0 off .. 100 full.\n"
-        "                                              range 0..100            default 0\n" },
     { "filters", "filterTone", "0", "range:0..100",
         "The filter's toning: the picture in black and white, toned with the toner\n"
-        "of filterToner, right after the sepia. 0 off .. 100 full.\n"
+        "of filterToner, right after the colour table. 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
-    { "filters", "filterToner", "selenium", "list:selenium,blue,copper,green,platinum",
-        "The toning's toner: selenium (a cool purple-brown), blue (cyanotype),\n"
-        "copper (red-brown), green, platinum (a warm, faint neutral).\n"
-        "                                              e.g. blue               default selenium\n" },
+    { "filters", "filterToner", "sepia", "list:sepia,selenium,blue,copper,green,platinum",
+        "The toning's toner: sepia (the brown of an old print), selenium (a cool\n"
+        "purple-brown), blue (cyanotype), copper (red-brown), green, platinum (a\n"
+        "warm, faint neutral).                         e.g. blue               default sepia\n" },
     { "filters", "filterSplit", "0", "range:0..100",
         "The filter's split toning: the picture kept in colour, its shadows pushed\n"
         "towards one hue and its light parts towards another (filterPair), right\n"

@@ -65,12 +65,24 @@
 <context>
     <name>FiltersPanel</name>
     <message>
-        <source>Sepia</source>
-        <translation>Sépia</translation>
+        <source>Fine (100)</source>
+        <translation>Fin (100)</translation>
     </message>
     <message>
-        <source>The picture in black and white, toned brown as an old print.</source>
-        <translation>L'image en noir et blanc, virée au brun comme un vieux tirage.</translation>
+        <source>Medium (400)</source>
+        <translation>Moyen (400)</translation>
+    </message>
+    <message>
+        <source>Coarse (1600)</source>
+        <translation>Gros (1600)</translation>
+    </message>
+    <message>
+        <source>Very coarse (3200, pushed)</source>
+        <translation>Très gros (3200, poussé)</translation>
+    </message>
+    <message>
+        <source>Sepia</source>
+        <translation>Sépia</translation>
     </message>
     <message>
         <source>Toning</source>
@@ -161,8 +173,8 @@
         <translation>Grain de film</translation>
     </message>
     <message>
-        <source>A fine random grain, most in the mid tones. A new pattern each time it is turned on, held still; each photo has its own.</source>
-        <translation>Un grain fin et aléatoire, surtout dans les tons moyens. Un nouveau motif à chaque activation, figé ; chaque photo a le sien.</translation>
+        <source>Grains as a film has them: faint in the blacks, a little coloured on a coloured picture, the picture under a coarse grain softer. A new pattern each time it is turned on, held still. Its size, as a film's speed:</source>
+        <translation>Un grain comme celui d'un film : discret dans les noirs, un peu coloré sur une image en couleur, l'image un peu adoucie sous un gros grain. Un nouveau motif à chaque activation, figé. Sa taille, comme la sensibilité d'un film :</translation>
     </message>
     <message>
         <source>Soft</source>

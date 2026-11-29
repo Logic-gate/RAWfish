@@ -1,5 +1,6 @@
 /* tones_test.c -- host test of sailfish/tones.c (check-host.sh): the names
- * found back; strength 0 changes nothing; the sepia and each toner make a
+ * found back (sepia the first toner, patch 0611); strength 0 changes
+ * nothing; each toner makes a
  * grey picture's mid grey their colour and keep black and white, the
  * tones in order; a split toning keeps black, white and the luminance,
  * and pushes the shadows and the lights towards their hues. */
@@ -21,17 +22,18 @@ int main(void)
     for (i = 0; i < TONES_KINDS; ++i) CHECK(tones_find(tones_name(i)) == i, "toner %d's name", i);
     for (i = 0; i < SPLITS_KINDS; ++i) CHECK(splits_find(splits_name(i)) == i, "split %d's name", i);
     CHECK(tones_find("nope") < 0 && splits_find("") < 0, "an unknown name found");
-    cases += 3;
+    cases += 4;
 
-    tones_sepia(mid);
+    CHECK(tones_find("sepia") == 0, "sepia not the first toner");
+    tones_mid(tones_find("sepia"), mid);
     tones_duotone(mid, 0.0f, red, o);
     CHECK(o[0] == red[0] && o[1] == red[1] && o[2] == red[2], "strength 0 changed the colour");
     tones_duotone(mid, 1.0f, grey, o);
     CHECK(fabsf(o[0] - mid[0]) < 1e-5f && o[0] > o[1] && o[1] > o[2], "sepia's mid grey: %f %f %f", o[0], o[1], o[2]);
     cases += 2;
-    for (i = -1; i < TONES_KINDS; ++i) {
+    for (i = 0; i < TONES_KINDS; ++i) {
         float a[3], b[3], prev = -1;
-        if (i < 0) tones_sepia(mid); else tones_mid(i, mid);
+        tones_mid(i, mid);
         CHECK(fabsf(luma(mid) - 0.5f) < 0.03f, "toner %d's mid colour: luminance %f", i, luma(mid));
         tones_duotone(mid, 1.0f, black, a); tones_duotone(mid, 1.0f, white, b);
         CHECK(a[0] < 1e-6f && a[1] < 1e-6f && b[0] > 0.9999f && b[2] > 0.9999f, "toner %d moved black or white", i);

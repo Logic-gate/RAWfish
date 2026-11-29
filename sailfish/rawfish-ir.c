@@ -1481,14 +1481,15 @@ static void usage(void)
             "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG -- not snap --\n"
             "                      just before it is compressed, at that strength (default 100); NAME (%%XX for odd\n"
             "                      characters) goes into the photo's description, default the file's name; docs/FILTERS.md)\n"
-            "         fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100]\n"
-            "            [sepia=0..100] [tone=0..100] [toner=selenium|blue|copper|green|platinum]\n"
+            "         fx [bleach=0..100] [vignette=0..100] [grain=0..100] [grainsize=100|400|1600|3200] [soft=0..100]\n"
+            "            [super8=0..100] [leaks=0..100] [tone=0..100] [toner=sepia|selenium|blue|copper|green|platinum]\n"
             "            [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta] [super8on=0|1]\n"
             "            | fx off | fx status\n"
-            "                     (super8on=1: the Super 8 film on even at 0: its gate's frame drawn)\n"
-            "                     (the filter's sepia, toning and split toning (right after the table), bleach bypass,\n"
-            "                      vignette, film grain, soft focus, Super 8 film and light leaks\n"
-            "                      (a moment of these two chosen by chance for each photo), applied with the table\n"
+            "                     (super8on=1: the Super 8 film on even at 0: its gate's frame drawn; grainsize: the\n"
+            "                      grain's size, as a film's speed, default 400)\n"
+            "                     (the filter's toning and split toning (right after the table), bleach bypass,\n"
+            "                      vignette, film grain, soft focus, Super 8 film and light leaks (a moment of these two\n"
+            "                      chosen by chance for each photo, unless fx moment), applied with the table\n"
             "                      to every yuv JPG -- not snap --; 0: off; named in the photo's description; docs/FILTERS.md)\n"
             "         fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]\n"
             "                     (the photos of the next press, or the next yuv, take the frame of the Super 8 film and\n"
@@ -2414,9 +2415,11 @@ static int g_fx_super8;                       /* the Super 8 effect (patch 0584)
 static int g_fx_super8_on;                    /* the film on even at 0: its gate (super8on=1, patch 0590) */
 #define FX_SUPER8 (g_fx_super8 > 0 || g_fx_super8_on)
 static int g_fx_leaks;                        /* the light leaks (patch 0586), 0..100 */
-/* patch 0589: the sepia, the toning and its toner, the split toning and its
- * pair (tones.h), 0..100 % each; the toner and the pair by index */
-static int g_fx_sepia, g_fx_tone, g_fx_toner, g_fx_split, g_fx_pair;
+/* patch 0589: the toning and its toner (sepia among them since patch 0611),
+ * the split toning and its pair (tones.h), 0..100 % each; the toner and the
+ * pair by index */
+static int g_fx_tone, g_fx_toner, g_fx_split, g_fx_pair;
+static int g_fx_grain_size = 1;               /* the grain's size (grain.h), "400" (patch 0611) */
 /* The viewfinder's moment ("fx moment", patch 0588): the seeds of its
  * Super 8 film and light leaks and the frames it stepped them, sent by the
  * app before a shutter press so that the photo shows the very frame the
@@ -2511,14 +2514,14 @@ static int cmd_lut(char **save, char *out)
 }
 
 /* "fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100]
- * [super8=0..100] [leaks=0..100] [sepia=0..100] [tone=0..100] [toner=NAME]
+ * [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME]
  * [split=0..100] [pair=NAME]" | "fx off" | "fx status" |
  * "fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]" (patch 0588) */
 static int cmd_fx(char **save, char *out)
 {
     char *tok, msg[300];
     int bleach = -1, vignette = -1, grain = -1, soft = -1, super8 = -1, leaks = -1, off = 0;
-    int sepia = -1, tone = -1, split = -1, toner = -1, pair = -1, super8on = -1;
+    int tone = -1, split = -1, toner = -1, pair = -1, super8on = -1, gsize = -1;
     tok = strtok_r(NULL, " \t\r\n", save);
     if (tok && !strcmp(tok, "moment")) {         /* fx moment [s8=SEED:STEPS] [lk=SEED:STEPS] */
         g_moment_s8 = g_moment_lk = 0;
@@ -2547,15 +2550,20 @@ moment_bad:
         int *dst = !strncmp(tok, "bleach=", 7) ? &bleach : !strncmp(tok, "vignette=", 9) ? &vignette
                  : !strncmp(tok, "grain=", 6) ? &grain : !strncmp(tok, "soft=", 5) ? &soft
                  : !strncmp(tok, "super8=", 7) ? &super8 : !strncmp(tok, "leaks=", 6) ? &leaks
-                 : !strncmp(tok, "sepia=", 6) ? &sepia : !strncmp(tok, "tone=", 5) ? &tone
+                 : !strncmp(tok, "tone=", 5) ? &tone
                  : !strncmp(tok, "split=", 6) ? &split : !strncmp(tok, "super8on=", 9) ? &super8on : NULL;
         if (!strcmp(tok, "off")) { off = 1; continue; }
         if (!strcmp(tok, "status")) continue;
+        if (!strncmp(tok, "grainsize=", 10)) {          /* by name (grain.h) */
+            gsize = grain_size_find(tok + 10);
+            if (gsize < 0) { emit("{\"ok\":false,\"error\":\"fx: grainsize= 100, 400, 1600 or 3200\"}"); return 1; }
+            continue;
+        }
         if (!strncmp(tok, "toner=", 6) || !strncmp(tok, "pair=", 5)) {   /* by name (tones.h) */
             const int t = tok[0] == 't';
             const int k = t ? tones_find(tok + 6) : splits_find(tok + 5);
             if (k < 0) {
-                emit(t ? "{\"ok\":false,\"error\":\"fx: toner= selenium, blue, copper, green or platinum\"}"
+                emit(t ? "{\"ok\":false,\"error\":\"fx: toner= sepia, selenium, blue, copper, green or platinum\"}"
                        : "{\"ok\":false,\"error\":\"fx: pair= teal-orange, blue-yellow, purple-gold or green-magenta\"}");
                 return 1;
             }
@@ -2565,15 +2573,15 @@ moment_bad:
         if (dst) {
             char *e;
             long v = strtol(strchr(tok, '=') + 1, &e, 10);
-            if (*e || v < 0 || v > 100) { emit("{\"ok\":false,\"error\":\"fx: bleach=, vignette=, grain=, soft=, super8=, leaks=, sepia=, tone= and split= take 0..100\"}"); return 1; }
+            if (*e || v < 0 || v > 100) { emit("{\"ok\":false,\"error\":\"fx: bleach=, vignette=, grain=, soft=, super8=, leaks=, tone= and split= take 0..100\"}"); return 1; }
             *dst = (int)v;
             continue;
         }
-        emit("{\"ok\":false,\"error\":\"fx: [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100] [sepia=0..100] [tone=0..100] [toner=NAME] [split=0..100] [pair=NAME], off, status or moment\"}");
+        emit("{\"ok\":false,\"error\":\"fx: [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME] [split=0..100] [pair=NAME], off, status or moment\"}");
         return 1;
     }
     if (super8on > 1) { emit("{\"ok\":false,\"error\":\"fx: super8on= takes 0 or 1\"}"); return 1; }
-    if (off) g_fx_bleach = g_fx_vignette = g_fx_grain = g_fx_soft = g_fx_super8 = g_fx_super8_on = g_fx_leaks = g_fx_sepia = g_fx_tone = g_fx_split = 0;
+    if (off) g_fx_bleach = g_fx_vignette = g_fx_grain = g_fx_soft = g_fx_super8 = g_fx_super8_on = g_fx_leaks = g_fx_tone = g_fx_split = 0;
     if (bleach >= 0) g_fx_bleach = bleach;
     if (vignette >= 0) g_fx_vignette = vignette;
     if (grain >= 0) g_fx_grain = grain;
@@ -2581,23 +2589,23 @@ moment_bad:
     if (super8 >= 0) g_fx_super8 = super8;
     if (super8on >= 0) g_fx_super8_on = super8on;
     if (leaks >= 0) g_fx_leaks = leaks;
-    if (sepia >= 0) g_fx_sepia = sepia;
+    if (gsize >= 0) g_fx_grain_size = gsize;
     if (tone >= 0) g_fx_tone = tone;
     if (split >= 0) g_fx_split = split;
     if (toner >= 0) g_fx_toner = toner;
     if (pair >= 0) g_fx_pair = pair;
     if (off || bleach >= 0 || vignette >= 0 || grain >= 0 || soft >= 0 || super8 >= 0 || leaks >= 0
-        || sepia >= 0 || tone >= 0 || split >= 0 || toner >= 0 || pair >= 0 || super8on >= 0) {
-        snprintf(msg, sizeof msg, "bleach bypass %d %%, vignette %d %%, grain %d %%, soft focus %d %%, Super 8 %d %%%s, light leaks %d %%, "
-                 "sepia %d %%, toning %s %d %%, split toning %s %d %%",
-                 g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, g_fx_super8, g_fx_super8_on ? " (on)" : "", g_fx_leaks,
-                 g_fx_sepia, tones_name(g_fx_toner), g_fx_tone, splits_name(g_fx_pair), g_fx_split);
+        || gsize >= 0 || tone >= 0 || split >= 0 || toner >= 0 || pair >= 0 || super8on >= 0) {
+        snprintf(msg, sizeof msg, "bleach bypass %d %%, vignette %d %%, grain %d %% (%s), soft focus %d %%, Super 8 %d %%%s, light leaks %d %%, "
+                 "toning %s %d %%, split toning %s %d %%",
+                 g_fx_bleach, g_fx_vignette, g_fx_grain, grain_size_name(g_fx_grain_size), g_fx_soft, g_fx_super8, g_fx_super8_on ? " (on)" : "", g_fx_leaks,
+                 tones_name(g_fx_toner), g_fx_tone, splits_name(g_fx_pair), g_fx_split);
         log_line("# fx: ", msg);
     }
     snprintf(out, OUT_SIZE, "{\"ok\":true,\"bleach\":%d,\"vignette\":%d,\"grain\":%d,\"soft\":%d,\"super8\":%d,\"super8on\":%d,\"leaks\":%d,"
-             "\"sepia\":%d,\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\"}",
+             "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\"}",
              g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, g_fx_super8, g_fx_super8_on, g_fx_leaks,
-             g_fx_sepia, g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair));
+             grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair));
     emit(out);
     return 0;
 }
@@ -2782,7 +2790,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         lk.super8 = g_fx_super8;
         lk.super8_on = g_fx_super8_on;
         lk.leaks = g_fx_leaks;
-        lk.sepia = g_fx_sepia;
+        lk.grain_size = g_fx_grain_size;
         lk.tone = g_fx_tone; lk.tone_kind = g_fx_toner;
         lk.split = g_fx_split; lk.split_kind = g_fx_pair;
         if (FX_SUPER8 || g_fx_leaks > 0) {  /* the viewfinder's moment (fx moment), or one chosen by chance */
@@ -2839,11 +2847,10 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (lut_applied) snprintf(lutd, sizeof lutd, "; filter \"%.79s\" at %d %%", g_lut_name, g_lut_strength);
         if (fx_applied && g_fx_bleach > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; bleach bypass %d %%", g_fx_bleach);
         if (fx_applied && g_fx_vignette > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; vignette %d %%", g_fx_vignette);
-        if (fx_applied && g_fx_grain > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; grain %d %%", g_fx_grain);
+        if (fx_applied && g_fx_grain > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; grain %s %d %%", grain_size_name(g_fx_grain_size), g_fx_grain);
         if (fx_applied && g_fx_soft > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; soft focus %d %%", g_fx_soft);
         if (fx_applied && FX_SUPER8) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; Super 8 %d %%", g_fx_super8);
         if (fx_applied && g_fx_leaks > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; light leaks %d %%", g_fx_leaks);
-        if (fx_applied && g_fx_sepia > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; sepia %d %%", g_fx_sepia);
         if (fx_applied && g_fx_tone > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; toning %s %d %%", tones_name(g_fx_toner), g_fx_tone);
         if (fx_applied && g_fx_split > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; split toning %s %d %%", splits_name(g_fx_pair), g_fx_split);
         ex.software = sw;
@@ -2895,11 +2902,10 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             /* "_bb<N>" and "_vig<N>", the bleach bypass and the vignette */
             if (fx_applied && g_fx_bleach > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_bb%d", g_fx_bleach);
             if (fx_applied && g_fx_vignette > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_vig%d", g_fx_vignette);
-            if (fx_applied && g_fx_grain > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_gr%d", g_fx_grain);
+            if (fx_applied && g_fx_grain > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_gr%s-%d", grain_size_name(g_fx_grain_size), g_fx_grain);
             if (fx_applied && g_fx_soft > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_soft%d", g_fx_soft);
             if (fx_applied && FX_SUPER8) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_s8-%d", g_fx_super8);
             if (fx_applied && g_fx_leaks > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_leak%d", g_fx_leaks);
-            if (fx_applied && g_fx_sepia > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_sep%d", g_fx_sepia);
             if (fx_applied && g_fx_tone > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_tone-%s%d", tones_name(g_fx_toner), g_fx_tone);
             if (fx_applied && g_fx_split > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_split-%s%d", splits_name(g_fx_pair), g_fx_split);
             snprintf(tag, sizeof tag, "_%s_%s_iso%d_col%d_moire%d%s%.0d_sharp%d%s", kind, es, f.iso,
@@ -2970,11 +2976,11 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"strength\":%d,\"ms\":%.0f}", g_lut_strength, lut_ms);
         }
         if (fx_applied && (g_fx_bleach > 0 || g_fx_vignette > 0 || g_fx_grain > 0 || g_fx_soft > 0 || FX_SUPER8 || g_fx_leaks > 0
-                           || g_fx_sepia > 0 || g_fx_tone > 0 || g_fx_split > 0))
+                           || g_fx_tone > 0 || g_fx_split > 0))
             snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"fx\":{\"bleach\":%d,\"vignette\":%d,\"grain\":%d,\"soft\":%d,\"super8\":%d,\"leaks\":%d,"
-                     "\"sepia\":%d,\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\",\"ms\":%.0f}",
+                     "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\",\"ms\":%.0f}",
                      g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, g_fx_super8, g_fx_leaks,
-                     g_fx_sepia, g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair), lut_ms);
+                     grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair), lut_ms);
         snprintf(out + strlen(out), OUT_SIZE - strlen(out), "}");
     }
     emit(out);

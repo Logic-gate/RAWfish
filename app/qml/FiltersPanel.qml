@@ -27,7 +27,7 @@
  *
  * The effects: Colour (a LUT and its strength), Bleach (the bleach
  * bypass), Vignette (patch 0581), Grain and Soft (patch 0583), Super 8
- * (patch 0584), Leaks (0586), Sepia, Toning and Split (0589: Toning and
+ * (patch 0584), Leaks (0586), Toning and Split (0589: Toning and
  * Split show their toners and pairs as choices, under what they do), each square
  * marked when its effect is on; those of the next steps join them. The slider is the chosen effect's strength.
  *
@@ -62,8 +62,6 @@ Item {
     // what it does (the effects without choices show it under the squares).
     readonly property var effects: [
         { key: "lut", word: qsTr("Colour"), name: qsTr("Colour table (LUT)"), what: "" },
-        { key: "sepia", word: qsTr("Sepia"), name: qsTr("Sepia"),
-          what: qsTr("The picture in black and white, toned brown as an old print.") },
         { key: "tone", word: qsTr("Toning"), name: qsTr("Toning"),
           what: qsTr("The picture in black and white, toned as a print in a toner bath:") },
         { key: "split", word: qsTr("Split"), name: qsTr("Split toning"),
@@ -73,7 +71,7 @@ Item {
         { key: "vignette", word: qsTr("Vignette"), name: qsTr("Vignette"),
           what: qsTr("The picture darker towards its edges: nothing near the centre, the corners darkest.") },
         { key: "grain", word: qsTr("Grain"), name: qsTr("Film grain"),
-          what: qsTr("A fine random grain, most in the mid tones. A new pattern each time it is turned on, held still; each photo has its own.") },
+          what: qsTr("Grains as a film has them: faint in the blacks, a little coloured on a coloured picture, the picture under a coarse grain softer. A new pattern each time it is turned on, held still. Its size, as a film's speed:") },
         { key: "soft", word: qsTr("Soft"), name: qsTr("Soft focus"),
           what: qsTr("An old lens's softness: the picture slightly blurred, its outlines kept faintly.") },
         { key: "super8", word: qsTr("Super 8"), name: qsTr("Super 8 film"),
@@ -83,10 +81,12 @@ Item {
     ]
     // the toners' and the pairs' names, shown
     function kindLabel(k) {
-        return k === "selenium" ? qsTr("Selenium") : k === "blue" ? qsTr("Blue (cyanotype)") : k === "copper" ? qsTr("Copper")
+        return k === "sepia" ? qsTr("Sepia") : k === "selenium" ? qsTr("Selenium") : k === "blue" ? qsTr("Blue (cyanotype)") : k === "copper" ? qsTr("Copper")
              : k === "green" ? qsTr("Green") : k === "platinum" ? qsTr("Platinum")
              : k === "teal-orange" ? qsTr("Teal / orange") : k === "blue-yellow" ? qsTr("Blue / yellow")
-             : k === "purple-gold" ? qsTr("Purple / gold") : k === "green-magenta" ? qsTr("Green / magenta") : k
+             : k === "purple-gold" ? qsTr("Purple / gold") : k === "green-magenta" ? qsTr("Green / magenta")
+             : k === "100" ? qsTr("Fine (100)") : k === "400" ? qsTr("Medium (400)")
+             : k === "1600" ? qsTr("Coarse (1600)") : k === "3200" ? qsTr("Very coarse (3200, pushed)") : k
     }
     function effectInfo(key) {
         for (var i = 0; i < effects.length; ++i) if (effects[i].key === key) return effects[i]
@@ -263,17 +263,19 @@ Item {
             // --- Toning, Split: the toners, the pairs (patch 0589) --------
             ListView {
                 id: kinds
-                visible: fp.effect === "tone" || fp.effect === "split"
+                visible: fp.effect === "tone" || fp.effect === "split" || fp.effect === "grain"
                 anchors { top: whatLabel.bottom; bottom: parent.bottom; left: parent.left; right: parent.right
                           bottomMargin: Theme.paddingMedium }
                 clip: true
                 flickableDirection: Flickable.VerticalFlick
                 boundsBehavior: Flickable.StopAtBounds
-                model: !fp.menu ? [] : fp.effect === "tone" ? fp.menu.toners : fp.effect === "split" ? fp.menu.pairs : []
+                model: !fp.menu ? [] : fp.effect === "tone" ? fp.menu.toners : fp.effect === "split" ? fp.menu.pairs
+                     : fp.effect === "grain" ? fp.menu.grainSizes : []
                 delegate: MouseArea {
                     id: kindArea
                     width: kinds.width; height: Theme.itemSizeExtraSmall
-                    readonly property bool chosen: fp.menu && (fp.effect === "tone" ? fp.menu.filterToner : fp.menu.filterPair) === modelData
+                    readonly property bool chosen: fp.menu && (fp.effect === "tone" ? fp.menu.filterToner
+                                                               : fp.effect === "grain" ? fp.menu.filterGrainSize : fp.menu.filterPair) === modelData
                     property real startX: 0
                     property real startY: 0
                     property bool swiped: false
@@ -281,7 +283,11 @@ Item {
                     onPositionChanged: { var p = kindArea.mapToItem(fp, mouse.x, mouse.y); fp.swipeMove(kindArea, p.x, p.y, false) }
                     onReleased: if (swiped) fp.release()
                     onCanceled: if (swiped) fp.settle(fp.rest)
-                    onClicked: if (!swiped) { if (fp.effect === "tone") fp.menu.setToner(modelData); else fp.menu.setPair(modelData) }
+                    onClicked: if (!swiped) {
+                        if (fp.effect === "tone") fp.menu.setToner(modelData)
+                        else if (fp.effect === "grain") fp.menu.setGrainSize(modelData)
+                        else fp.menu.setPair(modelData)
+                    }
                     Rectangle {
                         anchors.fill: parent
                         color: Theme.highlightBackgroundColor
