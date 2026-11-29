@@ -91,6 +91,37 @@ static void one(int w, int h, int level, int quality)
     free(f.y); free(f.u); free(f.v);
 }
 
+/* The chroma's slowest frequencies (u + v < 3) at the finest step, the
+ * rest as the quality gives (patch 0625). */
+static void chroma_steps(void)
+{
+    ir_yuv_t f;
+    uint8_t *jpg = NULL;
+    unsigned long len = 0;
+    struct jpeg_decompress_struct d;
+    struct jpeg_error_mgr err;
+    int k, low_ok = 1, rest_kept = 0;
+    memset(&f, 0, sizeof f);
+    f.w = 64; f.h = 64;
+    f.y = malloc(64 * 64); f.u = malloc(32 * 32); f.v = malloc(32 * 32);
+    memset(f.y, 120, 64 * 64); memset(f.u, 128, 32 * 32); memset(f.v, 128, 32 * 32);
+    CHECK(yuv_encode_jpeg(&f, 95, &jpg, &len) == 0, "encoded for the chroma steps");
+    d.err = jpeg_std_error(&err);
+    jpeg_create_decompress(&d);
+    jpeg_mem_src(&d, jpg, len);
+    if (jpeg_read_header(&d, TRUE) == JPEG_HEADER_OK && d.quant_tbl_ptrs[1]) {
+        for (k = 0; k < 64; ++k) {
+            const int q = d.quant_tbl_ptrs[1]->quantval[k];
+            if (k % 8 + k / 8 < 3 && q != 1) low_ok = 0;
+            if (k % 8 + k / 8 >= 3 && q > 1) rest_kept = 1;
+        }
+    } else low_ok = 0;
+    jpeg_destroy_decompress(&d);
+    CHECK(low_ok, "the chroma's slowest frequencies at step 1");
+    CHECK(rest_kept, "the chroma's other frequencies as the quality gives");
+    free(jpg); free(f.y); free(f.u); free(f.v);
+}
+
 int main(void)
 {
     ir_yuv_t bad;
@@ -100,6 +131,7 @@ int main(void)
     one(1024, 768, 90, 95);        /* the buffer grows many times */
     one(640, 480, 200, 60);        /* a lower quality */
     one(50, 34, 128, 100);         /* sizes that are not multiples of 16 */
+    chroma_steps();
     memset(&bad, 0, sizeof bad);
     CHECK(yuv_encode_jpeg(&bad, 95, &jpg, &len) != 0 && jpg == NULL, "an empty frame is refused, nothing returned");
     if (failures) { printf("yuvjpeg: FAILED (%d)\n", failures); return 1; }

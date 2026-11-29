@@ -157,7 +157,11 @@ The ring profile's R/G column is what a device profile's `jpg_colour_fix`
 takes (`red=`, `docs/DEVICE-PROFILES.md`): our JPGs are then corrected
 by it (`jpgColourFix` in `rawfish-ir.conf`, on by default), separately
 from the DNG's shading above. On the JP2's 26 mm (29 Nov 2026, a grey
-diffuser, daylight and lamplight): the centre +16 to +20 % red, gone by
-half the radius, the edges about -2 %; the profile removes half of it.
+diffuser in daylight and in lamplight, a white wall, an opal plexiglass,
+all without the fix): the centre +11 to +19 % red (it changes from one
+photo to the next), gone by half the radius, the edges -2 to -3 %; the
+profile, their average, removes half of it. Our JPEG keeps the colour's
+slowest variations at the finest step (patch 0625, `sailfish/yuvjpeg.c`):
+at quality 95 the correction's gentle gradient came out in rings.
 The blue's drift changed with the light (bluer corners in daylight), so
 it is not corrected.

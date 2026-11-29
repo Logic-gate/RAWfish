@@ -344,16 +344,21 @@ cause can be looked for and a shipped profile written.
   -50..50 % (0 by default); `array=`: the active array the photo's field
   is given in, so that a zoomed or 16:9 photo is corrected where its
   pixels were on the sensor (absent: the photo is taken as the whole
-  array). The factors are gains on the linear light; near white the
-  correction fades out, so that clipped highlights stay white. Applied
+  array). The rings are joined by a smooth curve (patch 0625; straight
+  lines bent at each ring, which showed as rings); the factors are gains
+  on the linear light, the change dithered (under a level, so that its
+  rounding makes no rings); near white the correction fades out, so that
+  clipped highlights stay white. Applied
   after the merge and the noise filters, before the lens fix; the
   viewfinder is drawn with the same correction (the CLI's `colourfix`
   event; a polynomial of the red factor in its shader), so that it shows
   what the photo will; not the camera's JPEG or the DNG. A description that cannot be
   read is logged and nothing is corrected. The JP2's 26 mm has one (its
   red centre halved, the picture warmed to match the 18 mm better:
-  `strength=50 warmth=12`, about +10 % red/blue once the centre's red is
-  gone; measured 29 Nov 2026).
+  `strength=50 warmth=11`, +10 % red/blue once the centre's red is gone;
+  the rings the average of four flat fields taken without the fix -- a
+  grey diffuser in daylight and in lamplight, a white wall, an opal
+  plexiglass -- 29 Nov 2026).
 
 The shipped profile of the Xperia 10 III used `"streams": "exclusive"` on
 both cameras until 0.3.9-495: the driver's deaths came from the binned

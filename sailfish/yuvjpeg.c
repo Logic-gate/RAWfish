@@ -49,6 +49,20 @@ int yuv_encode_jpeg(const ir_yuv_t *f, int quality, uint8_t **jpg, unsigned long
     c.comp_info[1].h_samp_factor = 1; c.comp_info[1].v_samp_factor = 1;
     c.comp_info[2].h_samp_factor = 1; c.comp_info[2].v_samp_factor = 1;
     jpeg_set_quality(&c, quality, TRUE);
+    /* The colour's slowest variations in each 8 x 8 block (the chroma's
+     * DC and its first two orders of frequency, u + v < 3) kept at the
+     * finest step (patch 0625): at quality 95 their steps are 2 to 5, and a
+     * slow colour gradient (the colour shading fix's) came out in visible
+     * rings, 0.4 to 0.7 of a red level each, twice the camera's own
+     * (measured on a plexiglass flat field, 29 Nov 2026: 1.49 levels of
+     * roughness against 0.79 uncorrected; 0.95 with this, as at quality
+     * 98). About 3 % larger files; the detail (higher frequencies) as it
+     * was. */
+    if (c.quant_tbl_ptrs[1]) {
+        int k;
+        for (k = 0; k < 64; ++k)                 /* natural order: k % 8 across, k / 8 down */
+            if (k % 8 + k / 8 < 3) c.quant_tbl_ptrs[1]->quantval[k] = 1;
+    }
     jpeg_start_compress(&c, TRUE);
     while (c.next_scanline < c.image_height) {         /* 16 luma rows, 8 chroma rows */
         JDIMENSION y0 = c.next_scanline;

@@ -15,6 +15,13 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Our JPG on the JP2's 26 mm: the colour shading fix made faint rings
+  around the centre (its correction rounded by whole levels, and the
+  JPEG's coarse steps on slow colour changes); gone. Its profile is now
+  the average of four flat fields (diffuser in daylight and lamplight, a
+  wall, a plexiglass), closer to real surfaces than the diffuser alone.
+  Our JPEGs keep slow colour changes more finely (about 3 % larger)
+  (patch 0625).
 - Filters: a tap on a square that is not the chosen one chooses it (its
   slider shown) and turns it on if it was off, but never off: a second tap
   turns it off. The Super 8 film can be reached again without being turned

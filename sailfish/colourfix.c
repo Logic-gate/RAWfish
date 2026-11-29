@@ -9,19 +9,33 @@
 #include <string.h>
 #include <unistd.h>
 
-/* The red cast (fraction) at r (0 centre, 1 corner): linear between the
- * rings, held beyond the first and the last. */
+/* The red cast (fraction) at r (0 centre, 1 corner): a smooth curve
+ * through the rings (Catmull-Rom; patch 0625: straight lines between them
+ * bent at each ring, and on a smooth surface the bends showed as rings),
+ * flat at the centre (the cast is round: mirrored there), held beyond the
+ * first ring and the last. */
+static double ring_at(const colourfix_t *cf, int i)
+{
+    const int n = cf->rings;
+    if (i < 0) i = -i;                       /* mirrored about the centre */
+    if (i > n - 1) i = n - 1;
+    return cf->red_pct[i];
+}
 static double red_at(const colourfix_t *cf, double r)
 {
     const int n = cf->rings;
-    double pos;
+    double pos, t, p0, p1, m0, m1;
     int i;
     if (n <= 0) return 0.0;
     pos = r * n - 0.5;                       /* ring i is centred at (i + 0.5) / n */
     if (pos <= 0.0) return cf->red_pct[0] / 100.0;
     if (pos >= n - 1) return cf->red_pct[n - 1] / 100.0;
-    i = (int)pos;
-    return (cf->red_pct[i] + (pos - i) * (cf->red_pct[i + 1] - cf->red_pct[i])) / 100.0;
+    i = (int)pos; t = pos - i;
+    p0 = ring_at(cf, i); p1 = ring_at(cf, i + 1);
+    m0 = (p1 - ring_at(cf, i - 1)) / 2.0;    /* 0 at the first ring: flat at the centre */
+    m1 = (ring_at(cf, i + 2) - p0) / 2.0;
+    return ((2 * t * t * t - 3 * t * t + 1) * p0 + (t * t * t - 2 * t * t + t) * m0
+            + (-2 * t * t * t + 3 * t * t) * p1 + (t * t * t - t * t) * m1) / 100.0;
 }
 
 /* The tables from the values read. */
@@ -169,6 +183,19 @@ static float smoothstepf(float e0, float e1, float x)
     return t * t * (3.0f - 2.0f * t);
 }
 static uint8_t to_byte(float v) { return v <= 0.0f ? 0 : v >= 255.0f ? 255 : (uint8_t)(v + 0.5f); }
+/* A dither in -0.5 .. 0.5 for pixel (x, y) of plane `p` (patch 0625): the
+ * change is a fraction of a level that grows smoothly from the centre;
+ * rounded as it was, it went up by one level along a circle, and on the
+ * camera's smooth colour planes those steps showed as rings (photos of 29
+ * Nov 2026: R-G up by 1.5 levels within 3 % of the radius). Added to the
+ * change only: where the correction is nothing, nothing changes. */
+static float dither(uint32_t x, uint32_t y, uint32_t p)
+{
+    uint32_t h = x * 374761393u + y * 668265263u + p * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= h >> 16;
+    return (float)(h & 0xffffu) / 65536.0f - 0.5f;
+}
 static float clamp255(float v) { return v < 0.0f ? 0.0f : v > 255.0f ? 255.0f : v; }
 
 /* One band of 2x2 blocks: the factors at the block's centre (the cast is
@@ -197,13 +224,14 @@ static void *apply_job(void *arg)
                     const float m = r > g ? (r > b ? r : b) : (g > b ? g : b);
                     const float fade = 1.0f - smoothstepf(0.85f * 255.0f, 255.0f, m);   /* highlights stay white */
                     const float dr = r * kr * fade, db = b * kb * fade;
-                    yp[dx] = to_byte(yv + 0.299f * dr + 0.114f * db);
+                    const float dyv = 0.299f * dr + 0.114f * db;
+                    yp[dx] = to_byte(yv + dyv + (dyv != 0.0f ? dither((uint32_t)(bx * 2 + dx), (uint32_t)(by * 2 + dy), 0u) : 0.0f));
                     du += -0.168736f * dr + 0.5f * db;
                     dv += 0.5f * dr - 0.081312f * db;
                 }
             }
-            up[bx] = to_byte(up[bx] + du * 0.25f);
-            vp[bx] = to_byte(vp[bx] + dv * 0.25f);
+            if (du != 0.0f) up[bx] = to_byte(up[bx] + du * 0.25f + dither((uint32_t)bx, (uint32_t)by, 1u));
+            if (dv != 0.0f) vp[bx] = to_byte(vp[bx] + dv * 0.25f + dither((uint32_t)bx, (uint32_t)by, 2u));
         }
     }
     return NULL;

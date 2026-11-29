@@ -13,9 +13,11 @@
  *
  *   red=      the red cast measured (R/G, % over the median) on rings at
  *             (i + 0.5) / n of the half-diagonal, centre first (2 to 32
- *             values; scripts/jpg-shading-measure.py gives them);
- *             interpolated between the rings, held beyond the first and
- *             the last.
+ *             values; scripts/jpg-shading-measure.py gives them); a
+ *             smooth curve through the rings (Catmull-Rom, flat at the
+ *             centre; patch 0625: straight lines bent at each ring, which
+ *             showed as rings on a smooth surface), held beyond the first
+ *             and the last.
  *   strength= the part of the cast removed, 0..100 % (50: the red centre
  *             loses half its excess, the green edges get half their
  *             deficit back). Default 100.
@@ -27,8 +29,11 @@
  *             taken as the whole array.
  *
  * The factors are gains on the linear light, applied to the gamma-encoded
- * R' and B' as gain^(1/2.2). Near white (the brightest channel above 85 %)
- * the correction fades out, so that clipped highlights stay white. Plain
+ * R' and B' as gain^(1/2.2), with a dither of under a level on the change
+ * (patch 0625: rounded as it was, it stepped by a level along circles,
+ * visible as rings on the camera's smooth colour planes). Near white (the
+ * brightest channel above 85 %) the correction fades out, so that clipped
+ * highlights stay white. Plain
  * C, no other module; host-tested (tests/colourfix_test.c). The
  * interface draws the viewfinder with the same correction (the CLI's
  * "colourfix" event; colourfix_poly gives its shader the red factor). */
