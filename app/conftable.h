@@ -183,15 +183,13 @@ static const conf_key_t k_conf_keys[] = {
     { "shooting", "halJpegSharpen", "hq", "list:default,off,fast,hq",
         "The HAL JPEG's sharpening.                    values: default, off, fast, hq            default hq\n" },
     { "shooting", "jpgColourFix", "1", "list:0,1",
-        "The colour shading fix of our JPG: where the camera's device profile\n"
-        "measured a colour cast that changes from the centre to the edges (the\n"
-        "Jolla Phone 2's 26 mm: a red centre, greenish edges), half of it is\n"
-        "removed and the picture warmed a little, and half the vignetting is\n"
-        "evened out, the centre darkened as much as the corners are brightened\n"
-        "(docs/DEVICE-PROFILES.md, jpg_colour_fix); the viewfinder shows it\n"
-        "too. A camera without one is\n"
-        "not changed. Not the camera's JPEG, nor the DNG (its own lens shading,\n"
-        "[lens_shading]).\n"
+        "The colour shading and vignetting fix of our JPG, where the camera's\n"
+        "device profile has one (docs/DEVICE-PROFILES.md, jpg_colour_fix). On the\n"
+        "Jolla Phone 2's 26 mm: half its red centre removed, the picture warmed a\n"
+        "little to match the 18 mm, half the vignetting evened out (the centre\n"
+        "darkened as much as the corners are brightened). The viewfinder shows\n"
+        "it too. A camera without one is not changed; nor are the camera's JPEG\n"
+        "and the DNG (its own lens shading: [lens_shading]).\n"
         "                                              values: 0, 1            default 1\n" },
     { "shooting", "frameLatencyMs", "200", "range:0..5000",
         "Measured by the app after each stack (time the camera adds between\n"

@@ -1,55 +1,48 @@
-/* colourfix.h -- the colour shading fix of our JPG.
+/* colourfix.h -- the colour shading and vignetting fix of our JPG.
  *
- * Some cameras render a colour cast that changes with the distance from the
- * centre: the JP2's 26 mm (camera 0) gives a red centre (R/G about +16 to
- * +20 % over the median on a grey diffuser, under daylight and lamplight
- * alike, fading out by half the radius) and slightly green edges (-2 %).
- * The camera's processing does not remove it from the YUV frames our JPG is
- * made from. This module corrects a part of it, can warm or cool the whole
- * picture, and evens out a part of the light's fall towards the corners
- * (the vignetting), from a description in the camera's device profile
- * (docs/DEVICE-PROFILES.md, "jpg_colour_fix"):
+ * What it corrects. Some cameras leave in their YUV frames (which our JPG
+ * is made from) a colour cast that changes with the distance from the
+ * centre, and a fall of the light towards the corners. On the JP2's 26 mm
+ * (camera 0): a red centre (R/G +11 to +19 % over the median on flat
+ * fields, fading out by half the radius), slightly green edges (-2 to
+ * -3 %), the corners at 57 % of the centre's light.
  *
- *   "red=+18.0,+16.4,... strength=50 warmth=10 vig=100,98.6,... vignette=50
- *    array=4096x3072"
+ * How it is described: one line in the camera's device profile
+ * (docs/DEVICE-PROFILES.md, "jpg_colour_fix"), words separated by spaces:
  *
- *   red=      the red cast measured (R/G, % over the median) on rings at
- *             (i + 0.5) / n of the half-diagonal, centre first (2 to 32
- *             values; scripts/jpg-shading-measure.py gives them); a
- *             smooth curve through the rings (Catmull-Rom, flat at the
- *             centre; patch 0625: straight lines bent at each ring, which
- *             showed as rings on a smooth surface), held beyond the first
- *             and the last.
- *   strength= the part of the cast removed, 0..100 % (50: the red centre
- *             loses half its excess, the green edges get half their
- *             deficit back). Default 100.
- *   warmth=   a change of the whole picture's red/blue ratio, -50..50 %
- *             (10: red x 1.049, blue / 1.049). Default 0.
- *   vig=      the light's fall measured on the same flat fields (the
- *             luminance, % of the centre's), on the same kind of rings,
- *             joined the same way (patch 0627);
- *   vignette= the part of that fall evened out, 0..100 % (in log terms;
- *             default 100);
- *   pivot=    where the light is kept, as the DNG's map (patch 0629):
- *             0 keeps the centre and brightens the rest, 100 keeps the
- *             darkest place and darkens the rest (no noise lifted, nothing
- *             pushed to clipping), 50 halfway in EV, the default (vignette
- *             50 on a fall to 57 %: the centre x 0.87, -0.2 EV, the corners
- *             x 1.15, +0.2 EV).
- *   array=    the active array the photo's field is given in (the radius
- *             is measured on it, so a zoomed or 16:9 photo is corrected
- *             where its pixels were on the sensor). Absent: the frame is
- *             taken as the whole array.
+ *   red=+14.7,+13.6,... strength=50 warmth=11 vig=100,98.6,... vignette=50
+ *   pivot=50 array=4096x3072
  *
- * The factors are gains on the linear light, applied to the gamma-encoded
- * R' and B' as gain^(1/2.2), with a dither of under a level on the change
- * (patch 0625: rounded as it was, it stepped by a level along circles,
- * visible as rings on the camera's smooth colour planes). Near white (the
- * brightest channel above 85 %) the correction fades out, so that clipped
- * highlights stay white. Plain
- * C, no other module; host-tested (tests/colourfix_test.c). The
- * interface draws the viewfinder with the same correction (the CLI's
- * "colourfix" event; colourfix_poly gives its shader the red factor). */
+ *   red=       the red cast measured on rings (R/G, % over the median),
+ *              ring i centred at (i + 0.5) / n of the half-diagonal, centre
+ *              first, 2 to 32 values (scripts/jpg-shading-measure.py
+ *              prints them);
+ *   strength=  the part of the cast removed, 0..100 (default 100);
+ *   warmth=    the whole picture's red/blue ratio changed by -50..50 %
+ *              (default 0);
+ *   vig=       the light measured on the same rings, % of the centre's;
+ *   vignette=  the part of its fall evened out, 0..100, in EV (default
+ *              100);
+ *   pivot=     where the light is kept, as the DNG map's pivot: 0 the
+ *              centre (the rest brightened), 100 the darkest place (the
+ *              rest darkened), 50 halfway in EV (default);
+ *   array=     the active array the photo's field is given in, so that a
+ *              zoomed or 16:9 photo is corrected where its pixels were on
+ *              the sensor (absent: the photo is taken as the whole array).
+ *
+ * How it is applied. The rings are joined by a smooth curve (Catmull-Rom,
+ * flat at the centre): straight segments would bend at each ring, and a
+ * bend shows as a ring on a smooth wall. The factors are gains on linear
+ * light, applied to the gamma-encoded R', G', B' as gain^(1/2.2). The
+ * change is dithered by under a level before it is rounded: rounded as it
+ * is, a slowly growing change steps by one level along circles, visible as
+ * rings on the camera's very smooth colour planes. Near white the
+ * correction fades out, so that what the sensor clipped stays white.
+ *
+ * The viewfinder draws the same correction on the GPU (the CLI sends the
+ * description in a "colourfix" event; colourfix_poly and
+ * colourfix_poly_lum give its shader the two factors). Plain C, no other
+ * module; host-tested (tests/colourfix_test.c). */
 #ifndef RAWFISH_COLOURFIX_H
 #define RAWFISH_COLOURFIX_H
 
@@ -57,7 +50,7 @@
 #include "../android/yuvframe.h"
 
 #define COLOURFIX_RINGS_MAX 32
-#define COLOURFIX_LUT 256          /* the red factor by r^2, 0 (centre) .. 1 (corner) */
+#define COLOURFIX_LUT 256          /* the factors by r^2, 0 (centre) .. 1 (corner) */
 
 #ifdef __cplusplus
 extern "C" {
@@ -75,7 +68,7 @@ typedef struct {
     int vig_rings;                 /* the light's fall measured (0: none)          */
     float vig_pct[COLOURFIX_RINGS_MAX];
     int vignette;                  /* 0..100                                       */
-    int pivot;                     /* 0..100: where the light is kept (patch 0629) */
+    int pivot;                     /* 0..100: where the light is kept              */
     float lum_lut[COLOURFIX_LUT];  /* the factor on R', G', B' by r^2 (vignetting) */
 } colourfix_t;
 

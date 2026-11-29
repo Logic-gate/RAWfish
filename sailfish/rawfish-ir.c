@@ -2138,9 +2138,9 @@ static void lensfix_apply(char *out)
 /* --- The colour shading fix of our JPG ("colourfix", colourfix.h) --------
  * The open camera's device profile may describe a colour cast that changes
  * with the distance from the centre (the JP2's 26 mm: a red centre, green
- * edges) and a warmth; our JPGs (and snap) are corrected by it, after the
- * merge and the noise filters, before the lens correction (the frame still
- * has the sensor's geometry). The setting (rawfish-ir.conf jpgColourFix,
+ * edges), a warmth and the vignetting; our JPGs (and snap) are corrected by
+ * it, after the merge and the noise filters, before the lens correction
+ * (the frame still has the sensor's geometry). The setting (rawfish-ir.conf jpgColourFix,
  * the "colourfix" command) is on by default; a camera whose profile has no
  * jpg_colour_fix is never changed. The viewfinder is drawn with the same
  * correction (the "colourfix" event, colourfix_emit), so that it shows
@@ -2152,9 +2152,9 @@ static colourfix_t g_cfix;                   /* the open camera's description  *
 static int colourfix_active(void) { return g_cfix_wanted && g_cfix.on; }
 
 /* Tells the interface, which draws the viewfinder with the same correction
- * (it must show what the photo will): "colourfix state=on red=... strength=
- * warmth= [array=WxH]", or state=off (the setting off, or nothing to
- * correct on this camera). */
+ * (it must show what the photo will): "colourfix state=on" and the
+ * description's words (colourfix_words), or state=off (the setting off, or
+ * nothing to correct on this camera). */
 static void colourfix_emit(void)
 {
     indraw_emit_fn em = g_bridge_for_vendor ? (indraw_emit_fn)a_dlsym(g_bridge_for_vendor, "indraw_emit") : NULL;
@@ -2189,9 +2189,11 @@ static int cmd_colourfix(char **save, char *out)
     char *a = strtok_r(NULL, " \t\r\n", save);
     if (a && (!strcmp(a, "on") || !strcmp(a, "off"))) { g_cfix_wanted = !strcmp(a, "on"); colourfix_emit(); }
     else if (a && strcmp(a, "status")) { emit("{\"ok\":false,\"error\":\"colourfix: on, off or status\"}"); return 1; }
-    snprintf(out, OUT_SIZE, "{\"ok\":true,\"colourfix\":\"%s\",\"profile\":%s,\"strength\":%d,\"warmth\":%d}",
+    snprintf(out, OUT_SIZE, "{\"ok\":true,\"colourfix\":\"%s\",\"profile\":%s,\"strength\":%d,\"warmth\":%d,"
+             "\"vignette\":%d,\"pivot\":%d}",
              !g_cfix_wanted ? "off" : g_cfix.on ? "on" : "unavailable", g_cfix.on ? "true" : "false",
-             g_cfix.on ? g_cfix.strength : 0, g_cfix.on ? g_cfix.warmth : 0);
+             g_cfix.on ? g_cfix.strength : 0, g_cfix.on ? g_cfix.warmth : 0,
+             g_cfix.on && g_cfix.vig_rings > 0 ? g_cfix.vignette : 0, g_cfix.on && g_cfix.vig_rings > 0 ? g_cfix.pivot : 0);
     emit(out);
     return 0;
 }

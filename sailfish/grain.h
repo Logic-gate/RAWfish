@@ -23,8 +23,9 @@
  *  - Colour film: each layer has its own dye clouds, so a little coloured
  *    grain, in proportion to the colour's saturation (none on a black and
  *    white or toned picture) -- two more readings of the tile.
- *  - Coarse grain goes with a softer picture: the picture under it blurred
- *    by about the grain's size (grain_soft_px), the grain the finest detail.
+ *  - Nothing much finer than a grain clump is recorded: the picture under
+ *    the grain is blurred by about the grain's size, whatever the strength
+ *    (grain_soft_px), so that the grain is the finest detail.
  *  - No visible repetition: four readings of the tile, each turned by
  *    another angle and shifted (the shifts drawn from the seed), so no two
  *    repeat together.
@@ -50,8 +51,8 @@ extern "C" {
 #define GRAIN_AMOUNT 0.045f            /* the grain at full strength (a level-0 standard deviation) */
 #define GRAIN_CHROMA 0.35f             /* the coloured part, at full saturation */
 /* The Grain filter's slider at 100 %: half the full strength above (the
- * user's choice, patch 0619: what 50 % gave before). The softness under
- * it does not follow the slider (grain_soft_px). */
+ * user's choice, patch 0619). The blur under the grain does not follow the
+ * slider (grain_soft_px). */
 #define GRAIN_FILTER_MAX 0.5f
 
 /* The sizes' names ("100", "400", "1600", "3200") and a name's index (-1:
@@ -66,7 +67,7 @@ const uint8_t *grain_tile8(void);
 const float *grain_level(int level);
 
 /* The four readings' turns and shifts for a seed: angle[i] (radians),
- * shift[i][2] (texels). The GPU computes the same from the same seed. */
+ * shift[i][2] (texels). The viewfinder hands the same to its shader. */
 void grain_readings(unsigned seed, float angle[4], float shift[4][2]);
 
 /* What one picture needs: the tile at its pixels' footprint, ready to read
@@ -95,7 +96,7 @@ float grain_weight(float l);
 /* One colour (0..1) with the grain added at strength s (0..1). */
 void grain_colour(float s, float mono, float ca, float cb, const float in[3], float out[3]);
 /* The blur under the grain, in pixels, for a picture frame_h high: about
- * the grain's size, whatever the strength (patch 0621). */
+ * the grain's size, whatever the strength. */
 float grain_soft_px(int kind, int frame_h);
 
 #ifdef __cplusplus

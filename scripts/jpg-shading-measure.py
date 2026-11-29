@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# jpg-shading-measure.py -- measure the colour shading left in our JPG: how
-# far the colour of a uniformly lit, uniform surface drifts from the middle
-# of the picture to its edges (a magenta halo in the centre, say), after the
-# camera's own lens-shading correction (docs/LENS-SHADING.md). For
-# maintainers, on a PC.
+# jpg-shading-measure.py -- measure the colour shading and the vignetting
+# left in our JPG: how far the colour of a uniformly lit, uniform surface
+# drifts from the middle of the picture to its edges (a magenta halo in the
+# centre, say), and how its light falls, after the camera's own
+# lens-shading correction (docs/LENS-SHADING.md). For maintainers, on a PC.
 #
 #   scripts/jpg-shading-measure.py [--grid 16x12] [--json OUT.json] [--png OUT.png] PHOTO.jpg...
 #
 # Samples: photos taken WITH RAWfish-ir (its JPG, every filter off, the lens
-# correction off), of a surface that is the same colour everywhere and lit
+# correction off, the colour fix off: jpgColourFix=0), of a surface that is the same colour everywhere and lit
 # evenly: a well-lit white sheet filling the frame, or tracing paper over
 # the lens facing the light. Out of focus is fine (better: no texture). One
 # illuminant per photo (daylight, a tungsten bulb...): the residue may
@@ -22,7 +22,8 @@
 # by its median over the picture. Then:
 #  - the ratios' map (each cell, in %);
 #  - a radial profile: the ratios by distance from the centre (0 the centre,
-#    1 the corners), in ten rings;
+#    1 the corners), in ten rings, with the light (the luminance, % of the
+#    centre ring's: the vignetting);
 #  - the colour drift as CIELAB a* (green-magenta) and b* (blue-yellow) of
 #    each cell against the median colour at the same lightness: a* > 0 is
 #    magenta; about 1 is visible side by side, 2-3 at a glance;
@@ -30,7 +31,12 @@
 #    (below 30), which spoil the ratios, are reported and left out.
 # --json writes all of it (the cells row by row, top first) with the
 # photo's make, model and size; --png a picture of the drift, a* and b*
-# exaggerated ten times over a mid grey, the cells as drawn.
+# exaggerated ten times over a mid grey, the cells as drawn. With several
+# photos, the last lines average their rings into the words a device
+# profile's "jpg_colour_fix" takes (red=, vig=; docs/DEVICE-PROFILES.md).
+# For vig=, use only photos where the light reaches the lens evenly (a
+# diffuser or an opal plate held on it): a wall's own lighting adds to the
+# fall.
 #
 # Requires: python3, numpy, pillow.
 
@@ -99,6 +105,7 @@ def measure(path, gw, gh):
         raise SystemExit(f"{path}: too many cells clipped ({clipped}) or too dark ({dark}): another exposure")
     rg = cells[..., 0] / cells[..., 1]
     bg = cells[..., 2] / cells[..., 1]
+    lum = cells @ np.array([0.2126, 0.7152, 0.0722])      # the light, linear
     rg_n = rg / np.median(rg[good])
     bg_n = bg / np.median(bg[good])
     # the drift in a*, b*: each cell against the median colour at its own
@@ -114,10 +121,14 @@ def measure(path, gw, gh):
     cx, cy = (xx + 0.5) / gw - 0.5, (yy + 0.5) / gh - 0.5
     rr = np.sqrt((cx * w) ** 2 + (cy * h) ** 2) / math.hypot(w / 2, h / 2)
     rings = []
+    centre = None
     for k in range(10):
         sel = good & (rr >= k / 10) & (rr < (k + 1) / 10 + (1e-9 if k == 9 else 0))
         if sel.any():
+            if centre is None:
+                centre = lum[sel].mean()
             rings.append({"r": round((k + 0.5) / 10, 2),
+                          "light_pct": round(float(lum[sel].mean() / centre * 100), 1),
                           "r_over_g_pct": round(float((rg_n[sel].mean() - 1) * 100), 2),
                           "b_over_g_pct": round(float((bg_n[sel].mean() - 1) * 100), 2),
                           "a_star": round(float(da[sel].mean()), 2),
@@ -173,15 +184,22 @@ def main():
         r = measure(p, gw, gh)
         print(f"{p}: {r.get('make', '?')} {r.get('model', '?')}, {r['width']}x{r['height']}; "
               f"{r['cells_clipped']} cells clipped, {r['cells_dark']} too dark")
-        print("   ring   R/G %   B/G %    a*     b*")
+        print("   ring   R/G %   B/G %    a*     b*  light %")
         for ring in r["radial"]:
             print(f"   {ring['r']:4.2f} {ring['r_over_g_pct']:+7.2f} {ring['b_over_g_pct']:+7.2f} "
-                  f"{ring['a_star']:+6.2f} {ring['b_star']:+6.2f}")
+                  f"{ring['a_star']:+6.2f} {ring['b_star']:+6.2f}  {ring['light_pct']:6.1f}")
         print(f"   largest drift: |a*| {r['max_abs_a_star']}, |b*| {r['max_abs_b_star']} (a* > 0: magenta, b* > 0: yellow)")
         if a.png:
             out = a.png if len(a.photos) == 1 else a.png.rsplit(".", 1)[0] + f"-{n}.png"
             drift_png(r, out)
         results.append({k: v for k, v in r.items() if not k.startswith("_")})
+    full = [r["radial"] for r in results if len(r["radial"]) == 10]
+    if len(full) > 1:          # the photos' average, as a device profile takes it
+        red = [sum(p[k]["r_over_g_pct"] for p in full) / len(full) for k in range(10)]
+        vig = [sum(p[k]["light_pct"] for p in full) / len(full) for k in range(10)]
+        print(f"average of {len(full)} photos (jpg_colour_fix words):")
+        print("   red=" + ",".join(f"{v:+.1f}" for v in red))
+        print("   vig=" + ",".join(f"{v:.1f}" for v in vig))
     if a.json:
         with open(a.json, "w") as f:
             json.dump({"tool": "jpg-shading-measure.py", "photos": results}, f, indent=1)

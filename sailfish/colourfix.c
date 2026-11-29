@@ -9,11 +9,10 @@
 #include <string.h>
 #include <unistd.h>
 
-/* The red cast (fraction) at r (0 centre, 1 corner): a smooth curve
- * through the rings (Catmull-Rom; patch 0625: straight lines between them
- * bent at each ring, and on a smooth surface the bends showed as rings),
- * flat at the centre (the cast is round: mirrored there), held beyond the
- * first ring and the last. */
+/* A measured profile v[0..n-1] at r (0 centre, 1 corner): a Catmull-Rom
+ * curve through the rings (ring i at (i + 0.5) / n), mirrored about the
+ * centre so that it is flat there, held beyond the first ring and the last.
+ * ring_at reads a ring, mirrored or held. */
 static double ring_at(const float *v, int n, int i)
 {
     if (i < 0) i = -i;                       /* mirrored about the centre */
@@ -37,7 +36,8 @@ static double curve_at(const float *v, int n, double r)
 }
 static double red_at(const colourfix_t *cf, double r) { return curve_at(cf->red_pct, cf->rings, r) / 100.0; }
 
-/* The tables from the values read. */
+/* The two tables from the values read: the red factor (the cast's share
+ * removed, then the warmth) and the vignetting's factor, both by r^2. */
 static void build(colourfix_t *cf)
 {
     const double s = cf->strength / 100.0, w = 1.0 + cf->warmth / 100.0;
@@ -46,16 +46,14 @@ static void build(colourfix_t *cf)
         const double r2 = (double)i / (COLOURFIX_LUT - 1);
         double p = red_at(cf, sqrt(r2)), lin;
         if (p < -0.9) p = -0.9;               /* a nonsense cast cannot invert the red */
-        lin = pow(1.0 + p, -s) * sqrt(w);     /* the cast's share removed, then the warmth */
+        lin = pow(1.0 + p, -s) * sqrt(w);     /* warmth: red up by sqrt(w), blue down by it */
         cf->red_lut[i] = (float)pow(lin, 1.0 / 2.2);
     }
     cf->blue = (float)pow(1.0 / sqrt(w), 1.0 / 2.2);
-    /* the vignetting (patch 0627): the light falling to v (fraction of the
-     * centre's) evened out by `vignette` in log terms, about a pivot as
-     * the DNG's map (patch 0629): the light kept where it is vmin^pivot --
-     * pivot 0 keeps the centre and brightens the rest, 100 keeps the
-     * darkest place and darkens the rest, 50 halfway in EV (the centre
-     * darkened as much as the corners are brightened) */
+    /* The vignetting: where the light is v (fraction of the centre's), the
+     * gain (v / ref)^-sv evens out the share sv of the fall, in EV. ref is
+     * the light kept, vmin^pivot: pivot 0 keeps the centre (ref 1), 100 the
+     * darkest place (ref vmin), 50 halfway in EV. */
     {
         const double sv = cf->vig_rings > 0 ? cf->vignette / 100.0 : 0.0;
         double vmin = 1e9;
@@ -245,12 +243,9 @@ static float smoothstepf(float e0, float e1, float x)
     return t * t * (3.0f - 2.0f * t);
 }
 static uint8_t to_byte(float v) { return v <= 0.0f ? 0 : v >= 255.0f ? 255 : (uint8_t)(v + 0.5f); }
-/* A dither in -0.5 .. 0.5 for pixel (x, y) of plane `p` (patch 0625): the
- * change is a fraction of a level that grows smoothly from the centre;
- * rounded as it was, it went up by one level along a circle, and on the
- * camera's smooth colour planes those steps showed as rings (photos of 29
- * Nov 2026: R-G up by 1.5 levels within 3 % of the radius). Added to the
- * change only: where the correction is nothing, nothing changes. */
+/* A dither in -0.5 .. 0.5 for pixel (x, y) of plane p, the same at every
+ * run (a hash). Added to a change before rounding, never to a pixel left
+ * alone (see the top of colourfix.h). */
 static float dither(uint32_t x, uint32_t y, uint32_t p)
 {
     uint32_t h = x * 374761393u + y * 668265263u + p * 2246822519u;
@@ -260,8 +255,9 @@ static float dither(uint32_t x, uint32_t y, uint32_t p)
 }
 static float clamp255(float v) { return v < 0.0f ? 0.0f : v > 255.0f ? 255.0f : v; }
 
-/* One band of 2x2 blocks: the factors at the block's centre (the cast is
- * smooth), the change of R' and B' added to Y, U and V. */
+/* One band of 2x2 blocks (a U, V pair and its four Y): the factors at the
+ * block's centre (they change slowly), each pixel's R', G', B' changed by
+ * them, the changes taken back to Y (each pixel) and U, V (their mean). */
 static void *apply_job(void *arg)
 {
     job_t *j = arg;
@@ -284,8 +280,7 @@ static void *apply_job(void *arg)
                     const float yv = yp[dx];
                     const float r = clamp255(yv + cr), g = clamp255(yv + cg), b = clamp255(yv + cb);
                     const float m = r > g ? (r > b ? r : b) : (g > b ? g : b);
-                    /* highlights stay white, as a lens's vignetting leaves
-                     * what the sensor clipped clipped */
+                    /* near white, less and less: what the sensor clipped stays white */
                     const float fade = 1.0f - smoothstepf(0.85f * 255.0f, 255.0f, m);
                     const float dr = r * kr * fade, dg = g * kl * fade, db = b * kb * fade;
                     const float dyv = 0.299f * dr + 0.587f * dg + 0.114f * db;
@@ -311,7 +306,8 @@ int colourfix_apply_yuv(const colourfix_t *cf, const int32_t field[4], ir_yuv_t 
     double aw, ah, ox, oy, sx, sy;
     if (!f || !f->y || !f->u || !f->v || f->w < 2 || f->h < 2 || (f->w & 1) || (f->h & 1)) return -1;
     if (!cf || !cf->on) return 0;
-    /* Where the frame's pixels were on the array, centred on its middle. */
+    /* Where the frame's pixels were on the array, measured from its
+     * middle: array pixel = frame pixel x s + o. */
     if (cf->aw > 0 && field && field[2] > 0 && field[3] > 0) {        /* the field known */
         aw = cf->aw; ah = cf->ah;
         sx = (double)field[2] / f->w; sy = (double)field[3] / f->h;

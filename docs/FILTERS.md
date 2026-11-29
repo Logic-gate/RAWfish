@@ -107,12 +107,10 @@ leaves the slider alone.
 
 **On and off** (patches 0585, 0623): a tap on a square that is not the
 chosen one makes it the chosen one (its slider shown) and turns its effect
-on at its level if it was off -- never off, so an effect can be reached
-again to change its level (from patch 0591 the first tap turned it off:
-the Super 8 film could then only be reached by turning it off, and turning
-it on again reset the effects it brings); a tap on the chosen square turns
-its effect off, or on again; moving the slider turns the chosen effect on; choosing a
-table turns Colour on, "none" off. The dot marks the effects that are on.
+on at its level if it was off, never off -- so an effect that is on can be
+reached again to change its level; a tap on the chosen square turns its
+effect off, or on again. Moving the slider turns the chosen effect on;
+choosing a table turns Colour on, "none" off. The dot marks the effects that are on.
 Each start of the app begins with **every effect off**, their levels kept
 (the table chosen, the strengths: `rawfish-ir.conf`); the on/off state is
 not kept. The slider: up and down set the strength, 0 to
@@ -130,7 +128,6 @@ The app checks the file and writes it again as a `.cube` in its cache
 it gives the CLI. A file that is gone or unreadable: no filter, the reason
 said in the viewfinder and in the log.
 
-
 **The effects shown** (patch 0613): `[filters]` `filterShown` lists the
 squares the panel shows, by key, comma-separated, in any order (the panel
 keeps its own): `lut` (Colour), `tone`, `split`, `bleach`, `vignette`,
@@ -143,6 +140,7 @@ table chosen, or an effect on with a level, the Super 8 film even at 0 %),
 a small dot in the highlight colour sits at the image's top-right corner,
 so that a filter left on is not forgotten. Only when the filters apply
 (our JPG); it takes no touch.
+
 ### In the photo
 
 - Applied **last**, after the merge, the noise filters, the lens fix and the
@@ -197,8 +195,7 @@ loupe: in the loupe it shows what the photo has at that place.
     random (Poisson), their radii log-normal (they clump into visible
     grains), the film covered where any disc falls, softened by the
     emulsion's light scatter (a Gaussian of a texel). No grid, no single
-    frequency: not the "digital" noise of the value noise used before patch
-    0611. Drawn once into a tile of 1024 x 1024 texels that wraps around,
+    frequency: not a "digital" noise. Drawn once into a tile of 1024 x 1024 texels that wraps around,
     half covered, made zero on average and of standard deviation 1.
   - *The size follows the film's speed*: a step is a mean grain radius in
     picture heights (0.0003, 0.0006, 0.0011, 0.0018: on a 35 mm frame 24 mm
@@ -213,21 +210,19 @@ loupe: in the loupe it shows what the photo has at that place.
     grain (two more readings of the tile, on opposed hues), in proportion
     to the colour's saturation: none on a black and white or toned
     picture.
-  - *Coarse grain, softer picture*: a film records nothing much finer
+  - *Nothing finer than the grain*: a film records nothing much finer
     than its grain clumps, so the picture under the grain is blurred by
-    about the grain's size, **whatever the strength** (patch 0621; it
-    followed the strength until then): two box blurs of 0.6 x the radius,
-    in pixels (half that on the colour planes) -- about 2/3 of a detail a
-    grain wide kept, a tenth of one half that. The grain is then the
-    finest detail; at a low strength the picture is as soft, with little
-    grain on it.
+    about the grain's size, **whatever the strength** (patch 0621): two
+    box blurs of 0.6 x the radius, in pixels (half that on the colour
+    planes) -- about 2/3 of a detail a grain wide kept, a tenth of one half
+    that. At a low strength the picture is as soft, with little grain on
+    it.
   - *No repetition*: four readings of the tile, each turned (0, 60, 135,
     210 degrees) and shifted by the seed: no two repeat together.
   The amount: 0.045 x the strength x the weight, at a pixel that shows
   single texels (less where it averages several); the slider's 100 % is
-  a strength of 0.5 (`GRAIN_FILTER_MAX`, patch 0619: what 50 % gave
-  before). Applied after the light
-  leaks, before the Super 8 film. In the viewfinder it keeps the pattern
+  a strength of 0.5 (`GRAIN_FILTER_MAX`, patch 0619). Applied after the
+  light leaks, before the Super 8 film. In the viewfinder it keeps the pattern
   drawn when it was turned on (a new one at each turning on; patch 0599);
   each photo has its own seed. The GPU draws the same tile (8 bits, its
   mip-maps made by the GPU), the same readings and formulas (checked on a
@@ -237,10 +232,8 @@ loupe: in the loupe it shows what the photo has at that place.
   photo; half that on the colour planes), mixed in at 0.75 x the strength.
   The viewfinder takes the mean of nine samples (the centre and eight
   around it at 0.7 x width / 250) instead: near enough to judge it. With
-  a grain on too, the photo's order is kept: the soft focus first, the
-  softness under the grain over it (in the viewfinder, the grain's blur
-  mixed with a blur of both widths combined; patch 0621: the grain's
-  blur replaced the soft focus there).
+  a grain on too, the soft focus comes first and the blur under the grain
+  over it, in the photo and in the viewfinder (patch 0621).
 
 In the description: `; grain 400 30 %; soft focus 40 %`; in the name
 (detailed log): `_gr400-30_soft40`.
@@ -253,9 +246,7 @@ the rest coming in as the slider goes up (patch 0590; the CLI's
 `super8on=1`). Turning it on also sets, in the app, the rest of a Super 8
 frame's look (patch 0621): the film grain at "3200" 60 %, the light leaks
 at 100 %, the soft focus at 50 % and the vignette at 80 % -- each can be
-changed or turned off after (from patches 0590 and 0591 it brought the
-vignette and the light leaks; from 0607, nothing). The CLI's `fx` turns
-nothing on by itself.
+changed or turned off after. The CLI's `fx` turns nothing on by itself.
 
 What a Super 8 film looks like as it runs, made by a simulation, never a
 loop (`sailfish/super8.c`); in the viewfinder held still on one moment,
@@ -266,9 +257,8 @@ a new one at each turning on, unless animated (`filterAnimate=1`, patch
   up, blue down);
 - a flicker of the brightness (a slow wander and a quick tremble, within
   ±12 %);
-- no grain of its own (patch 0621; a value noise of 500 cells until
-  patch 0619, the film grain's model in 0619): the Grain effect, set to
-  "3200" at 60 % when the film is turned on, gives it;
+- no grain of its own (patch 0621): the Grain effect, set to "3200" at
+  60 % when the film is turned on, gives it;
 - scratches, nine in ten dark, one in ten light (patch 0588) -- the dark
   ones brown, the light ones beige, each scratch its own shade (patch
   0590). A scratch runs along the film, so it is **never partial**: it

@@ -20,11 +20,9 @@
  * panel takes it to the strip.
  *
  * A tap on a square that is not the chosen one makes it the chosen one
- * (its slider shown) and turns its effect on if it was off, never off
- * (patch 0623: from patch 0591 the first tap turned an effect off, so the
- * Super 8 film could not be reached again without turning it off, and
- * turning it on again reset the effects it brings); a tap on the chosen
- * square turns its effect off, or on. Moving the
+ * (its slider shown) and turns its effect on if it was off, never off, so
+ * that an effect can be reached again to change its level (patch 0623); a
+ * tap on the chosen square turns its effect off, or on. Moving the
  * slider turns the chosen one on. Each start of the app begins with every effect off, their levels
  * kept (patch 0585).
  *

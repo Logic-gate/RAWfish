@@ -143,8 +143,8 @@ static int soften(ir_yuv_t *f, int soft)
     return 0;
 }
 
-/* The blur under a coarse grain: about a Gaussian of sigma ~ rb pixels (two
- * box blurs), mixed in fully; a fraction of a pixel by a partial mix. */
+/* The blur under the grain: about a Gaussian of sigma ~ rb pixels (two box
+ * blurs), mixed in fully; under one pixel, by a partial mix. */
 static int soften_r(ir_yuv_t *f, float rb)
 {
     const int r = (int)ceilf(rb), cw = f->w / 2, ch = f->h / 2;

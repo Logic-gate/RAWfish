@@ -208,11 +208,10 @@ Item {
     readonly property bool filtersActive: !yuvColumnsOff
         && ["lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"].some(effectActive)
     function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) > 0) }   // the film: its gate even at 0 %
-    // The Super 8 film turned on brings the look of a Super 8 frame with
-    // it (patch 0621; patches 0590-0591 did it for two, 0607 for none):
-    // the grain at "3200" 60 %, the light leaks 100 %, the soft focus
-    // 50 %, the vignette 80 % -- each can be changed or turned off after.
-    // The film itself has no grain of its own.
+    // The Super 8 film turned on brings the rest of a Super 8 frame's look
+    // with it (patch 0621): the grain at "3200" 60 %, the light leaks 100 %,
+    // the soft focus 50 %, the vignette 80 % -- each can be changed or
+    // turned off after. The film itself has no grain of its own.
     function super8Starts() {
         if (super8On) return
         filterGrainSize = "3200"; save("filterGrainSize", "3200")

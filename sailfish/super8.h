@@ -71,7 +71,7 @@ typedef struct {
                                                  * orientation): which way is up as seen, along which
                                                  * the scratches run and leave (patch 0591; from
                                                  * super8_state_t.quarter) */
-    uint32_t seed;                              /* the coarse grain's pattern until patch 0619 (unused) */
+    uint32_t seed;                              /* unused since the film lost its own grain (patch 0619) */
 } super8_frame_t;
 
 /* The simulation: chance and what lasts from frame to frame. */

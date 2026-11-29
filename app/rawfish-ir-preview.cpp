@@ -8,8 +8,8 @@
 #include "procstats.h"
 #include "conftable.h"   /* every key of rawfish-ir.conf: section, default, values, text */
 #include "../sailfish/lut3d.h"   /* the filter's colour table: .cube and Hald CLUT */
-#include "../sailfish/tones.h"
-#include "../sailfish/grain.h"   /* the film grain's tile (patch 0611) */   /* the filter's sepia, toning, split toning (patch 0589) */
+#include "../sailfish/tones.h"   /* the filter's toning and split toning (patch 0589) */
+#include "../sailfish/grain.h"   /* the filter's film grain: its tile (patch 0611) */
 #include "../sailfish/super8.h"  /* the filter's Super 8 film: its frames, made afresh */
 #include "../sailfish/leaks.h"   /* the filter's light leaks: their glows, moving */
 #include <QTimer>
@@ -2835,13 +2835,13 @@ struct LutDraw {
     float grainSoft = 0.0f;
     /* patch 0617: the colour shading fix (colourfix.h), as our JPG gets it:
      * on, the frame's position -> distance from the sensor's middle in
-     * half-diagonals (d = f * map.xy + map.zw), the red factor's polynomial
-     * in t = 2 d.d - 1, the blue factor */
+     * half-diagonals (d = f * map.xy + map.zw), the red factor's and the
+     * vignetting's polynomials in t = 2 d.d - 1, the blue factor */
     bool cfix = false;
     float cfMap[4] = { 0, 0, 0, 0 };
     float cfPoly[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
     float cfBlue = 1.0f;
-    float cfLum[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };   /* patch 0627: the vignetting's factor, the same way */
+    float cfLum[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
 };
 
 /* The GLSL of the table, appended to a frame shader's (whose main() then
@@ -2904,11 +2904,11 @@ static const char kLutGlsl[] =
         "uniform LUTP vec4 grRot23;\n"
         "uniform LUTP vec4 grShift01;\n"
         "uniform LUTP vec4 grShift23;\n"
+        /* a texel back to the tile's value: the 8 bits hold 128 + 32 x value */
         "mediump float grRead(LUTP vec2 q) { return (texture2D(grainTex, q * (1.0 / 1024.0)).r - 0.50196) * 7.96875; }\n"
         /* the grain at `texel` picture heights a texel, `amount` its
-         * standard deviation at mid-grey: the Grain filter (its slider's
-         * 100 % is half the model's full strength, GRAIN_FILTER_MAX, patch
-         * 0619); the Super 8 film has none of its own (patch 0621) */
+         * standard deviation where it shows most; the Grain filter's at
+         * most GRAIN_AMOUNT x GRAIN_FILTER_MAX = 0.045 x 0.5 (patch 0619) */
         "mediump vec3 grainAt(mediump vec3 c, LUTP vec2 f, LUTP float texel, mediump float amount) {\n"
         "    LUTP vec2 p = vec2(f.x * frameAspect, f.y) / texel;\n"
         "    mediump float r0 = grRead(vec2(grRot01.x * p.x - grRot01.y * p.y, grRot01.y * p.x + grRot01.x * p.y) + grShift01.xy);\n"
@@ -3038,16 +3038,18 @@ static const char kLutGlsl[] =
         "    mediump float l = dot(c, vec3(0.299, 0.587, 0.114));\n"
         "    return c + spShadow.a * 0.6 * 4.0 * l * (1.0 - l) * mix(spShadow.rgb, spLight, smoothstep(0.15, 0.85, l));\n"
         "}\n"
-        /* the colour shading fix (patch 0617; sailfish/colourfix.c): the
-         * red factor by the distance from the sensor's middle, the blue
-         * factor (the warmth), on the gamma-encoded colour, faded out near
-         * white -- first, as on our JPG */
+        /* the colour shading fix (patch 0617; sailfish/colourfix.c), first,
+         * as on our JPG: by the distance from the sensor's middle (cfMap
+         * gives it in half-diagonals), the red factor (cfP: polynomial in
+         * t = 2 d.d - 1), the blue factor (cfBlue, the warmth) and the
+         * vignetting's factor on all three (cfL, patch 0627), on the
+         * gamma-encoded colour, faded out near white */
         "uniform lowp float cfOn;\n"
         "uniform LUTP vec4 cfMap;\n"
         "uniform LUTP vec4 cfP0;\n"
         "uniform LUTP vec4 cfP1;\n"
         "uniform mediump float cfBlue;\n"
-        "uniform LUTP vec4 cfL0;\n"                  /* the vignetting's factor (patch 0627) */
+        "uniform LUTP vec4 cfL0;\n"
         "uniform LUTP vec4 cfL1;\n"
         "mediump vec3 colourFix(mediump vec3 c, LUTP vec2 f) {\n"
         "    LUTP vec2 d = f * cfMap.xy + cfMap.zw;\n"
@@ -3100,11 +3102,11 @@ static const char kSoftGlsl[] =
         "    b += frameAt(t + vec2(q.x, -q.y)); b += frameAt(t + vec2(-q.x, q.y));\n"
         "    return b / 9.0;\n"
         "}\n"
-        /* the soft focus mixed in first, then the softness under a coarse
-         * grain over it, as looks.c does (patch 0621: the grain's blur
-         * replaced the soft focus): blurring the soft mix is mixing the
-         * grain's blur with both blurs in a row, a blur of the two widths
-         * combined (sqrt of the sum of their squares) */
+        /* the soft focus first, then the blur under the grain over it, as
+         * looks.c does (patch 0621; the grain's blur used to replace the
+         * soft focus). Blurring the soft mix mix(frame, soft blur) gives
+         * mix(grain blur, both blurs in a row), and two blurs in a row are
+         * one of the two widths combined (sqrt of the sum of squares). */
         "mediump vec3 softAt(highp vec2 t) {\n"
         "    highp vec2 rg = grSoft > 0.0 ? vec2(grSoft * frameSub.z / frameAspect, grSoft * frameSub.w) : vec2(0.0);\n"
         "    mediump vec3 c = grSoft > 0.0 ? blur9(t, rg) : frameAt(t);\n"

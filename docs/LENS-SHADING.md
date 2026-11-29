@@ -131,13 +131,13 @@ caps report), three captures each, a progress bar and the settled
 exposure. Step 3 shows the written path or the reason, and returns to the
 camera, restarting the engine so the new file is loaded.
 
-## Our JPG's colour shading, measured (scripts/jpg-shading-measure.py)
+## Our JPG's colour shading and vignetting (scripts/jpg-shading-measure.py)
 
 The camera corrects its own lens shading in what it streams (the HAL's
 map); what it leaves, if anything, shows in our JPG as a colour drift
 across a uniform surface -- a magenta halo in the middle, say. The script
 measures it, on a PC, from photos taken with RAWfish-ir (its JPG, every
-filter off, the lens correction off) of a surface the same colour
+filter off, the lens correction off, `jpgColourFix=0`) of a surface the same colour
 everywhere and evenly lit (a well-lit white sheet filling the frame, or
 tracing paper over the lens facing the light), one illuminant per photo:
 
@@ -146,27 +146,33 @@ tracing paper over the lens facing the light), one illuminant per photo:
 For each photo: the picture in a grid of cells (16 x 12 by default), each
 cell's mean colour made linear, as R/G and B/G (the colour alone: the
 brightness falling towards the edges does not count) over their medians;
-a radial profile in ten rings from the centre to the corners; the drift
+a radial profile in ten rings from the centre to the corners, with the
+light in each (% of the centre ring's: the vignetting); the drift
 as CIELAB a* (green-magenta, > 0 magenta) and b* (blue-yellow) against
 the median colour at the same lightness (about 1 is visible side by side,
 2-3 at a glance); cells near clipping or too dark left out and counted.
 --json writes the maps and the profile with the photo's make, model and
 size; --png a picture of the drift, ten times exaggerated over a grey.
 
-The ring profile's R/G column is what a device profile's `jpg_colour_fix`
-takes (`red=`, `docs/DEVICE-PROFILES.md`): our JPGs are then corrected
-by it (`jpgColourFix` in `rawfish-ir.conf`, on by default), separately
-from the DNG's shading above. On the JP2's 26 mm (29 Nov 2026, a grey
-diffuser in daylight and in lamplight, a white wall, an opal plexiglass,
-all without the fix): the centre +11 to +19 % red (it changes from one
-photo to the next), gone by half the radius, the edges -2 to -3 %; the
-profile, their average, removes half of it. Our JPEG keeps the colour's
-slowest variations at the finest step (patch 0625, `sailfish/yuvjpeg.c`):
-at quality 95 the correction's gentle gradient came out in rings. The
-same profile evens out half the JPG's vignetting (`vig=`, `vignette=`,
-patch 0627): on the 26 mm the light falls to 57 % of the centre's in the
-corners (the diffuser and the plexiglass on the lens). About a pivot as
-the DNG's map (`pivot=50`, patch 0629): the centre darkened by 0.2 EV,
-the corners brightened by 0.2 EV.
-The blue's drift changed with the light (bluer corners in daylight), so
-it is not corrected.
+The ring profile's R/G and light columns are what a device profile's
+`jpg_colour_fix` takes (`red=`, `vig=`; `docs/DEVICE-PROFILES.md`); with
+several photos the script prints their average, ready to paste. Our JPGs
+are then corrected by it (`jpgColourFix` in `rawfish-ir.conf`, on by
+default), separately from the DNG's shading above. For `vig=`, use only
+photos where the light reaches the lens evenly (a diffuser or an opal
+plate held on it): a wall's own lighting adds to the fall.
+
+On the JP2's 26 mm (29 Nov 2026; a grey diffuser in daylight and in
+lamplight, a white wall, an opal plexiglass, all without the fix): the
+centre +11 to +19 % red (it changes from one photo to the next), gone by
+half the radius, the edges -2 to -3 %; the light falls to 57 % of the
+centre's in the corners. The blue's drift changed with the light (bluer
+corners in daylight), so it is not corrected. The profile removes half
+the red cast and evens out half the fall of the light, halfway in EV (the
+centre -0.2 EV, the corners +0.2 EV, as the DNG map's pivot).
+
+A slow colour gradient such as this correction's shows up in rings if it
+is rounded to whole levels or stored coarsely: the correction is dithered
+(`sailfish/colourfix.c`), and our JPEG keeps the colour's slowest
+variations at the finest step (`sailfish/yuvjpeg.c`; at quality 95 their
+steps were 2 to 5).

@@ -15,60 +15,47 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
-- Our JPG on the JP2's 26 mm: the vignetting is evened out about a pivot,
-  as the DNG's map: the centre darkened by 0.2 EV and the corners
-  brightened by 0.2 EV, instead of the centre alone darkened by 0.4 EV
-  (`pivot=` in a device profile's `jpg_colour_fix`) (patch 0629).
-- Our JPG on the JP2's 26 mm: half its vignetting evened out, by
-  darkening the centre (0.4 EV) rather than brightening the corners (no
-  noise lifted there, nothing pushed to clipping); the viewfinder shows
-  it too. A device profile's `jpg_colour_fix` takes `vig=` and
-  `vignette=`; `jpgColourFix=0` turns it off with the rest (patch 0627).
-- Our JPG on the JP2's 26 mm: the colour shading fix made faint rings
-  around the centre (its correction rounded by whole levels, and the
-  JPEG's coarse steps on slow colour changes); gone. Its profile is now
-  the average of four flat fields (diffuser in daylight and lamplight, a
-  wall, a plexiglass), closer to real surfaces than the diffuser alone.
-  Our JPEGs keep slow colour changes more finely (about 3 % larger)
-  (patch 0625).
+- Our JPG on the JP2's 26 mm: the colour shading and vignetting fix. The
+  camera leaves a red centre (+11 to +19 % red, fading out by half the
+  radius), slightly green edges, and corners at 57 % of the centre's
+  light. Half the red cast is removed, the whole picture is warmed by
+  about 10 % to match the 18 mm better, and half the vignetting is
+  evened out, the centre darkened by 0.2 EV and the corners brightened
+  by 0.2 EV (as the DNG map's pivot). The viewfinder shows the same; the
+  camera's JPEG and the DNG are not touched. Measured on four flat fields
+  (a diffuser in daylight and in lamplight, a wall, a plexiglass). A
+  device profile's `jpg_colour_fix` describes it per camera
+  (docs/DEVICE-PROFILES.md); `[shooting]` `jpgColourFix=0` turns it off
+  (the CLI's `colourfix on|off`). Our JPEGs keep slow colour changes
+  more finely, so that such a gradient makes no rings (about 3 % larger
+  files). The detailed log gives each photo's white balance (`awb`: the
+  camera's gains, colour temperature and tint) (patches 0617, 0625, 0627,
+  0629, 0631).
 - Filters: a tap on a square that is not the chosen one chooses it (its
-  slider shown) and turns it on if it was off, but never off: a second tap
-  turns it off. The Super 8 film can be reached again without being turned
-  off and on, which reset the effects it brings (patch 0623).
-- Filters: turning the Super 8 film on sets the grain (3200, 60 %), the
-  light leaks (100 %), the soft focus (50 %) and the vignette (80 %); the
-  film has no grain of its own any more. The viewfinder lost the soft
-  focus when a grain was on: both now show, the soft focus first, as on
-  the photo. The picture under the grain is softened by about the grain's
-  size whatever its strength, so no detail finer than the grain shows,
-  as on film (patch 0621).
-- Filters: the Grain slider's 100 % is now what 50 % gave (finer steps,
-  no more harsh grain). The Super 8 film's grain is the new film grain's
-  (at its coarsest, a little coloured), its 100 % about what its 75 % gave
-  (patch 0619).
-- Our JPG on the JP2's 26 mm: half of its red centre removed (a cast the
-  camera leaves, +16 to +20 % red in the middle, its edges a little
-  green), and the whole picture warmed by about 10 % to match the 18 mm
-  better. A device profile's `jpg_colour_fix` describes the correction
-  per camera (docs/DEVICE-PROFILES.md); `[shooting]` `jpgColourFix=0`
-  turns it off (the CLI's `colourfix on|off`). The viewfinder shows the
-  same; not the camera's JPEG or the DNG. The detailed log gives each photo's white
-  balance (`awb`: the camera's gains, colour temperature and tint)
-  (patch 0617).
-- For maintainers: `scripts/jpg-shading-measure.py` measures the colour
-  drift left in our JPG across a uniform surface (a magenta halo in the
-  middle), from flat-field photos, as maps and a radial profile
-  (docs/LENS-SHADING.md) (patch 0615).
-- Filters: `[filters]` `filterShown` chooses the effects the panel shows
-  (all by default); one left out stays off (patch 0613).
+  slider shown) and turns it on if it was off, but never off: a second
+  tap turns it off (patch 0623).
+- Filters: turning the Super 8 film on sets the rest of its look -- the
+  grain (3200, 60 %), the light leaks (100 %), the soft focus (50 %) and
+  the vignette (80 %) -- each to change or turn off after; the film has
+  no grain of its own (patches 0607, 0619, 0621).
 - Filters: the film grain made as a film's -- grains sown at random, of
   varied sizes, faint in the blacks, a little coloured on a coloured
-  picture, the picture under a coarse grain softer -- its size chosen as a
-  film's speed (100, 400, 1600, 3200 pushed; `filterGrainSize`). The sepia
-  is now one of the toning's toners (the first, by default), no longer its
-  own square (`filterSepia` gone; the CLI's `toner=sepia`) (patch 0611).
-- Filters: turning the Super 8 film on no longer turns the vignette and
-  the light leaks on with it (patch 0607).
+  picture -- its size chosen as a film's speed (100, 400, 1600, 3200
+  pushed; `filterGrainSize`). The picture under it is softened by about
+  the grain's size, whatever its strength, so no detail finer than the
+  grain shows. The slider's 100 % is a moderate grain. With the soft
+  focus on too, the viewfinder now shows both, as the photo does (patches
+  0611, 0619, 0621).
+- Filters: the sepia is one of the toning's toners (the first, by
+  default), no longer its own square (`filterSepia` gone; the CLI's
+  `toner=sepia`) (patch 0611).
+- For maintainers: `scripts/jpg-shading-measure.py` measures the colour
+  drift and the fall of the light left in our JPG across a uniform
+  surface, from flat-field photos, as maps and a radial profile, and
+  prints the words a device profile's `jpg_colour_fix` takes
+  (docs/LENS-SHADING.md) (patches 0615, 0631).
+- Filters: `[filters]` `filterShown` chooses the effects the panel shows
+  (all by default); one left out stays off (patch 0613).
 - docs/FILTERS.md says what exists, no more what may come: the list of
   steps without its open ones (patch 0605).
 - Filters (patch 0603; built on a branch, patches 0571-0601;
