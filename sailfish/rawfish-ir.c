@@ -1480,7 +1480,7 @@ static void usage(void)
             "                     default: the camera's own, see --lensfix)\n"
             "         colourfix on|off|status   (the colour shading fix of our JPGs, from the camera's device profile\n"
             "                     (jpg_colour_fix: a red cast by distance from the centre, partly removed, a warmth,\n"
-            "                     and the vignetting partly evened out by darkening the centre); on by default; a\n"
+            "                     and the vignetting partly evened out about a pivot); on by default; a\n"
             "                     camera without one is not changed; docs/DEVICE-PROFILES.md)\n"
             "         lut file=PATH.cube [strength=0..100] [name=NAME] | lut strength=N | lut off | lut status\n"
             "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG -- not snap --\n"

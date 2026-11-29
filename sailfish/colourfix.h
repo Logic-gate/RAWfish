@@ -29,11 +29,13 @@
  *             luminance, % of the centre's), on the same kind of rings,
  *             joined the same way (patch 0627);
  *   vignette= the part of that fall evened out, 0..100 % (in log terms;
- *             default 100), never by brightening: the darkest place keeps
- *             its light and the rest is darkened towards it, so that no
- *             noise is lifted in the corners and nothing is pushed to
- *             clipping (50 on a fall to 57 %: the centre x 0.755, -0.4 EV,
- *             the corners as they were).
+ *             default 100);
+ *   pivot=    where the light is kept, as the DNG's map (patch 0629):
+ *             0 keeps the centre and brightens the rest, 100 keeps the
+ *             darkest place and darkens the rest (no noise lifted, nothing
+ *             pushed to clipping), 50 halfway in EV, the default (vignette
+ *             50 on a fall to 57 %: the centre x 0.87, -0.2 EV, the corners
+ *             x 1.15, +0.2 EV).
  *   array=    the active array the photo's field is given in (the radius
  *             is measured on it, so a zoomed or 16:9 photo is corrected
  *             where its pixels were on the sensor). Absent: the frame is
@@ -73,6 +75,7 @@ typedef struct {
     int vig_rings;                 /* the light's fall measured (0: none)          */
     float vig_pct[COLOURFIX_RINGS_MAX];
     int vignette;                  /* 0..100                                       */
+    int pivot;                     /* 0..100: where the light is kept (patch 0629) */
     float lum_lut[COLOURFIX_LUT];  /* the factor on R', G', B' by r^2 (vignetting) */
 } colourfix_t;
 
@@ -95,8 +98,8 @@ double colourfix_poly_lum(const colourfix_t *cf, double c[8]);
 
 /* The description's own words again (for an event: no spaces inside a
  * value): "red=...", "strength=...", "warmth=...", "vig=...",
- * "vignette=..." (when vig= is given), "array=WxH" (when given), separated
- * by spaces. */
+ * "vignette=...", "pivot=..." (when vig= is given), "array=WxH" (when
+ * given), separated by spaces. */
 void colourfix_words(const colourfix_t *cf, char *out, size_t n);
 
 /* Corrects f in place (planar 4:2:0, even sizes). field: what the frame

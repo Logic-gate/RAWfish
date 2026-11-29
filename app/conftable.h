@@ -187,7 +187,7 @@ static const conf_key_t k_conf_keys[] = {
         "measured a colour cast that changes from the centre to the edges (the\n"
         "Jolla Phone 2's 26 mm: a red centre, greenish edges), half of it is\n"
         "removed and the picture warmed a little, and half the vignetting is\n"
-        "evened out by darkening the centre (never brightening the corners)\n"
+        "evened out, the centre darkened as much as the corners are brightened\n"
         "(docs/DEVICE-PROFILES.md, jpg_colour_fix); the viewfinder shows it\n"
         "too. A camera without one is\n"
         "not changed. Not the camera's JPEG, nor the DNG (its own lens shading,\n"

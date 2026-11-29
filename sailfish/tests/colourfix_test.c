@@ -115,9 +115,9 @@ int main(void)
         colourfix_words(&cf, words, sizeof words);
         CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.rings == 10 && back.strength == 50 &&
               back.warmth == 10 && back.aw == 4096 && fabsf(back.red_pct[0] - 17.9f) < 0.01f, "words read back: %s", words);
-        colourfix_parse("red=5,0 vig=100,60 vignette=40", &cf, err, sizeof err);
+        colourfix_parse("red=5,0 vig=100,60 vignette=40 pivot=30", &cf, err, sizeof err);
         colourfix_words(&cf, words, sizeof words);
-        CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.vig_rings == 2 && back.vignette == 40 &&
+        CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.vig_rings == 2 && back.vignette == 40 && back.pivot == 30 &&
               fabsf(back.vig_pct[1] - 60.0f) < 0.01f, "vignetting words read back: %s", words);
         memset(&back, 0, sizeof back);
         CHECK(colourfix_poly(&back, c) < 0.0, "off: no polynomial");
@@ -128,7 +128,7 @@ int main(void)
      * the middle than at the corner, the corner unchanged */
     {
         double c[8];
-        CHECK(colourfix_parse("vig=100,98.6,95.4,91.0,85.5,79.2,72.5,66.2,61.3,57.0 vignette=50", &cf, err, sizeof err) == 0 && cf.on,
+        CHECK(colourfix_parse("vig=100,98.6,95.4,91.0,85.5,79.2,72.5,66.2,61.3,57.0 vignette=50 pivot=100", &cf, err, sizeof err) == 0 && cf.on,
               "vignetting read: %s", err);
         colourfix_factors(&cf, 0.0f, &kr, &kb, &kl);
         CHECK(fabsf(kl - (float)pow(pow(0.57, 0.5), 1 / 2.2)) < 0.003f && kr == 1.0f && kb == 1.0f, "centre: kl %.4f", kl);
@@ -146,9 +146,24 @@ int main(void)
         colourfix_apply_yuv(&cf, NULL, &f);
         CHECK(f.y[24 * 64 + 32] == 255, "white stays white under the vignetting");
         unframe(&f);
+        /* pivot 50 (the default, as the DNG's map): the centre darkened as
+         * much as the corners are brightened, in EV; pivot 0: the centre kept */
+        colourfix_parse("vig=100,98.6,95.4,91.0,85.5,79.2,72.5,66.2,61.3,57.0 vignette=50", &cf, err, sizeof err);
+        {
+            float kc, kk;
+            colourfix_factors(&cf, 0.0f, &kr, &kb, &kc);
+            colourfix_factors(&cf, 1.0f, &kr, &kb, &kk);
+            CHECK(fabsf(kc * kk - 1.0f) < 0.003f && kc < 1.0f && fabsf(kc - (float)pow(pow(0.57, 0.25), 1 / 2.2)) < 0.003f,
+                  "pivot 50: centre %.4f corner %.4f", kc, kk);
+            colourfix_parse("vig=100,98.6,95.4,91.0,85.5,79.2,72.5,66.2,61.3,57.0 vignette=50 pivot=0", &cf, err, sizeof err);
+            colourfix_factors(&cf, 0.0f, &kr, &kb, &kc);
+            colourfix_factors(&cf, 1.0f, &kr, &kb, &kk);
+            CHECK(fabsf(kc - 1.0f) < 1e-4f && fabsf(kk - (float)pow(pow(0.57, -0.5), 1 / 2.2)) < 0.003f, "pivot 0: centre %.4f corner %.4f", kc, kk);
+            CHECK(colourfix_parse("vig=100,57 pivot=101", &cf, err, sizeof err) != 0, "pivot out of range refused");
+        }
         colourfix_parse("vig=100,57 vignette=0", &cf, err, sizeof err);
         CHECK(!cf.on, "vignette 0: nothing to do");
-        colourfix_parse("vig=100,57", &cf, err, sizeof err);
+        colourfix_parse("vig=100,57 pivot=100", &cf, err, sizeof err);
         colourfix_factors(&cf, 0.0f, &kr, &kb, &kl);
         CHECK(fabsf(kl - (float)pow(0.57, 1 / 2.2)) < 0.003f, "vignette default 100: kl %.4f", kl);
         CHECK(colourfix_parse("vig=100,2", &cf, err, sizeof err) != 0, "a fall below 5 %% refused");

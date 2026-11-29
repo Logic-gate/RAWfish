@@ -51,9 +51,11 @@ static void build(colourfix_t *cf)
     }
     cf->blue = (float)pow(1.0 / sqrt(w), 1.0 / 2.2);
     /* the vignetting (patch 0627): the light falling to v (fraction of the
-     * centre's) evened out by `vignette` in log terms, never brightening --
-     * the darkest place keeps its light, the rest is darkened towards it
-     * (no noise lifted in the corners, nothing pushed to clipping) */
+     * centre's) evened out by `vignette` in log terms, about a pivot as
+     * the DNG's map (patch 0629): the light kept where it is vmin^pivot --
+     * pivot 0 keeps the centre and brightens the rest, 100 keeps the
+     * darkest place and darkens the rest, 50 halfway in EV (the centre
+     * darkened as much as the corners are brightened) */
     {
         const double sv = cf->vig_rings > 0 ? cf->vignette / 100.0 : 0.0;
         double vmin = 1e9;
@@ -65,7 +67,7 @@ static void build(colourfix_t *cf)
             double v = curve_at(cf->vig_pct, cf->vig_rings, sqrt((double)i / (COLOURFIX_LUT - 1))) / 100.0;
             if (sv <= 0.0 || vmin <= 0.0) { cf->lum_lut[i] = 1.0f; continue; }
             if (v < vmin) v = vmin;
-            cf->lum_lut[i] = (float)pow(pow(v / vmin, -sv), 1.0 / 2.2);
+            cf->lum_lut[i] = (float)pow(pow(v / pow(vmin, cf->pivot / 100.0), -sv), 1.0 / 2.2);
         }
     }
 }
@@ -76,6 +78,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
     memset(cf, 0, sizeof *cf);
     cf->strength = 100;
     cf->vignette = 100;
+    cf->pivot = 50;
     if (err && errn) err[0] = '\0';
     if (!spec || strlen(spec) >= sizeof buf) { if (err) snprintf(err, errn, "missing or too long"); return -1; }
     snprintf(buf, sizeof buf, "%s", spec);
@@ -115,6 +118,10 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
             long v = strtol(tok + 9, &e, 10);
             if (e == tok + 9 || *e || v < 0 || v > 100) { if (err) snprintf(err, errn, "vignette=: 0..100"); memset(cf, 0, sizeof *cf); return -1; }
             cf->vignette = (int)v;
+        } else if (!strncmp(tok, "pivot=", 6)) {
+            long v = strtol(tok + 6, &e, 10);
+            if (e == tok + 6 || *e || v < 0 || v > 100) { if (err) snprintf(err, errn, "pivot=: 0..100"); memset(cf, 0, sizeof *cf); return -1; }
+            cf->pivot = (int)v;
         } else if (!strncmp(tok, "strength=", 9)) {
             long v = strtol(tok + 9, &e, 10);
             if (e == tok + 9 || *e || v < 0 || v > 100) { if (err) snprintf(err, errn, "strength=: 0..100"); memset(cf, 0, sizeof *cf); return -1; }
@@ -129,7 +136,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
                 memset(cf, 0, sizeof *cf); return -1;
             }
         } else {
-            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, vig=, vignette=, array=)", tok);
+            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, vig=, vignette=, pivot=, array=)", tok);
             memset(cf, 0, sizeof *cf); return -1;
         }
     }
@@ -218,7 +225,7 @@ void colourfix_words(const colourfix_t *cf, char *out, size_t n)
         l += (size_t)snprintf(out + l, n - l, " vig=");
         for (i = 0; i < cf->vig_rings && l < n; ++i)
             l += (size_t)snprintf(out + l, n - l, "%s%.2f", i ? "," : "", cf->vig_pct[i]);
-        if (l < n) l += (size_t)snprintf(out + l, n - l, " vignette=%d", cf->vignette);
+        if (l < n) l += (size_t)snprintf(out + l, n - l, " vignette=%d pivot=%d", cf->vignette, cf->pivot);
     }
     if (l < n && cf->aw > 0) snprintf(out + l, n - l, " array=%dx%d", cf->aw, cf->ah);
 }

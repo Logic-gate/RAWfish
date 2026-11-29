@@ -165,7 +165,8 @@ slowest variations at the finest step (patch 0625, `sailfish/yuvjpeg.c`):
 at quality 95 the correction's gentle gradient came out in rings. The
 same profile evens out half the JPG's vignetting (`vig=`, `vignette=`,
 patch 0627): on the 26 mm the light falls to 57 % of the centre's in the
-corners (the diffuser and the plexiglass on the lens); the centre is
-darkened towards the corners, never the corners brightened.
+corners (the diffuser and the plexiglass on the lens). About a pivot as
+the DNG's map (`pivot=50`, patch 0629): the centre darkened by 0.2 EV,
+the corners brightened by 0.2 EV.
 The blue's drift changed with the light (bluer corners in daylight), so
 it is not corrected.

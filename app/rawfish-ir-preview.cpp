@@ -1453,7 +1453,7 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         memset(&cf, 0, sizeof cf);
         if (f.value("state") == "on") {
             QByteArray spec;
-            for (const char *k : { "red", "strength", "warmth", "vig", "vignette", "array" })
+            for (const char *k : { "red", "strength", "warmth", "vig", "vignette", "pivot", "array" })
                 if (f.contains(k)) spec += QByteArray(k) + '=' + f.value(k) + ' ';
             char err[160];
             if (colourfix_parse(spec.constData(), &cf, err, sizeof err) || colourfix_poly(&cf, m_cfixPoly) < 0.0

@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Our JPG on the JP2's 26 mm: the vignetting is evened out about a pivot,
+  as the DNG's map: the centre darkened by 0.2 EV and the corners
+  brightened by 0.2 EV, instead of the centre alone darkened by 0.4 EV
+  (`pivot=` in a device profile's `jpg_colour_fix`) (patch 0629).
 - Our JPG on the JP2's 26 mm: half its vignetting evened out, by
   darkening the centre (0.4 EV) rather than brightening the corners (no
   noise lifted there, nothing pushed to clipping); the viewfinder shows
