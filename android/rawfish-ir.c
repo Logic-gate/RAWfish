@@ -8914,6 +8914,31 @@ static void yuv_check_json(jw_t *w, const ir_yuv_t *f0)
         jw_add(w, ",\"asked_crop\":[%d,%d,%d,%d],\"hal_crop\":[%d,%d,%d,%d]",
                pc[0], pc[1], pc[2], pc[3], rc[0], rc[1], rc[2], rc[3]);
     }
+    /* The white balance this photo was taken with, from its own result:
+     * the AWB's mode and state, its gains (R, Geven, Godd, B) and the
+     * colour temperature and Duv they mean through the sensor's
+     * calibration (as the viewfinder's readouts), so that a photo's cast
+     * can be put beside what the camera believed the light was (patch
+     * 0617). -1 / 0: not in the result. */
+    {
+        int mode = -1, state = -1, have = 0, cct = 0, k;
+        double duv = 0;
+        float gn[4] = { 0, 0, 0, 0 };
+        pthread_mutex_lock(&g.lock);
+        if (g.result_ready && g.r_meta) {
+            ACameraMetadata_const_entry e;
+            if (ACameraMetadata_getConstEntry(g.r_meta, ACAMERA_CONTROL_AWB_MODE, &e) == ACAMERA_OK && e.count) mode = e.data.u8[0];
+            if (ACameraMetadata_getConstEntry(g.r_meta, ACAMERA_CONTROL_AWB_STATE, &e) == ACAMERA_OK && e.count) state = e.data.u8[0];
+            if (ACameraMetadata_getConstEntry(g.r_meta, ACAMERA_COLOR_CORRECTION_GAINS, &e) == ACAMERA_OK && e.count == 4) {
+                for (k = 0; k < 4; ++k) gn[k] = e.data.f[k];
+                have = 1;
+                colour_temperature(gn, &cct, &duv);
+            }
+        }
+        pthread_mutex_unlock(&g.lock);
+        jw_add(w, ",\"awb\":{\"mode\":%d,\"state\":%d,\"gains\":[%.4f,%.4f,%.4f,%.4f],\"cct\":%d,\"duv\":%.4f,\"have_gains\":%s}",
+               mode, state, gn[0], gn[1], gn[2], gn[3], cct, duv, have ? "true" : "false");
+    }
     jw_add(w, "}");
 }
 

@@ -23,6 +23,8 @@
         "jpg_moire": 0,
         "jpg_luma_nr": 2,
         "jpg_sharpen": 2,
+        "_jpg_colour_fix_note": "Measured on grey diffuser shots under daylight and lamplight (scripts/jpg-shading-measure.py, 29 Nov 2026): our JPG's centre is red (R/G +16 to +20 % over the median, fading out by half the radius), its edges a little green. Half of it is removed (strength 50, the user's choice), and the whole picture warmed so that it matches the 18 mm better: warmth 12 nets about +10 % R/B once the centre's red is gone.",
+        "jpg_colour_fix": "red=+17.9,+16.4,+12.4,+6.5,+1.1,-1.9,-2.6,-2.0,-1.8,-0.5 strength=50 warmth=12 array=4096x3072",
         "_hal_exposure_max_ns": 16000000000,
         "observed_shutter_max_ns": 500000000
       },

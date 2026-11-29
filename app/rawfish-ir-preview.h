@@ -18,6 +18,7 @@
 #include "../sailfish/super8.h"  /* super8_state_t: the filter's Super 8 film */
 #include "../sailfish/leaks.h"   /* leaks_state_t: the filter's light leaks */
 #include "../android/lensdist.h"   /* the lens distortion fix: the viewfinder drawn corrected */
+#include "../sailfish/colourfix.h"   /* the colour shading fix, drawn in the viewfinder too */
 #include <QImage>
 #include <QAtomicInteger>
 #include <QProcess>
@@ -584,6 +585,11 @@ private:
      * lens drew each point), from the model the CLI sends ("lensfix
      * state=on ..."); m_lensView: the correction of the frames now shown
      * (render thread, cached per frame size, crop and model). */
+    /* The colour shading fix (colourfix.h): the viewfinder drawn with the
+     * correction our JPG gets, from the CLI's "colourfix state=on ..."
+     * (m_cfix.on 0: none); its red factor as a polynomial for the shader. */
+    colourfix_t m_cfix;
+    double m_cfixPoly[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
     bool m_lensOn = false;
     ld_model_t m_lensModel;
     int m_lensGen = 0;

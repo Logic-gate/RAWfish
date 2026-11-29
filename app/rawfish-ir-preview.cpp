@@ -65,6 +65,7 @@ IndrawPreview::IndrawPreview(QQuickItem *parent)
     : QQuickItem(parent)
 {
     setOutput(QString(), QString(), QString());   /* the defaults until the QML sets them */
+    memset(&m_cfix, 0, sizeof m_cfix);            /* no colour fix until the CLI sends one */
     /* We draw with the scene graph, so mark the item as having visual content. */
     setFlag(ItemHasContents, true);
     /* The overlay worker on its own thread (queued connections: the frame
@@ -1444,6 +1445,21 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         QString why = QString::fromLatin1(f.value("why"));
         why.replace(QLatin1Char('_'), QLatin1Char(' '));   /* the engine wrote '_' for spaces */
         emit calDone(f.value("ok").toInt() != 0, QString::fromLatin1(f.value("path")), why);
+    } else if (name == "colourfix") {
+        /* The colour shading fix of our JPG (colourfix.h), drawn in the
+         * viewfinder too, so that it shows what the photo will: state=on
+         * with the description's words, else off. */
+        colourfix_t cf;
+        memset(&cf, 0, sizeof cf);
+        if (f.value("state") == "on") {
+            QByteArray spec;
+            for (const char *k : { "red", "strength", "warmth", "array" })
+                if (f.contains(k)) spec += QByteArray(k) + '=' + f.value(k) + ' ';
+            char err[160];
+            if (colourfix_parse(spec.constData(), &cf, err, sizeof err) || colourfix_poly(&cf, m_cfixPoly) < 0.0)
+                memset(&cf, 0, sizeof cf);
+        }
+        if (cf.on || m_cfix.on) { m_cfix = cf; update(); }
     } else if (name == "lensfix") {
         /* The lens distortion fix as the engine applies it: on (with the
          * camera's model, bound to the active array: the viewfinder is
@@ -2816,6 +2832,14 @@ struct LutDraw {
     QSharedPointer<GrainTexture> grainTex;
     int grainSize = 1;
     float grainSoft = 0.0f;
+    /* patch 0617: the colour shading fix (colourfix.h), as our JPG gets it:
+     * on, the frame's position -> distance from the sensor's middle in
+     * half-diagonals (d = f * map.xy + map.zw), the red factor's polynomial
+     * in t = 2 d.d - 1, the blue factor */
+    bool cfix = false;
+    float cfMap[4] = { 0, 0, 0, 0 };
+    float cfPoly[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
+    float cfBlue = 1.0f;
 };
 
 /* The GLSL of the table, appended to a frame shader's (whose main() then
@@ -3009,8 +3033,28 @@ static const char kLutGlsl[] =
         "    mediump float l = dot(c, vec3(0.299, 0.587, 0.114));\n"
         "    return c + spShadow.a * 0.6 * 4.0 * l * (1.0 - l) * mix(spShadow.rgb, spLight, smoothstep(0.15, 0.85, l));\n"
         "}\n"
+        /* the colour shading fix (patch 0617; sailfish/colourfix.c): the
+         * red factor by the distance from the sensor's middle, the blue
+         * factor (the warmth), on the gamma-encoded colour, faded out near
+         * white -- first, as on our JPG */
+        "uniform lowp float cfOn;\n"
+        "uniform LUTP vec4 cfMap;\n"
+        "uniform LUTP vec4 cfP0;\n"
+        "uniform LUTP vec4 cfP1;\n"
+        "uniform mediump float cfBlue;\n"
+        "mediump vec3 colourFix(mediump vec3 c, LUTP vec2 f) {\n"
+        "    LUTP vec2 d = f * cfMap.xy + cfMap.zw;\n"
+        "    LUTP float t = clamp(2.0 * dot(d, d) - 1.0, -1.0, 1.0);\n"
+        "    LUTP float kr = ((((((cfP1.w * t + cfP1.z) * t + cfP1.y) * t + cfP1.x) * t + cfP0.w) * t + cfP0.z) * t + cfP0.y) * t + cfP0.x;\n"
+        "    c = clamp(c, 0.0, 1.0);\n"
+        "    mediump float fade = 1.0 - smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)));\n"
+        "    c.r += c.r * (kr - 1.0) * fade;\n"
+        "    c.b += c.b * (cfBlue - 1.0) * fade;\n"
+        "    return c;\n"
+        "}\n"
         "mediump vec3 lookApply(mediump vec3 c, LUTP vec2 t) {\n"
         "    LUTP vec2 f = (t - frameSub.xy) / frameSub.zw;\n"
+        "    if (cfOn > 0.0) c = colourFix(c, f);\n"
         "    mediump vec3 o = lutStrength > 0.0 ? lutApply(c) : clamp(c, 0.0, 1.0);\n"
         "    if (tnTone.a > 0.0) o = duotone(o, tnTone);\n"
         "    if (spShadow.a > 0.0) o = splitApply(o);\n"
@@ -3072,7 +3116,8 @@ struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = 
                  grain = -1, soft = -1, seed = -1, aspect = -1,
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
-                 grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1; };
+                 grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
+                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1; };
 static LutLocs lutLocate(QOpenGLShaderProgram *prog)
 {
     LutLocs l;
@@ -3107,6 +3152,11 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.grshift01 = prog->uniformLocation("grShift01");
     l.grshift23 = prog->uniformLocation("grShift23");
     l.grsoft = prog->uniformLocation("grSoft");
+    l.cfon = prog->uniformLocation("cfOn");
+    l.cfmap = prog->uniformLocation("cfMap");
+    l.cfp0 = prog->uniformLocation("cfP0");
+    l.cfp1 = prog->uniformLocation("cfP1");
+    l.cfblue = prog->uniformLocation("cfBlue");
     l.tntone = prog->uniformLocation("tnTone");
     l.spshadow = prog->uniformLocation("spShadow");
     l.splight = prog->uniformLocation("spLight");
@@ -3165,6 +3215,14 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         }
         prog->setUniformValueArray(loc.lkpos, pos, LEAKS_N);
         prog->setUniformValueArray(loc.lkcol, col, LEAKS_N);
+    }
+    /* the colour shading fix (patch 0617) */
+    prog->setUniformValue(loc.cfon, d.cfix ? 1.0f : 0.0f);
+    if (d.cfix) {
+        prog->setUniformValue(loc.cfmap, QVector4D(d.cfMap[0], d.cfMap[1], d.cfMap[2], d.cfMap[3]));
+        prog->setUniformValue(loc.cfp0, QVector4D(d.cfPoly[0], d.cfPoly[1], d.cfPoly[2], d.cfPoly[3]));
+        prog->setUniformValue(loc.cfp1, QVector4D(d.cfPoly[4], d.cfPoly[5], d.cfPoly[6], d.cfPoly[7]));
+        prog->setUniformValue(loc.cfblue, d.cfBlue);
     }
     /* the film grain (patch 0611): its tile on the unit after the table's */
     prog->setUniformValue(loc.grtex, unit + 1);
@@ -3645,11 +3703,32 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     tones_split_pushes(m_viewPair, lutDraw.splitShadow, lutDraw.splitLight);
     lutDraw.aspect = frameSize.height() > 0 ? float(frameSize.width()) / frameSize.height() : 4.0f / 3.0f;
     if (texture) lutDraw.sub = texture->normalizedTextureSubRect();
+    /* the colour shading fix (patch 0617), as our JPG: the frame's
+     * position on the sensor from its crop (fcrop, in the band of the
+     * frame's shape), the distance in half-diagonals of the array */
+    if (m_cfix.on && frameSize.width() > 0 && frameSize.height() > 0) {
+        double mx, my, ox, oy;
+        if (m_cfix.aw > 0 && m_cfix.ah > 0) {
+            const double aw = m_cfix.aw, ah = m_cfix.ah, hd = 0.5 * std::sqrt(aw * aw + ah * ah);
+            const vf_rect_t band = vf_band(m_cfix.aw, m_cfix.ah, frameSize.width(), frameSize.height());
+            vf_rect_t fc;
+            fc.x = m_frameCrop.x(); fc.y = m_frameCrop.y(); fc.w = m_frameCrop.width(); fc.h = m_frameCrop.height();
+            const vf_rect_t sf = fc.w > 0 && fc.h > 0 ? vf_to_sensor(band, fc) : band;
+            mx = sf.w * aw / hd; my = sf.h * ah / hd; ox = (sf.x - 0.5) * aw / hd; oy = (sf.y - 0.5) * ah / hd;
+        } else {                                         /* the frame is the array */
+            const double fw = frameSize.width(), fh = frameSize.height(), hd = 0.5 * std::sqrt(fw * fw + fh * fh);
+            mx = fw / hd; my = fh / hd; ox = -0.5 * fw / hd; oy = -0.5 * fh / hd;
+        }
+        lutDraw.cfix = true;
+        lutDraw.cfMap[0] = float(mx); lutDraw.cfMap[1] = float(my); lutDraw.cfMap[2] = float(ox); lutDraw.cfMap[3] = float(oy);
+        for (int i = 0; i < 8; ++i) lutDraw.cfPoly[i] = float(m_cfixPoly[i]);
+        lutDraw.cfBlue = m_cfix.blue;
+    }
     /* the frame through the filter's materials when anything is on: the
-     * table, or an effect */
+     * table, an effect, or the colour shading fix */
     const bool lutDrawn = lutDraw.strength > 0.0f || lutDraw.bleach > 0.0f || lutDraw.vignette > 0.0f
                           || lutDraw.grain > 0.0f || lutDraw.soft > 0.0f || lutDraw.super8On || lutDraw.leaks > 0.0f
-                          || lutDraw.tone > 0.0f || lutDraw.split > 0.0f;
+                          || lutDraw.tone > 0.0f || lutDraw.split > 0.0f || lutDraw.cfix;
     if (oesTex) {
         QSGGeometryNode *frame = new QSGGeometryNode;
         QSGGeometry *geo = frameGeometry(drawRect, sourceRect, frameSize, lens);

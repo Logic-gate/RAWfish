@@ -23,7 +23,8 @@ SOURCES += \
     ../sailfish/super8.c \
     ../sailfish/leaks.c \
     ../sailfish/tones.c \
-    ../sailfish/grain.c
+    ../sailfish/grain.c \
+    ../sailfish/colourfix.c
 
 HEADERS += \
     rawfish-ir-preview.h \
@@ -36,7 +37,8 @@ HEADERS += \
     ../sailfish/super8.h \
     ../sailfish/leaks.h \
     ../sailfish/tones.h \
-    ../sailfish/grain.h
+    ../sailfish/grain.h \
+    ../sailfish/colourfix.h
 
 # The .desktop is installed by the .spec (%install), not here: the sailfishapp
 # qmake integration can shadow a .pro desktop INSTALLS rule.

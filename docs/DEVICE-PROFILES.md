@@ -332,6 +332,28 @@ cause can be looked for and a shipped profile written.
   (1) or off (0, also when absent) on this camera while the user has not
   chosen for it (`lensFix=default` in its `[camera_N]`;
   `docs/LENS-DISTORTION.md`). 1 on the JP2's 18 mm.
+- `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W array=WxH"`
+  (0.3.11, patch 0617): the colour shading fix of our JPG (and snap) on
+  this camera, applied while `jpgColourFix=1` in `rawfish-ir.conf`
+  (`[shooting]`, the default; the CLI's `colourfix on|off`). `red=`: the
+  red cast measured on our JPG of a grey surface (R/G, % over the
+  median), on rings at (i + 0.5) / n of the half-diagonal, centre first,
+  2 to 32 values, as `scripts/jpg-shading-measure.py` prints them
+  (`docs/LENS-SHADING.md`); `strength=`: the part removed, 0..100 (100 by
+  default); `warmth=`: the whole picture's red/blue ratio changed by
+  -50..50 % (0 by default); `array=`: the active array the photo's field
+  is given in, so that a zoomed or 16:9 photo is corrected where its
+  pixels were on the sensor (absent: the photo is taken as the whole
+  array). The factors are gains on the linear light; near white the
+  correction fades out, so that clipped highlights stay white. Applied
+  after the merge and the noise filters, before the lens fix; the
+  viewfinder is drawn with the same correction (the CLI's `colourfix`
+  event; a polynomial of the red factor in its shader), so that it shows
+  what the photo will; not the camera's JPEG or the DNG. A description that cannot be
+  read is logged and nothing is corrected. The JP2's 26 mm has one (its
+  red centre halved, the picture warmed to match the 18 mm better:
+  `strength=50 warmth=12`, about +10 % red/blue once the centre's red is
+  gone; measured 29 Nov 2026).
 
 The shipped profile of the Xperia 10 III used `"streams": "exclusive"` on
 both cameras until 0.3.9-495: the driver's deaths came from the binned

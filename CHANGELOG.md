@@ -15,6 +15,15 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Our JPG on the JP2's 26 mm: half of its red centre removed (a cast the
+  camera leaves, +16 to +20 % red in the middle, its edges a little
+  green), and the whole picture warmed by about 10 % to match the 18 mm
+  better. A device profile's `jpg_colour_fix` describes the correction
+  per camera (docs/DEVICE-PROFILES.md); `[shooting]` `jpgColourFix=0`
+  turns it off (the CLI's `colourfix on|off`). The viewfinder shows the
+  same; not the camera's JPEG or the DNG. The detailed log gives each photo's white
+  balance (`awb`: the camera's gains, colour temperature and tint)
+  (patch 0617).
 - For maintainers: `scripts/jpg-shading-measure.py` measures the colour
   drift left in our JPG across a uniform surface (a magenta halo in the
   middle), from flat-field photos, as maps and a radial profile

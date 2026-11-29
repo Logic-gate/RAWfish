@@ -1,0 +1,251 @@
+/* colourfix.c -- see colourfix.h. */
+#define _POSIX_C_SOURCE 200809L
+#include "colourfix.h"
+
+#include <math.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+/* The red cast (fraction) at r (0 centre, 1 corner): linear between the
+ * rings, held beyond the first and the last. */
+static double red_at(const colourfix_t *cf, double r)
+{
+    const int n = cf->rings;
+    double pos;
+    int i;
+    if (n <= 0) return 0.0;
+    pos = r * n - 0.5;                       /* ring i is centred at (i + 0.5) / n */
+    if (pos <= 0.0) return cf->red_pct[0] / 100.0;
+    if (pos >= n - 1) return cf->red_pct[n - 1] / 100.0;
+    i = (int)pos;
+    return (cf->red_pct[i] + (pos - i) * (cf->red_pct[i + 1] - cf->red_pct[i])) / 100.0;
+}
+
+/* The tables from the values read. */
+static void build(colourfix_t *cf)
+{
+    const double s = cf->strength / 100.0, w = 1.0 + cf->warmth / 100.0;
+    int i;
+    for (i = 0; i < COLOURFIX_LUT; ++i) {
+        const double r2 = (double)i / (COLOURFIX_LUT - 1);
+        double p = red_at(cf, sqrt(r2)), lin;
+        if (p < -0.9) p = -0.9;               /* a nonsense cast cannot invert the red */
+        lin = pow(1.0 + p, -s) * sqrt(w);     /* the cast's share removed, then the warmth */
+        cf->red_lut[i] = (float)pow(lin, 1.0 / 2.2);
+    }
+    cf->blue = (float)pow(1.0 / sqrt(w), 1.0 / 2.2);
+}
+
+int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
+{
+    char buf[1024], *save = NULL, *tok;
+    memset(cf, 0, sizeof *cf);
+    cf->strength = 100;
+    if (err && errn) err[0] = '\0';
+    if (!spec || strlen(spec) >= sizeof buf) { if (err) snprintf(err, errn, "missing or too long"); return -1; }
+    snprintf(buf, sizeof buf, "%s", spec);
+    for (tok = strtok_r(buf, " \t;", &save); tok; tok = strtok_r(NULL, " \t;", &save)) {
+        char *e;
+        if (!strncmp(tok, "red=", 4)) {
+            const char *p = tok + 4;
+            cf->rings = 0;
+            while (*p) {
+                double v = strtod(p, &e);
+                if (e == p || v < -50.0 || v > 100.0 || cf->rings >= COLOURFIX_RINGS_MAX) {
+                    if (err) snprintf(err, errn, "red=: values from -50 to 100, at most %d", COLOURFIX_RINGS_MAX);
+                    memset(cf, 0, sizeof *cf); return -1;
+                }
+                cf->red_pct[cf->rings++] = (float)v;
+                p = e;
+                if (*p == ',') ++p;
+                else if (*p) { if (err) snprintf(err, errn, "red=: numbers separated by commas"); memset(cf, 0, sizeof *cf); return -1; }
+            }
+            if (cf->rings < 2) { if (err) snprintf(err, errn, "red=: at least 2 rings"); memset(cf, 0, sizeof *cf); return -1; }
+        } else if (!strncmp(tok, "strength=", 9)) {
+            long v = strtol(tok + 9, &e, 10);
+            if (e == tok + 9 || *e || v < 0 || v > 100) { if (err) snprintf(err, errn, "strength=: 0..100"); memset(cf, 0, sizeof *cf); return -1; }
+            cf->strength = (int)v;
+        } else if (!strncmp(tok, "warmth=", 7)) {
+            long v = strtol(tok + 7, &e, 10);
+            if (e == tok + 7 || *e || v < -50 || v > 50) { if (err) snprintf(err, errn, "warmth=: -50..50"); memset(cf, 0, sizeof *cf); return -1; }
+            cf->warmth = (int)v;
+        } else if (!strncmp(tok, "array=", 6)) {
+            if (sscanf(tok + 6, "%dx%d", &cf->aw, &cf->ah) != 2 || cf->aw < 16 || cf->ah < 16) {
+                if (err) snprintf(err, errn, "array=: WxH");
+                memset(cf, 0, sizeof *cf); return -1;
+            }
+        } else {
+            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, array=)", tok);
+            memset(cf, 0, sizeof *cf); return -1;
+        }
+    }
+    build(cf);
+    cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0;
+    return 0;
+}
+
+void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb)
+{
+    int i;
+    if (r2 < 0.0f) r2 = 0.0f;
+    if (r2 > 1.0f) r2 = 1.0f;
+    i = (int)(r2 * (COLOURFIX_LUT - 1) + 0.5f);
+    *kr = cf->red_lut[i];
+    *kb = cf->blue;
+}
+
+double colourfix_poly(const colourfix_t *cf, double c[8])
+{
+    double a[8][9], err = 0.0;
+    int i, j, k;
+    memset(c, 0, 8 * sizeof c[0]);
+    if (!cf || !cf->on) return -1.0;
+    memset(a, 0, sizeof a);
+    for (k = 0; k < COLOURFIX_LUT; ++k) {        /* the normal equations, in t (well conditioned) */
+        const double t = 2.0 * k / (COLOURFIX_LUT - 1) - 1.0;
+        double p[8];
+        p[0] = 1.0;
+        for (i = 1; i < 8; ++i) p[i] = p[i - 1] * t;
+        for (i = 0; i < 8; ++i) {
+            for (j = 0; j < 8; ++j) a[i][j] += p[i] * p[j];
+            a[i][8] += p[i] * cf->red_lut[k];
+        }
+    }
+    for (i = 0; i < 8; ++i) {                    /* Gauss-Jordan, partial pivoting */
+        int piv = i;
+        for (j = i + 1; j < 8; ++j) if (fabs(a[j][i]) > fabs(a[piv][i])) piv = j;
+        if (piv != i) for (k = 0; k < 9; ++k) { double tmp = a[i][k]; a[i][k] = a[piv][k]; a[piv][k] = tmp; }
+        if (fabs(a[i][i]) < 1e-300) return -1.0;
+        for (j = 0; j < 8; ++j) {
+            double m;
+            if (j == i) continue;
+            m = a[j][i] / a[i][i];
+            for (k = i; k < 9; ++k) a[j][k] -= m * a[i][k];
+        }
+    }
+    for (i = 0; i < 8; ++i) c[i] = a[i][8] / a[i][i];
+    for (k = 0; k < COLOURFIX_LUT; ++k) {
+        const double t = 2.0 * k / (COLOURFIX_LUT - 1) - 1.0;
+        double v = 0.0;
+        for (i = 7; i >= 0; --i) v = v * t + c[i];
+        if (fabs(v - cf->red_lut[k]) > err) err = fabs(v - cf->red_lut[k]);
+    }
+    return err;
+}
+
+void colourfix_words(const colourfix_t *cf, char *out, size_t n)
+{
+    size_t l;
+    int i;
+    if (!n) return;
+    out[0] = '\0';
+    if (!cf) return;
+    l = 0;
+    if (cf->rings > 0) {
+        l += (size_t)snprintf(out + l, l < n ? n - l : 0, "red=");
+        for (i = 0; i < cf->rings && l < n; ++i)
+            l += (size_t)snprintf(out + l, n - l, "%s%+.2f", i ? "," : "", cf->red_pct[i]);
+        if (l < n) l += (size_t)snprintf(out + l, n - l, " ");
+    }
+    if (l < n) l += (size_t)snprintf(out + l, n - l, "strength=%d warmth=%d", cf->strength, cf->warmth);
+    if (l < n && cf->aw > 0) snprintf(out + l, n - l, " array=%dx%d", cf->aw, cf->ah);
+}
+
+typedef struct {
+    const colourfix_t *cf;
+    ir_yuv_t *f;
+    int by0, by1;
+    double ox, oy, sx, sy;                    /* frame pixel -> centred array pixel: (p * s) + o */
+    double inv_d2;                            /* 1 / half-diagonal^2 of the array */
+} job_t;
+
+static float smoothstepf(float e0, float e1, float x)
+{
+    float t = (x - e0) / (e1 - e0);
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    return t * t * (3.0f - 2.0f * t);
+}
+static uint8_t to_byte(float v) { return v <= 0.0f ? 0 : v >= 255.0f ? 255 : (uint8_t)(v + 0.5f); }
+static float clamp255(float v) { return v < 0.0f ? 0.0f : v > 255.0f ? 255.0f : v; }
+
+/* One band of 2x2 blocks: the factors at the block's centre (the cast is
+ * smooth), the change of R' and B' added to Y, U and V. */
+static void *apply_job(void *arg)
+{
+    job_t *j = arg;
+    ir_yuv_t *f = j->f;
+    const int cw = f->w / 2;
+    int bx, by, dy, dx;
+    for (by = j->by0; by < j->by1; ++by) {
+        uint8_t *up = f->u + (size_t)by * cw, *vp = f->v + (size_t)by * cw;
+        const double ay = (2.0 * by + 1.0) * j->sy + j->oy, ay2 = ay * ay;
+        for (bx = 0; bx < cw; ++bx) {
+            const double ax = (2.0 * bx + 1.0) * j->sx + j->ox;
+            const float u = up[bx] - 128.0f, v = vp[bx] - 128.0f;
+            const float cr = 1.402f * v, cg = -0.344136f * u - 0.714136f * v, cb = 1.772f * u;
+            float kr, kb, du = 0.0f, dv = 0.0f;
+            colourfix_factors(j->cf, (float)((ax * ax + ay2) * j->inv_d2), &kr, &kb);
+            kr -= 1.0f; kb -= 1.0f;
+            for (dy = 0; dy < 2; ++dy) {
+                uint8_t *yp = f->y + (size_t)(by * 2 + dy) * f->w + bx * 2;
+                for (dx = 0; dx < 2; ++dx) {
+                    const float yv = yp[dx];
+                    const float r = clamp255(yv + cr), g = clamp255(yv + cg), b = clamp255(yv + cb);
+                    const float m = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                    const float fade = 1.0f - smoothstepf(0.85f * 255.0f, 255.0f, m);   /* highlights stay white */
+                    const float dr = r * kr * fade, db = b * kb * fade;
+                    yp[dx] = to_byte(yv + 0.299f * dr + 0.114f * db);
+                    du += -0.168736f * dr + 0.5f * db;
+                    dv += 0.5f * dr - 0.081312f * db;
+                }
+            }
+            up[bx] = to_byte(up[bx] + du * 0.25f);
+            vp[bx] = to_byte(vp[bx] + dv * 0.25f);
+        }
+    }
+    return NULL;
+}
+
+int colourfix_apply_yuv(const colourfix_t *cf, const int32_t field[4], ir_yuv_t *f)
+{
+    job_t jobs[8];
+    pthread_t th[8];
+    int started[8] = { 0 };
+    long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+    int n = ncpu < 1 ? 1 : ncpu > 8 ? 8 : (int)ncpu, k, ch;
+    double aw, ah, ox, oy, sx, sy;
+    if (!f || !f->y || !f->u || !f->v || f->w < 2 || f->h < 2 || (f->w & 1) || (f->h & 1)) return -1;
+    if (!cf || !cf->on) return 0;
+    /* Where the frame's pixels were on the array, centred on its middle. */
+    if (cf->aw > 0 && field && field[2] > 0 && field[3] > 0) {        /* the field known */
+        aw = cf->aw; ah = cf->ah;
+        sx = (double)field[2] / f->w; sy = (double)field[3] / f->h;
+        ox = field[0] - aw / 2.0; oy = field[1] - ah / 2.0;
+    } else if (cf->aw > 0) {                                          /* centred, the array's width */
+        aw = cf->aw; ah = cf->ah;
+        sx = sy = aw / f->w;
+        ox = -aw / 2.0; oy = -f->h * sy / 2.0;
+    } else {                                                          /* the frame is the array */
+        aw = f->w; ah = f->h;
+        sx = sy = 1.0;
+        ox = -aw / 2.0; oy = -ah / 2.0;
+    }
+    ch = f->h / 2;
+    for (k = 0; k < n; ++k) {
+        jobs[k].cf = cf; jobs[k].f = f;
+        jobs[k].ox = ox; jobs[k].oy = oy; jobs[k].sx = sx; jobs[k].sy = sy;
+        jobs[k].inv_d2 = 1.0 / (aw * aw / 4.0 + ah * ah / 4.0);
+        jobs[k].by0 = (int)((long)ch * k / n);
+        jobs[k].by1 = (int)((long)ch * (k + 1) / n);
+        if (k > 0) started[k] = pthread_create(&th[k], NULL, apply_job, &jobs[k]) == 0;
+    }
+    apply_job(&jobs[0]);
+    for (k = 1; k < n; ++k) {
+        if (started[k]) pthread_join(th[k], NULL);
+        else apply_job(&jobs[k]);
+    }
+    return 0;
+}

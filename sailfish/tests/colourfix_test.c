@@ -1,0 +1,135 @@
+/* colourfix_test.c -- the colour shading fix of our JPG (colourfix.c):
+ * reading the description, the factors, and the correction of a frame.
+ * Host-only (check-host.sh). */
+#include "colourfix.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+/* A w x h frame of one colour (Y, U, V). */
+static void frame(ir_yuv_t *f, int w, int h, int y, int u, int v)
+{
+    memset(f, 0, sizeof *f);
+    f->w = w; f->h = h;
+    f->y = malloc((size_t)w * h); f->u = malloc((size_t)w * h / 4); f->v = malloc((size_t)w * h / 4);
+    memset(f->y, y, (size_t)w * h); memset(f->u, u, (size_t)w * h / 4); memset(f->v, v, (size_t)w * h / 4);
+}
+static void unframe(ir_yuv_t *f) { free(f->y); free(f->u); free(f->v); }
+/* R' - B' at pixel (x, y): > 0 warmer / redder. */
+static int red_minus_blue(const ir_yuv_t *f, int x, int y)
+{
+    const int u = f->u[(y / 2) * (f->w / 2) + x / 2] - 128, v = f->v[(y / 2) * (f->w / 2) + x / 2] - 128;
+    return (int)lround(1.402 * v - 1.772 * u);
+}
+
+static const char *const k_jp2 =
+    "red=+17.9,+16.4,+12.4,+6.5,+1.1,-1.9,-2.6,-2.0,-1.8,-0.5 strength=50 warmth=10 array=4096x3072";
+
+int main(void)
+{
+    colourfix_t cf;
+    char err[160];
+    float kr, kb;
+    ir_yuv_t f;
+
+    /* reading */
+    CHECK(colourfix_parse(k_jp2, &cf, err, sizeof err) == 0, "the JP2's description: %s", err);
+    CHECK(cf.on && cf.rings == 10 && cf.strength == 50 && cf.warmth == 10 && cf.aw == 4096 && cf.ah == 3072, "fields read");
+    CHECK(colourfix_parse("red=5", &cf, err, sizeof err) != 0 && !cf.on, "one ring refused");
+    CHECK(colourfix_parse("red=5,x", &cf, err, sizeof err) != 0, "a bad number refused");
+    CHECK(colourfix_parse("warmth=60", &cf, err, sizeof err) != 0, "warmth out of range refused");
+    CHECK(colourfix_parse("strength=101", &cf, err, sizeof err) != 0, "strength out of range refused");
+    CHECK(colourfix_parse("tint=3", &cf, err, sizeof err) != 0 && strstr(err, "unknown"), "an unknown word refused");
+    CHECK(colourfix_parse("array=4096", &cf, err, sizeof err) != 0, "a bad array refused");
+    CHECK(colourfix_parse("", &cf, err, sizeof err) == 0 && !cf.on, "empty: nothing to do");
+    CHECK(colourfix_parse("red=10,0 strength=0", &cf, err, sizeof err) == 0 && !cf.on, "strength 0: nothing to do");
+
+    /* the factors: half the centre's +17.9 % removed, half the edge's -2 % given back, the warmth */
+    colourfix_parse("red=+17.9,+16.4,+12.4,+6.5,+1.1,-1.9,-2.6,-2.0,-1.8,-0.5 strength=50", &cf, err, sizeof err);
+    colourfix_factors(&cf, 0.0f, &kr, &kb);
+    CHECK(fabsf(kr - (float)pow(pow(1.179, -0.5), 1 / 2.2)) < 0.002f && fabsf(kb - 1.0f) < 1e-6f, "centre: kr %.4f kb %.4f", kr, kb);
+    colourfix_factors(&cf, 0.65f * 0.65f, &kr, &kb);
+    CHECK(kr > 1.0f && kr < 1.01f, "edge (r 0.65): a little red back, kr %.4f", kr);
+    colourfix_parse("warmth=10", &cf, err, sizeof err);
+    colourfix_factors(&cf, 0.5f, &kr, &kb);
+    CHECK(fabsf(kr * kr / 1.0f - (float)pow(sqrt(1.1), 2 / 2.2)) < 0.002f && fabsf(kb - (float)pow(1 / sqrt(1.1), 1 / 2.2)) < 1e-4f,
+          "warmth 10: kr %.4f kb %.4f", kr, kb);
+    {   /* in linear light, R/B grows by 10 % */
+        const double lr = pow(kr, 2.2), lb = pow(kb, 2.2);
+        CHECK(fabs(lr / lb - 1.10) < 0.002, "warmth 10: linear R/B x %.4f", lr / lb);
+    }
+
+    /* a grey frame: the centre less red, the edge a little redder, the brightness kept */
+    colourfix_parse(k_jp2, &cf, err, sizeof err);
+    cf.warmth = 0; cf.aw = 0;                                   /* the frame is the array, no warmth */
+    colourfix_parse("red=+17.9,+16.4,+12.4,+6.5,+1.1,-1.9,-2.6,-2.0,-1.8,-0.5 strength=50", &cf, err, sizeof err);
+    frame(&f, 400, 300, 128, 128, 128);
+    CHECK(colourfix_apply_yuv(&cf, NULL, &f) == 0, "applied");
+    CHECK(red_minus_blue(&f, 200, 150) < -3, "centre turned bluer/greener: %d", red_minus_blue(&f, 200, 150));
+    CHECK(red_minus_blue(&f, 200 + 130, 150) >= 0, "edge not less red: %d", red_minus_blue(&f, 330, 150));
+    CHECK(abs((int)f.y[150 * 400 + 200] - 128) <= 3, "centre brightness about kept: %d", f.y[150 * 400 + 200]);
+    unframe(&f);
+
+    /* white stays white */
+    frame(&f, 64, 48, 255, 128, 128);
+    colourfix_parse(k_jp2, &cf, err, sizeof err);
+    colourfix_apply_yuv(&cf, NULL, &f);
+    CHECK(f.y[24 * 64 + 32] == 255 && f.u[12 * 32 + 16] == 128 && f.v[12 * 32 + 16] == 128, "white unchanged");
+    unframe(&f);
+
+    /* warmth only: a grey frame warmer everywhere */
+    frame(&f, 64, 48, 120, 128, 128);
+    colourfix_parse("warmth=10", &cf, err, sizeof err);
+    colourfix_apply_yuv(&cf, NULL, &f);
+    CHECK(red_minus_blue(&f, 2, 2) > 2 && red_minus_blue(&f, 32, 24) > 2, "warmer: %d %d", red_minus_blue(&f, 2, 2), red_minus_blue(&f, 32, 24));
+    unframe(&f);
+
+    /* the field: a frame showing the array's top-left quarter has its
+     * bottom-right corner at the array's centre (the reddest place, so the
+     * most corrected) */
+    frame(&f, 200, 150, 128, 128, 128);
+    colourfix_parse(k_jp2, &cf, err, sizeof err);
+    cf.warmth = 0;
+    colourfix_parse("red=+17.9,+16.4,+12.4,+6.5,+1.1,-1.9,-2.6,-2.0,-1.8,-0.5 strength=50 array=4096x3072", &cf, err, sizeof err);
+    {
+        const int32_t field[4] = { 0, 0, 2048, 1536 };
+        colourfix_apply_yuv(&cf, field, &f);
+        CHECK(red_minus_blue(&f, 198, 148) < red_minus_blue(&f, 1, 1) - 3, "the array's centre in the frame's corner: %d vs %d",
+              red_minus_blue(&f, 198, 148), red_minus_blue(&f, 1, 1));
+    }
+    unframe(&f);
+
+    /* the viewfinder's polynomial follows the table; the words read back */
+    {
+        double c[8], e;
+        colourfix_t back;
+        char words[400];
+        colourfix_parse(k_jp2, &cf, err, sizeof err);
+        e = colourfix_poly(&cf, c);
+        CHECK(e >= 0.0 && e < 0.002, "polynomial error %.5f", e);
+        colourfix_words(&cf, words, sizeof words);
+        CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.rings == 10 && back.strength == 50 &&
+              back.warmth == 10 && back.aw == 4096 && fabsf(back.red_pct[0] - 17.9f) < 0.01f, "words read back: %s", words);
+        memset(&back, 0, sizeof back);
+        CHECK(colourfix_poly(&back, c) < 0.0, "off: no polynomial");
+    }
+
+    /* off and bad frames */
+    frame(&f, 64, 48, 100, 140, 120);
+    memset(&cf, 0, sizeof cf);
+    CHECK(colourfix_apply_yuv(&cf, NULL, &f) == 0 && f.y[0] == 100 && f.u[0] == 140 && f.v[0] == 120, "off: unchanged");
+    f.w = 63;
+    colourfix_parse(k_jp2, &cf, err, sizeof err);
+    CHECK(colourfix_apply_yuv(&cf, NULL, &f) == -1, "odd width refused");
+    f.w = 64;
+    unframe(&f);
+
+    if (fails) { printf("colourfix: %d FAILED\n", fails); return 1; }
+    printf("colourfix: OK\n");
+    return 0;
+}

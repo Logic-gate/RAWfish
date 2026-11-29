@@ -646,6 +646,7 @@ Item {
         shadingPivot = num("shadingPivot", 50, 0, 100)
         shadingStrength = num("shadingStrength", 100, 0, 100)
         shadingMaxGain = num("shadingMaxGain", 5, 1, 8)
+        jpgColourFix = num("jpgColourFix", 1, 0, 1) === 1
         fineWarmthStep = num("fineWarmthStep", 1, 1, 4)
         fineTintStep = num("fineTintStep", 5, 1, 25)
         hapticShutterMs = num("hapticShutter", 40, 0, 200)
@@ -758,6 +759,9 @@ Item {
     property int shadingPivot: 50
     property int shadingStrength: 100
     property real shadingMaxGain: 5
+    // The colour shading fix of our JPG (rawfish-ir.conf jpgColourFix; the
+    // camera's device profile says what to correct, colourfix.h): on by default.
+    property bool jpgColourFix: true
     property int fineWarmthStep: 1
     property int fineTintStep: 5
     // Vibrations (rawfish-ir.conf): their length in milliseconds, 0 = none.
@@ -792,6 +796,7 @@ Item {
         viewfinder.sendCommand("preview " + noiseModes[previewNoiseIndex] + " " + edgeModes[previewEdgeIndex])
         viewfinder.sendCommand("shading balance=" + shadingPivot + " strength=" + shadingStrength + " maxgain=" + shadingMaxGain)
         viewfinder.sendCommand(lensFixCommand())
+        viewfinder.sendCommand("colourfix " + (jpgColourFix ? "on" : "off"))
         viewfinder.sendCommand(lutCommand())
         viewfinder.sendCommand(fxCommand())
         // A measured white first: it is the base the mode and the shifts keep.

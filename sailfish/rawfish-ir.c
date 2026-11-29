@@ -38,6 +38,7 @@
 #include "lensfix.h"   /* the lens distortion correction of the photos */
 #include "lut3d.h"     /* the filter's colour table (LUT), on our JPG */
 #include "looks.h"     /* the filter's effects in one pass: LUT, bleach bypass, vignette, ... */
+#include "colourfix.h" /* the colour shading fix of our JPG (the device profile's jpg_colour_fix) */
 #include "../android/exifwrite.h"  /* the Exif of our JPG                   */
 #include <limits.h>   /* LLONG_MIN: a profile key absent         */
 
@@ -484,7 +485,7 @@ static const char *const k_ov_struct[] = { "camera_id", "overrides", "focus_cali
                                            "camera_order",
                                            /* a shipped device profile's own keys */
                                            "match", "make", "models", "raw", "notch", "shading_file", "distortion_file",
-                                           "name", NULL };
+                                           "name", "jpg_colour_fix", NULL };
 
 static void ov_log(const char *msg)
 {
@@ -1477,6 +1478,9 @@ static void usage(void)
             "                 \"vendor_results\"; e.g. the sensor gain the HAL applied)\n"
             "         lensfix on|off|default|status|file=PATH   (lens distortion correction of the viewfinder and the JPEGs;\n"
             "                     default: the camera's own, see --lensfix)\n"
+            "         colourfix on|off|status   (the colour shading fix of our JPGs, from the camera's device profile\n"
+            "                     (jpg_colour_fix: a red cast by distance from the centre, partly removed, and a\n"
+            "                     warmth); on by default; a camera without one is not changed; docs/DEVICE-PROFILES.md)\n"
             "         lut file=PATH.cube [strength=0..100] [name=NAME] | lut strength=N | lut off | lut status\n"
             "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG -- not snap --\n"
             "                      just before it is compressed, at that strength (default 100); NAME (%%XX for odd\n"
@@ -2130,6 +2134,67 @@ static void lensfix_apply(char *out)
         snprintf(out, OUT_SIZE, "{\"ok\":true,\"lensfix\":\"%s\"}", g_lensfix ? "on" : "off");
 }
 
+/* --- The colour shading fix of our JPG ("colourfix", colourfix.h) --------
+ * The open camera's device profile may describe a colour cast that changes
+ * with the distance from the centre (the JP2's 26 mm: a red centre, green
+ * edges) and a warmth; our JPGs (and snap) are corrected by it, after the
+ * merge and the noise filters, before the lens correction (the frame still
+ * has the sensor's geometry). The setting (rawfish-ir.conf jpgColourFix,
+ * the "colourfix" command) is on by default; a camera whose profile has no
+ * jpg_colour_fix is never changed. The viewfinder is drawn with the same
+ * correction (the "colourfix" event, colourfix_emit), so that it shows
+ * what the photo will. The camera's own JPEG and the DNG are not
+ * corrected. */
+static int g_cfix_wanted = 1;                /* the setting: on                */
+static colourfix_t g_cfix;                   /* the open camera's description  */
+
+static int colourfix_active(void) { return g_cfix_wanted && g_cfix.on; }
+
+/* Tells the interface, which draws the viewfinder with the same correction
+ * (it must show what the photo will): "colourfix state=on red=... strength=
+ * warmth= [array=WxH]", or state=off (the setting off, or nothing to
+ * correct on this camera). */
+static void colourfix_emit(void)
+{
+    indraw_emit_fn em = g_bridge_for_vendor ? (indraw_emit_fn)a_dlsym(g_bridge_for_vendor, "indraw_emit") : NULL;
+    char ev[700], words[600];
+    if (!em) return;
+    if (colourfix_active()) {
+        colourfix_words(&g_cfix, words, sizeof words);
+        snprintf(ev, sizeof ev, "colourfix state=on %s\n", words);
+    } else snprintf(ev, sizeof ev, "colourfix state=off\n");
+    em(ev);
+}
+
+/* Reads the open camera's description from its device profile (logged). */
+static void colourfix_load(const char *id)
+{
+    char spec[1024] = "", err[160], msg[1400];
+    memset(&g_cfix, 0, sizeof g_cfix);
+    if (!id || !ov_string(id, "jpg_colour_fix", spec, sizeof spec)) return;
+    if (colourfix_parse(spec, &g_cfix, err, sizeof err)) {
+        snprintf(msg, sizeof msg, "device profile: jpg_colour_fix for camera %s: %s -- not corrected", id, err);
+        ov_log(msg);
+        return;
+    }
+    snprintf(msg, sizeof msg, "colour fix (device profile) for camera %s: %s%s", id, spec,
+             g_cfix_wanted ? "" : " (the setting is off)");
+    log_line("# ", msg);
+}
+
+/* "colourfix on|off|status" */
+static int cmd_colourfix(char **save, char *out)
+{
+    char *a = strtok_r(NULL, " \t\r\n", save);
+    if (a && (!strcmp(a, "on") || !strcmp(a, "off"))) { g_cfix_wanted = !strcmp(a, "on"); colourfix_emit(); }
+    else if (a && strcmp(a, "status")) { emit("{\"ok\":false,\"error\":\"colourfix: on, off or status\"}"); return 1; }
+    snprintf(out, OUT_SIZE, "{\"ok\":true,\"colourfix\":\"%s\",\"profile\":%s,\"strength\":%d,\"warmth\":%d}",
+             !g_cfix_wanted ? "off" : g_cfix.on ? "on" : "unavailable", g_cfix.on ? "true" : "false",
+             g_cfix.on ? g_cfix.strength : 0, g_cfix.on ? g_cfix.warmth : 0);
+    emit(out);
+    return 0;
+}
+
 /* "lensfix on|off|default|status|file=PATH|file=" (default: the camera's
  * own, see g_lensfix_by_default) */
 static int cmd_lensfix(char **save, char *out)
@@ -2647,6 +2712,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     ir_yuv_t dn, lfx; yuv_denoise_report_t rep;
     int lensfixed = 0;                           /* the lens correction applied */
     double lens_ms = 0;
+    int colourfixed = 0;                         /* the colour shading fix applied */
+    double cfix_ms = 0;
     int lut_applied = 0;                         /* the filter's table applied (lut) */
     int fx_applied = 0;                          /* the filter's effects applied (looks: table, bleach, vignette) */
     double lut_ms = 0;
@@ -2759,6 +2826,16 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (yuv_denoise(in, 1, 0, 0, &dn, &rep)) { if (n == 1 && nev == 0) yfree(&f); else for (k = 0; k < n; ++k) yfree(&frames[k]); emit("{\"ok\":false,\"stage\":\"yuv\",\"error\":\"sharpen failed (memory)\"}"); return 1; }
         denoise = -1;                                      /* dn holds a plain copy */
     }
+    /* The colour shading fix (colourfix.h), on the merged and filtered
+     * frame while it still has the sensor's geometry (before the lens
+     * correction resamples it): the cast is round about the sensor's middle
+     * (f.field: where the frame's pixels were on it). */
+    if (colourfix_active()) {
+        double tc = mono_ms();
+        if (colourfix_apply_yuv(&g_cfix, f.field, denoise ? &dn : &f) == 0) colourfixed = 1;
+        else log_line("# colourfix: ", "the frame cannot take the correction: not corrected");
+        cfix_ms = mono_ms() - tc;
+    }
     /* The lens correction after the merge and the noise filters, BEFORE the
      * sharpening: the resampling softens a little, the sharpening then works
      * on the final geometry (the noise it must exceed was measured above,
@@ -2830,7 +2907,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         memset(&ex, 0, sizeof ex);
         localtime_r(&now.tv_sec, &tm);
         strftime(dt, sizeof dt, "%Y:%m:%d %H:%M:%S", &tm);
-        char sw[200], desc[900], et[24], evs[64] = "", lutd[420] = "";
+        char sw[240], desc[900], et[24], evs[64] = "", lutd[420] = "";
         int nm = (n == 1 && nev == 0) ? 1 : n;          /* the frames merged */
         ex.make = f.make[0] ? f.make : NULL;
         ex.model = f.model[0] ? f.model : NULL;
@@ -2838,10 +2915,10 @@ static int cmd_yuv(void *bridge, char **save, char *out)
          * JPEG ("RAWfish-ir x.y.z (HAL JPEG)") and ours tell apart in any
          * viewer's Exif panel: frames merged, colour filter, false-colour
          * median and sharpening levels. */
-        snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s from YUV: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s)",
+        snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s from YUV: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s%s)",
                  light ? "snap" : "JPG", (n == 1 && nev == 0) ? 1 : n, method == YUV_MERGE_TILES ? " tiles" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
-                 lensfixed ? ", lens corrected" : "", fx_applied ? ", filter" : "");
+                 colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied ? ", filter" : "");
         /* the filter, by its name and strength, and its effects
          * (description, UserComment, XMP) */
         if (lut_applied) snprintf(lutd, sizeof lutd, "; filter \"%.79s\" at %d %%", g_lut_name, g_lut_strength);
@@ -2863,11 +2940,12 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             for (k = 0; k < nm && el + 8 < sizeof evs; ++k)
                 el += (size_t)snprintf(evs + el, sizeof evs - el, "%s%+g", k ? "," : " at EV ", ev[k]);
         }
-        snprintf(desc, sizeof desc, "RAWfish-ir %s from YUV: %d frame%s of %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s",
+        snprintf(desc, sizeof desc, "RAWfish-ir %s from YUV: %d frame%s of %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s%s",
                  light ? "snap" : "JPG", nm, nm > 1 ? "s" : "", et, f.iso, evs,
                  nm > 1 ? (method == YUV_MERGE_TILES ? ", merged by tiles" : ", merged whole") : "",
                  nm > 1 && nev > 0 ? " (the first frame's exposure)" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
+                 colourfixed ? "; colour shading fixed" : "",
                  lensfixed ? "; lens distortion corrected" : "",   /* as the Software tag (0563) */
                  lutd);
         ex.description = desc;
@@ -2969,6 +3047,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         }
         if (luma > 0) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"luma\":{\"level\":%d,\"sigma\":%.2f,\"ms\":%.0f}", luma, luma_sigma_seen, luma_ms);
         if (sharpen) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"sharpen\":{\"level\":%d,\"ms\":%.0f}", sharpen, rep.ms_sharpen);
+        if (colourfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"colourfix\":{\"ms\":%.0f}", cfix_ms);
         if (lensfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"lensfix\":{\"ms\":%.0f}", lens_ms);
         if (lut_applied) {
             snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"lut\":{\"name\":");
@@ -3765,6 +3844,8 @@ int main(int argc, char **argv)
             snprintf(g_lensfix_cam, sizeof g_lensfix_cam, "%s", argv[2]);
             lensfix_load_model();
             lensfix_apply(out);
+            colourfix_load(argv[2]);                /* the colour shading fix of our JPGs ... */
+            colourfix_emit();                       /* ... and of the viewfinder */
             if (g_lensfix) emit(out);
             {   /* the camera's zones, one line at each start (see indraw_region_report) */
                 typedef int (*rr_fn)(char *, size_t);
@@ -3987,6 +4068,7 @@ int main(int argc, char **argv)
                 else { failures += vff(a, out, OUT_SIZE) != 0; emit(out); }
             }
             else if (!strcmp(cmd, "lensfix")) failures += cmd_lensfix(&save, out);
+            else if (!strcmp(cmd, "colourfix")) failures += cmd_colourfix(&save, out);
             else if (!strcmp(cmd, "lut")) failures += cmd_lut(&save, out);
             else if (!strcmp(cmd, "fx")) failures += cmd_fx(&save, out);
             else emit("{\"ok\":false,\"error\":\"unknown command\"}");

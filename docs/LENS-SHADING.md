@@ -152,3 +152,12 @@ the median colour at the same lightness (about 1 is visible side by side,
 2-3 at a glance); cells near clipping or too dark left out and counted.
 --json writes the maps and the profile with the photo's make, model and
 size; --png a picture of the drift, ten times exaggerated over a grey.
+
+The ring profile's R/G column is what a device profile's `jpg_colour_fix`
+takes (`red=`, `docs/DEVICE-PROFILES.md`): our JPGs are then corrected
+by it (`jpgColourFix` in `rawfish-ir.conf`, on by default), separately
+from the DNG's shading above. On the JP2's 26 mm (29 Nov 2026, a grey
+diffuser, daylight and lamplight): the centre +16 to +20 % red, gone by
+half the radius, the edges about -2 %; the profile removes half of it.
+The blue's drift changed with the light (bluer corners in daylight), so
+it is not corrected.

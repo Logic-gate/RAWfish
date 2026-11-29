@@ -182,6 +182,15 @@ static const conf_key_t k_conf_keys[] = {
         "profile's \"streams\": \"exclusive\"), whose JPG is the camera's JPEG; off elsewhere.\n" },
     { "shooting", "halJpegSharpen", "hq", "list:default,off,fast,hq",
         "The HAL JPEG's sharpening.                    values: default, off, fast, hq            default hq\n" },
+    { "shooting", "jpgColourFix", "1", "list:0,1",
+        "The colour shading fix of our JPG: where the camera's device profile\n"
+        "measured a colour cast that changes from the centre to the edges (the\n"
+        "Jolla Phone 2's 26 mm: a red centre, greenish edges), half of it is\n"
+        "removed and the picture warmed a little (docs/DEVICE-PROFILES.md,\n"
+        "jpg_colour_fix); the viewfinder shows it too. A camera without one is\n"
+        "not changed. Not the camera's JPEG, nor the DNG (its own lens shading,\n"
+        "[lens_shading]).\n"
+        "                                              values: 0, 1            default 1\n" },
     { "shooting", "frameLatencyMs", "200", "range:0..5000",
         "Measured by the app after each stack (time the camera adds between\n"
         "sub-frames); used for the time estimate under the wheel. Leave it.\n"

@@ -76,11 +76,11 @@ else
 fi
 # Same flags as sailfish/Makefile (no -D_GNU_SOURCE: the file must declare
 # what it needs itself, as on the build engine), warnings as errors.
-gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-host "$root/sailfish/rawfish-ir.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/lut3d.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
+gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-host "$root/sailfish/rawfish-ir.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/lut3d.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/sailfish/colourfix.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
 echo "sailfish/rawfish-ir.c + controller: OK"
 # The device-profile readers (override-hal.json over the shipped profile):
 # integer keys, the focus calibration, vendor_request and session_request.
-gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-profile-test "$root/sailfish/tests/profile_test.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/lut3d.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
+gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-profile-test "$root/sailfish/tests/profile_test.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/lut3d.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/sailfish/colourfix.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
 run_test /tmp/indraw-profile-test
 gcc -std=c11 -O2 -Wall -Wextra -Werror -c "$root/sailfish/rawfish-ir.c" -o /dev/null
 gcc -std=c11 -O2 -Wall -Wextra -Werror -c "$root/sailfish/controller.c" -o /dev/null
@@ -302,6 +302,10 @@ run_test /tmp/indraw-tones-test
 gcc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -I "$root/sailfish" \
     -o /tmp/indraw-grain-test "$root/sailfish/tests/grain_test.c" "$root/sailfish/grain.c" -lpthread -lm
 run_test /tmp/indraw-grain-test
+# The colour shading fix of our JPG: the description, the factors, a frame (colourfix.c; patch 0617).
+gcc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -I "$root/sailfish" \
+    -o /tmp/indraw-colourfix-test "$root/sailfish/tests/colourfix_test.c" "$root/sailfish/colourfix.c" -lpthread -lm
+run_test /tmp/indraw-colourfix-test
 for san in address,undefined thread; do
     gcc -std=c11 -O1 -g -fsanitize=$san -fno-sanitize-recover=all -Wall -Wextra -Werror -o /tmp/indraw-written-test \
         "$root/sailfish/tests/written_test.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" \
