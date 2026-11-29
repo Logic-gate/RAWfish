@@ -51,7 +51,7 @@ int main(void)
     char *t = cube(9);
     ir_yuv_t a, b;
     looks_t lk;
-    float c[3], o[3];
+    float c[3], o[3], p1s8[3];
     int cases = 0;
     if (lut3d_parse_cube(t, strlen(t), &l, err, sizeof err)) { printf("cube: %s\n", err); return 1; }
 
@@ -122,9 +122,32 @@ int main(void)
         unframe(&f);
         cases += 3;
     }
-    /* film grain (grain.h): zero on average, about GRAIN_AMOUNT x the weight
-     * (level 0: no view) in the mid tones, much less in the shadows; grey on
-     * a grey; another seed, another pattern */
+    /* the Super 8 film's grain (patch 0619): the grain model at its
+     * coarsest size, GRAIN_SUPER8 x the film's strength; none with the film
+     * on at 0 % (its gate only) */
+    {
+        int i, nn = 0;
+        double sum = 0, sq = 0;
+        memset(&lk, 0, sizeof lk);
+        lk.super8 = 100; lk.super8_on = 1; lk.aspect = 4.0f / 3.0f; lk.seed = 7;
+        lk.s8.flicker = 1.0f;
+        c[0] = c[1] = c[2] = 0.5f;
+        for (i = 0; i < 20000; ++i) {
+            float u = 0.2f + 0.6f * (float)(i % 200) / 200.0f, v = 0.2f + 0.6f * (float)(i / 200) / 100.0f;
+            looks_colour(&lk, c, u, v, o);
+            sum += o[1]; sq += o[1] * o[1]; nn++;
+        }
+        sum /= nn;
+        CHECK(sqrt(sq / nn - sum * sum) > 0.012 && sqrt(sq / nn - sum * sum) < 0.03, "Super 8 grain sd %f", sqrt(sq / nn - sum * sum));
+        lk.super8 = 0;
+        looks_colour(&lk, c, 0.4f, 0.5f, o); looks_colour(&lk, c, 0.41f, 0.5f, p1s8);
+        CHECK(fabsf(o[1] - 0.5f) < 1e-6f && fabsf(p1s8[1] - 0.5f) < 1e-6f, "Super 8 at 0 %%: grain inside the gate");
+        cases += 2;
+    }
+    /* film grain (grain.h): zero on average, about GRAIN_AMOUNT x
+     * GRAIN_FILTER_MAX x the weight (level 0: no view) in the mid tones at
+     * the slider's 100 %, much less in the shadows; grey on a grey; another
+     * seed, another pattern */
     {
         int i, nn = 0;
         double sum = 0, sq = 0, sum_w = 0;
@@ -138,7 +161,7 @@ int main(void)
             CHECK(fabsf(o[0] - o[2]) < 1e-6f, "grain coloured a grey");
         }
         CHECK(fabs(sum / nn) < 0.004, "grain mean %f", sum / nn);
-        CHECK(sqrt(sq / nn) > 0.04 && sqrt(sq / nn) < 0.08, "grain sd %f", sqrt(sq / nn));
+        CHECK(sqrt(sq / nn) > 0.02 && sqrt(sq / nn) < 0.04, "grain sd %f", sqrt(sq / nn));
         c[0] = c[1] = c[2] = 0.05f;
         for (i = 0; i < 2000; ++i) { looks_colour(&lk, c, (float)i / 2000.0f, 0.3f, o); sum_w += fabs(o[0] - 0.05f); }
         CHECK(sum_w / 2000 < sqrt(sq / nn) * 0.3, "grain not much weaker in the shadows (%f)", sum_w / 2000);

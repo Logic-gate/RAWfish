@@ -49,6 +49,17 @@ extern "C" {
 #define GRAIN_BLUR 1.0f                /* the emulsion's scatter, in texels (a Gaussian's sigma) */
 #define GRAIN_AMOUNT 0.045f            /* the grain at full strength (a level-0 standard deviation) */
 #define GRAIN_CHROMA 0.35f             /* the coloured part, at full saturation */
+/* The Grain filter's slider at 100 %: half the full strength above (the
+ * user's choice, patch 0619: what 50 % gave before), the softness under
+ * it likewise. */
+#define GRAIN_FILTER_MAX 0.5f
+/* The Super 8 film's own grain (patch 0619; until then a value noise of
+ * 500 cells): this model at the coarsest size, a Super 8 frame being about
+ * six times smaller than a 35 mm one, at GRAIN_SUPER8 x the film's
+ * strength -- 0.52 gives at 100 % about what the old grain gave at 75 %
+ * (the user's choice). */
+#define GRAIN_SUPER8_SIZE 3            /* "3200" */
+#define GRAIN_SUPER8 0.52f
 
 /* The sizes' names ("100", "400", "1600", "3200") and a name's index (-1:
  * unknown); a size's mean grain radius in picture heights. */

@@ -27,6 +27,27 @@ static float smoothstepf(float e0, float e1, float x)
     return t * t * (3.0f - 2.0f * t);
 }
 
+/* The grain of size `kind` at strength s (0..1 of the model's full one)
+ * added to c at (u, v), read from gv (NULL: level 0, as a large picture,
+ * its readings from seed). */
+static void grain_at(const grain_view_t *gv, int kind, unsigned seed, float aspect, float s, float u, float v, float c[3])
+{
+    float mono, ca, cb;
+    grain_view_t g0;
+    if (!gv) {
+        memset(&g0, 0, sizeof g0);
+        g0.texel = grain_radius(kind) / GRAIN_TEXEL_RADII;
+        g0.scale = 1.0f; g0.n = GRAIN_TILE;
+        g0.img = (float *)grain_level(0);
+        grain_readings(seed, g0.angle, g0.shift);
+        grain_view_turns(&g0);
+        gv = &g0;
+    }
+    if (!gv->img) return;
+    grain_read(gv, u * (aspect > 0.0f ? aspect : 1.0f), v, &mono, &ca, &cb);
+    grain_colour(s, mono, ca, cb, c, c);
+}
+
 void looks_colour(const looks_t *lk, const float in[3], float u, float v, float out[3])
 {
     float c[3] = { clampf(in[0], 0, 1), clampf(in[1], 0, 1), clampf(in[2], 0, 1) };
@@ -66,25 +87,12 @@ void looks_colour(const looks_t *lk, const float in[3], float u, float v, float 
     if (lk->leaks > 0)                                         /* the light leaks */
         leaks_colour(&lk->lf, (lk->leaks > 100 ? 100 : lk->leaks) / 100.0f, c, u, v,
                      lk->aspect > 0.0f ? lk->aspect : 4.0f / 3.0f, c);
-    if (lk->grain > 0) {                                       /* the film grain (grain.h) */
-        const float s = (lk->grain > 100 ? 100 : lk->grain) / 100.0f;
-        float mono, ca, cb;
-        grain_view_t g0;
-        const grain_view_t *gv = lk->gv;
-        if (!gv) {                                             /* no view: level 0, as a large picture */
-            memset(&g0, 0, sizeof g0);
-            g0.texel = grain_radius(lk->grain_size) / GRAIN_TEXEL_RADII;
-            g0.scale = 1.0f; g0.n = GRAIN_TILE;
-            g0.img = (float *)grain_level(0);
-            grain_readings(lk->seed, g0.angle, g0.shift);
-            grain_view_turns(&g0);
-            gv = &g0;
-        }
-        if (gv->img) {
-            grain_read(gv, u * (lk->aspect > 0.0f ? lk->aspect : 1.0f), v, &mono, &ca, &cb);
-            grain_colour(s, mono, ca, cb, c, c);
-        }
-    }
+    if (lk->grain > 0)                                         /* the film grain (grain.h), at most GRAIN_FILTER_MAX */
+        grain_at(lk->gv, lk->grain_size, lk->seed, lk->aspect,
+                 (lk->grain > 100 ? 100 : lk->grain) / 100.0f * GRAIN_FILTER_MAX, u, v, c);
+    if (lk->super8 > 0)                                        /* the Super 8 film's grain, the coarsest (patch 0619) */
+        grain_at(lk->gv8, GRAIN_SUPER8_SIZE, lk->seed ^ 0x9e3779b9u, lk->aspect,
+                 (lk->super8 > 100 ? 100 : lk->super8) / 100.0f * GRAIN_SUPER8, u, v, c);
     if (lk->super8 > 0 || lk->super8_on)                       /* the Super 8 film, last (its gate even at 0 %) */
         super8_colour(&lk->s8, (lk->super8 > 100 ? 100 : lk->super8) / 100.0f, c, u, v,
                       lk->aspect > 0.0f ? lk->aspect : 4.0f / 3.0f, c);
@@ -205,13 +213,14 @@ int looks_apply_yuv(const looks_t *lk, ir_yuv_t *f)
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
     int n = ncpu < 1 ? 1 : ncpu > 8 ? 8 : (int)ncpu, k, ch;
     looks_t l2;
-    grain_view_t gv;
+    grain_view_t gv, gv8;
     memset(&gv, 0, sizeof gv);
+    memset(&gv8, 0, sizeof gv8);
     if (!lk || !f || !f->y || !f->u || !f->v || f->w < 2 || f->h < 2 || (f->w & 1) || (f->h & 1)) return -1;
     if (!looks_active(lk)) return 0;
     if (lk->soft > 0 && soften(f, lk->soft)) return -2;      /* first: as the lens would */
     if (lk->grain > 0) {                                      /* the softness under the grain */
-        const float rb = grain_soft_px(lk->grain_size, (lk->grain > 100 ? 100 : lk->grain) / 100.0f, f->h);
+        const float rb = grain_soft_px(lk->grain_size, (lk->grain > 100 ? 100 : lk->grain) / 100.0f * GRAIN_FILTER_MAX, f->h);
         if (rb > 0.25f && soften_r(f, rb)) return -2;
     }
     if (!pixel_pass(lk)) return 0;
@@ -220,6 +229,10 @@ int looks_apply_yuv(const looks_t *lk, ir_yuv_t *f)
     if (lk->grain > 0) {
         if (grain_view(&gv, lk->grain_size, f->h, lk->seed)) return -2;
         l2.gv = &gv;
+    }
+    if (lk->super8 > 0) {                                     /* the Super 8 film's grain */
+        if (grain_view(&gv8, GRAIN_SUPER8_SIZE, f->h, lk->seed ^ 0x9e3779b9u)) { grain_view_free(&gv); return -2; }
+        l2.gv8 = &gv8;
     }
     ch = f->h / 2;
     for (k = 0; k < n; ++k) {
@@ -234,5 +247,6 @@ int looks_apply_yuv(const looks_t *lk, ir_yuv_t *f)
         else apply_job(&jobs[k]);
     }
     grain_view_free(&gv);
+    grain_view_free(&gv8);
     return 0;
 }

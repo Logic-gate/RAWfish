@@ -217,7 +217,9 @@ loupe: in the loupe it shows what the photo has at that place.
   - *No repetition*: four readings of the tile, each turned (0, 60, 135,
     210 degrees) and shifted by the seed: no two repeat together.
   The amount: 0.045 x the strength x the weight, at a pixel that shows
-  single texels (less where it averages several). Applied after the light
+  single texels (less where it averages several); the slider's 100 % is
+  a strength of 0.5 (`GRAIN_FILTER_MAX`, patch 0619: what 50 % gave
+  before), the softness under it likewise. Applied after the light
   leaks, before the Super 8 film. In the viewfinder it keeps the pattern
   drawn when it was turned on (a new one at each turning on; patch 0599);
   each photo has its own seed. The GPU draws the same tile (8 bits, its
@@ -249,8 +251,12 @@ a new one at each turning on, unless animated (`filterAnimate=1`, patch
   up, blue down);
 - a flicker of the brightness (a slow wander and a quick tremble, within
   ±12 %);
-- a coarse grain (500 cells down the picture), on top of the Grain effect
-  if that is on too;
+- its own grain: the film grain's model (above) at its coarsest size
+  ("3200", a Super 8 frame being about six times smaller than a 35 mm
+  one), coloured as a colour film's, at 0.52 x the film's strength --
+  at 100 % about what the value noise of 500 cells used until patch 0619
+  gave at 75 %; added just before the rest of the film, on top of the
+  Grain effect if that is on too;
 - scratches, nine in ten dark, one in ten light (patch 0588) -- the dark
   ones brown, the light ones beige, each scratch its own shade (patch
   0590). A scratch runs along the film, so it is **never partial**: it

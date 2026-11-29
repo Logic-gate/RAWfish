@@ -3,7 +3,8 @@
  * afresh at every frame -- never a loop:
  *  - its colour: muted, warm, the blacks lifted;
  *  - a brightness that flickers a little;
- *  - a coarse grain;
+ *  - its grain: the grain model's at the coarsest size, added by looks.c
+ *    just before super8_colour (GRAIN_SUPER8; patch 0619);
  *  - scratches, always vertical as the picture is seen (along its height,
  *    or along its width when the phone is turned a quarter: quarter,
  *    patches 0587, 0591), nine in ten dark (patch 0588), the dark ones
@@ -70,7 +71,7 @@ typedef struct {
                                                  * orientation): which way is up as seen, along which
                                                  * the scratches run and leave (patch 0591; from
                                                  * super8_state_t.quarter) */
-    uint32_t seed;                              /* the coarse grain's pattern */
+    uint32_t seed;                              /* the coarse grain's pattern until patch 0619 (unused) */
 } super8_frame_t;
 
 /* The simulation: chance and what lasts from frame to frame. */

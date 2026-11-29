@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters: the Grain slider's 100 % is now what 50 % gave (finer steps,
+  no more harsh grain). The Super 8 film's grain is the new film grain's
+  (at its coarsest, a little coloured), its 100 % about what its 75 % gave
+  (patch 0619).
 - Our JPG on the JP2's 26 mm: half of its red centre removed (a cast the
   camera leaves, +16 to +20 % red in the middle, its edges a little
   green), and the whole picture warmed by about 10 % to match the 18 mm

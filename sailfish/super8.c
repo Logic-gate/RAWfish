@@ -202,7 +202,7 @@ static float noise(float X, float Y, float cells, uint32_t seed)
 void super8_colour(const super8_frame_t *f, float s, const float in[3], float u, float v, float aspect, float out[3])
 {
     const float X = u * aspect, Y = v;
-    float c[3] = { clampf(in[0], 0, 1), clampf(in[1], 0, 1), clampf(in[2], 0, 1) }, l, m;
+    float c[3] = { clampf(in[0], 0, 1), clampf(in[1], 0, 1), clampf(in[2], 0, 1) }, l;
     int k, i;
     if (s > 1.0f) s = 1.0f;
     if (s <= 0.0f) { s = 0.0f; goto gate; }    /* the film on at 0 %: only its gate */
@@ -217,12 +217,8 @@ void super8_colour(const super8_frame_t *f, float s, const float in[3], float u,
     }
     /* the flicker */
     for (k = 0; k < 3; ++k) c[k] *= 1.0f + s * (f->flicker - 1.0f);
-    /* the coarse grain (500 cells down the picture) */
-    l = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]; m = 2.0f * l - 1.0f;
-    {
-        float g = 0.08f * s * (1.0f - 0.6f * m * m) * noise(X, Y, 500.0f, f->seed);
-        for (k = 0; k < 3; ++k) c[k] += g;
-    }
+    /* the film's grain: the grain model's, added by looks.c just before
+     * (GRAIN_SUPER8; patch 0619: was a value noise of 500 cells here) */
     /* the scratches: light or dark lines, vertical as the picture is seen:
      * shown at 0 or 180 degrees, across X and along v; at 90 or 270 (the
      * phone turned a quarter), across Y and along u, their place x

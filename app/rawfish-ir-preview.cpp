@@ -2903,8 +2903,14 @@ static const char kLutGlsl[] =
         "uniform LUTP vec4 grShift01;\n"
         "uniform LUTP vec4 grShift23;\n"
         "mediump float grRead(LUTP vec2 q) { return (texture2D(grainTex, q * (1.0 / 1024.0)).r - 0.50196) * 7.96875; }\n"
-        "mediump vec3 grainApply(mediump vec3 c, LUTP vec2 f) {\n"
-        "    LUTP vec2 p = vec2(f.x * frameAspect, f.y) / grTexel;\n"
+        /* the grain at `texel` picture heights a texel, `amount` its
+         * standard deviation at mid-grey: the Grain filter (its slider's
+         * 100 % is half the model's full strength, GRAIN_FILTER_MAX, patch
+         * 0619), and the Super 8 film's own grain (the coarsest size,
+         * GRAIN_SUPER8; patch 0619, was a value noise) */
+        "uniform LUTP float s8GrTexel;\n"
+        "mediump vec3 grainAt(mediump vec3 c, LUTP vec2 f, LUTP float texel, mediump float amount) {\n"
+        "    LUTP vec2 p = vec2(f.x * frameAspect, f.y) / texel;\n"
         "    mediump float r0 = grRead(vec2(grRot01.x * p.x - grRot01.y * p.y, grRot01.y * p.x + grRot01.x * p.y) + grShift01.xy);\n"
         "    mediump float r1 = grRead(vec2(grRot01.z * p.x - grRot01.w * p.y, grRot01.w * p.x + grRot01.z * p.y) + grShift01.zw);\n"
         "    mediump float ca = grRead(vec2(grRot23.x * p.x - grRot23.y * p.y, grRot23.y * p.x + grRot23.x * p.y) + grShift23.xy);\n"
@@ -2915,9 +2921,10 @@ static const char kLutGlsl[] =
         "    mediump float t = clamp((l - 0.55) / 0.45, 0.0, 1.0);\n"
         "    mediump float w = l < 0.55 ? smoothstep(0.02, 0.55, l) : 1.0 - 0.7 * t * t;\n"
         "    mediump float k = 0.35 * (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));\n"
-        "    mediump float a = 0.045 * fxGrain * w;\n"
+        "    mediump float a = amount * w;\n"
         "    return c + a * vec3(mono + k * ca, mono - 0.5 * k * (ca + cb), mono + k * cb);\n"
         "}\n"
+        "mediump vec3 grainApply(mediump vec3 c, LUTP vec2 f) { return grainAt(c, f, grTexel, 0.0225 * fxGrain); }\n"
         /* the Super 8 film (patch 0584), as sailfish/super8.c's
          * super8_colour: P = (u x aspect, v); the frame's events in the
          * uniforms (s8Scr: X, width, strength, Y from; s8ScrY1: Y to;
@@ -2960,9 +2967,7 @@ static const char kLutGlsl[] =
         "    t.b = t.b * 0.86 + 0.02;\n"
         "    c = mix(c, t, s);\n"
         "    c *= 1.0 + s * (s8Misc.x - 1.0);\n"
-        "    l = dot(c, vec3(0.299, 0.587, 0.114));\n"
-        "    mediump float m = 2.0 * l - 1.0;\n"
-        "    c += 0.08 * s * (1.0 - 0.6 * m * m) * s8noise(P, 500.0, s8Misc.y);\n"
+
         "    for (int i = 0; i < 3; ++i) {\n"
         "        LUTP vec4 sc = s8Scr[i];\n"
         "        bool odd = mod(s8Misc.w, 2.0) > 0.5;\n"
@@ -3072,6 +3077,7 @@ static const char kLutGlsl[] =
         "    }\n"
         "    if (lkStrength > 0.0) o = leaksApply(o, f);\n"
         "    if (fxGrain > 0.0) o = grainApply(o, f);\n"
+        "    if (s8Strength > 0.0 && s8GrTexel > 0.0) o = grainAt(o, f, s8GrTexel, 0.0234 * s8Strength);\n"
         "    if (s8On > 0.0) o = super8Apply(o, f);\n"
         "    return o;\n"
         "}\n";
@@ -3117,7 +3123,7 @@ struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = 
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
                  grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
-                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1; };
+                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, s8grtexel = -1; };
 static LutLocs lutLocate(QOpenGLShaderProgram *prog)
 {
     LutLocs l;
@@ -3153,6 +3159,7 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.grshift23 = prog->uniformLocation("grShift23");
     l.grsoft = prog->uniformLocation("grSoft");
     l.cfon = prog->uniformLocation("cfOn");
+    l.s8grtexel = prog->uniformLocation("s8GrTexel");
     l.cfmap = prog->uniformLocation("cfMap");
     l.cfp0 = prog->uniformLocation("cfP0");
     l.cfp1 = prog->uniformLocation("cfP1");
@@ -3227,7 +3234,10 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
     /* the film grain (patch 0611): its tile on the unit after the table's */
     prog->setUniformValue(loc.grtex, unit + 1);
     prog->setUniformValue(loc.grsoft, d.grain > 0.0f ? d.grainSoft : 0.0f);
-    if (d.grain > 0.0f) {
+    /* the Super 8 film's grain (patch 0619): the same tile, the coarsest size */
+    const bool s8grain = d.super8 > 0.0f && d.grainTex;
+    prog->setUniformValue(loc.s8grtexel, s8grain ? grain_radius(GRAIN_SUPER8_SIZE) / GRAIN_TEXEL_RADII : 0.0f);
+    if (d.grain > 0.0f || s8grain) {
         float ang[4], sh[4][2];
         grain_readings(unsigned(d.seed), ang, sh);
         prog->setUniformValue(loc.grtexel, grain_radius(d.grainSize) / GRAIN_TEXEL_RADII);
@@ -3643,12 +3653,14 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     lutDraw.seed = float(m_grainFrame % 997);
     /* the film grain (patch 0611): its tile on the GPU once, its size, the
      * softness under it */
-    if (m_viewGrain > 0) {
+    if (m_viewGrain > 0 || (m_viewSuper8On && m_viewSuper8 > 0)) {   /* the Super 8 film's grain uses it too */
         if (!root->grain) root->grain = QSharedPointer<GrainTexture>::create();
         if (root->grain->ready() || root->grain->upload()) lutDraw.grainTex = root->grain;
         else lutDraw.grain = 0.0f;                       /* no tile: drawn without the grain */
         lutDraw.grainSize = m_viewGrainSize;
-        lutDraw.grainSoft = 0.6f * grain_radius(m_viewGrainSize) * float(m_viewGrain);   /* grain_soft_px / height */
+        /* grain_soft_px / height, at the slider's strength (100 % =
+         * GRAIN_FILTER_MAX, patch 0619) */
+        lutDraw.grainSoft = 0.6f * grain_radius(m_viewGrainSize) * float(m_viewGrain) * GRAIN_FILTER_MAX;
     }
     /* the Super 8 film: its next frame for each new camera frame (not at
      * each repaint: the aids and the magnifier repaint too) */
