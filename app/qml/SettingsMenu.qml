@@ -170,14 +170,14 @@ Item {
                + " soft=" + effectNow("soft") + " super8=" + effectNow("super8") + " leaks=" + effectNow("leaks")
                + " grainsize=" + filterGrainSize + " tone=" + effectNow("tone") + " toner=" + filterToner
                + " split=" + effectNow("split") + " pair=" + filterPair
-               + " super8on=" + (super8On ? 1 : 0)       // its gate even at 0 % (patch 0590)
+               + " super8on=" + (effectOn("super8") ? 1 : 0)       // its gate even at 0 % (patch 0590)
     }
     // the viewfinder's effects: o, an effect being chosen ({key: value}),
     // over what they give now
     function viewLookUpdate(o) {
         o = o || {}
         function v(k) { return yuvColumnsOff ? 0 : (o[k] !== undefined ? o[k] : effectNow(k)) }
-        viewfinder.setViewLook(v("bleach"), v("vignette"), v("grain"), v("soft"), v("super8"), v("leaks"), super8On && !yuvColumnsOff)
+        viewfinder.setViewLook(v("bleach"), v("vignette"), v("grain"), v("soft"), v("super8"), v("leaks"), effectOn("super8") && !yuvColumnsOff)
         viewfinder.setViewTone(v("tone"), filterToner, v("split"), filterPair)
         viewfinder.setViewGrainSize(filterGrainSize)
         viewfinder.setViewAnimate(filterAnimate)
@@ -191,7 +191,13 @@ Item {
              : key === "grain" ? filterGrain : key === "soft" ? filterSoft : key === "super8" ? filterSuper8
              : key === "tone" ? filterTone : key === "split" ? filterSplit : filterLeaks
     }
+    // [filters] filterShown (patch 0613): the effects the panel shows, by
+    // key, comma-separated; one left out is not shown and stays off
+    readonly property var allFilters: ["lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"]
+    property var filterShown: allFilters
+    function filterIsShown(key) { return filterShown.indexOf(key) >= 0 }
     function effectOn(key) {
+        if (!filterIsShown(key)) return false
         return key === "lut" ? lutOn : key === "bleach" ? bleachOn : key === "vignette" ? vignetteOn
              : key === "grain" ? grainOn : key === "soft" ? softOn : key === "super8" ? super8On
              : key === "tone" ? toneOn : key === "split" ? splitOn : leaksOn
@@ -615,6 +621,8 @@ Item {
         filterSuper8 = num("filterSuper8", 0, 0, 100)
         filterLeaks = num("filterLeaks", 0, 0, 100)
         filterGrainSize = pick("filterGrainSize", "400", grainSizes)
+        filterShown = String(viewfinder.setting("filterShown", allFilters.join(","))).split(",")
+            .map(function (k) { return k.trim() }).filter(function (k) { return allFilters.indexOf(k) >= 0 })
         filterAnimate = num("filterAnimate", 0, 0, 1) === 1
         filterTone = num("filterTone", 0, 0, 100)
         filterToner = pick("filterToner", "sepia", toners)

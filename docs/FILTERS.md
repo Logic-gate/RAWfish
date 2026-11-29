@@ -128,6 +128,13 @@ it gives the CLI. A file that is gone or unreadable: no filter, the reason
 said in the viewfinder and in the log.
 
 
+**The effects shown** (patch 0613): `[filters]` `filterShown` lists the
+squares the panel shows, by key, comma-separated, in any order (the panel
+keeps its own): `lut` (Colour), `tone`, `split`, `bleach`, `vignette`,
+`grain`, `soft`, `super8`, `leaks`; all by default. One left out is not
+shown and stays off (whatever its level), so that effects one does not
+use are out of the way. Read at the app's start.
+
 **The dot** (patch 0601): while some effect of the filter is applied (a
 table chosen, or an effect on with a level, the Super 8 film even at 0 %),
 a small dot in the highlight colour sits at the image's top-right corner,

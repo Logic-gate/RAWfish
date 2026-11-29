@@ -290,6 +290,12 @@ static const conf_key_t k_conf_keys[] = {
         "getting into an old camera; in the viewfinder a new moment held at each\n"
         "turning on, the photo as the viewfinder. 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
+    { "filters", "filterShown", "lut,tone,split,bleach,vignette,grain,soft,super8,leaks",
+        "re:^((lut|tone|split|bleach|vignette|grain|soft|super8|leaks)(,(lut|tone|split|bleach|vignette|grain|soft|super8|leaks))*)?$",
+        "The filter's effects shown in the panel, by key, comma-separated: lut\n"
+        "(Colour), tone, split, bleach, vignette, grain, soft, super8, leaks. One\n"
+        "left out is not shown and stays off; read at the app's start.\n"
+        "                                              e.g. lut,tone,grain     default all\n" },
     { "filters", "filterAnimate", "0", "range:0..1",
         "The filter's moving effects in the viewfinder (grain, Super 8 film, light\n"
         "leaks): 0 frozen, each on the moment drawn when it was turned on (a new\n"

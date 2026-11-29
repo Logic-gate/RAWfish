@@ -60,7 +60,7 @@ Item {
     property string effect: "lut"
     // The effects, as squares: key, the word in the square, the long name,
     // what it does (the effects without choices show it under the squares).
-    readonly property var effects: [
+    readonly property var allEffects: [
         { key: "lut", word: qsTr("Colour"), name: qsTr("Colour table (LUT)"), what: "" },
         { key: "tone", word: qsTr("Toning"), name: qsTr("Toning"),
           what: qsTr("The picture in black and white, toned as a print in a toner bath:") },
@@ -88,9 +88,14 @@ Item {
              : k === "100" ? qsTr("Fine (100)") : k === "400" ? qsTr("Medium (400)")
              : k === "1600" ? qsTr("Coarse (1600)") : k === "3200" ? qsTr("Very coarse (3200, pushed)") : k
     }
+    // the effects shown: [filters] filterShown (patch 0613)
+    readonly property var effects: !menu ? allEffects
+        : allEffects.filter(function (e) { return menu.filterIsShown(e.key) })
+    // the chosen effect hidden: the first shown one instead
+    onEffectsChanged: if (menu && effects.length > 0 && !menu.filterIsShown(effect)) effect = effects[0].key
     function effectInfo(key) {
-        for (var i = 0; i < effects.length; ++i) if (effects[i].key === key) return effects[i]
-        return effects[0]
+        for (var i = 0; i < allEffects.length; ++i) if (allEffects[i].key === key) return allEffects[i]
+        return allEffects[0]
     }
     signal opened()                             // the first opening ends the swipe handle
 

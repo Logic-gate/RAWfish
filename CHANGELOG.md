@@ -15,6 +15,8 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters: `[filters]` `filterShown` chooses the effects the panel shows
+  (all by default); one left out stays off (patch 0613).
 - Filters: the film grain made as a film's -- grains sown at random, of
   varied sizes, faint in the blacks, a little coloured on a coloured
   picture, the picture under a coarse grain softer -- its size chosen as a
