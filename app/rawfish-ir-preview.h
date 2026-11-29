@@ -14,8 +14,12 @@
 #ifndef INDRAWPREVIEW_H
 #define INDRAWPREVIEW_H
 
+#include "../sailfish/lut3d.h"   /* lut3d_t: the filter's colour table */
+#include "../sailfish/super8.h"  /* super8_state_t: the filter's Super 8 film */
+#include "../sailfish/leaks.h"   /* leaks_state_t: the filter's light leaks */
 #include "../android/lensdist.h"   /* the lens distortion fix: the viewfinder drawn corrected */
 #include <QImage>
+#include <QAtomicInteger>
 #include <QProcess>
 #include <QPointer>
 #include <QQuickItem>
@@ -135,6 +139,12 @@ class IndrawPreview : public QQuickItem
     /* displayRotation: the degrees (0/90/180/270) the QML rotates this item by,
      * so fit math can account for the swapped w/h at 90/270. */
     Q_PROPERTY(int displayRotation READ displayRotation WRITE setDisplayRotation NOTIFY displayRotationChanged)
+    /* photoRotation: the degrees clockwise (0/90/180/270) a photo taken now
+     * is shown at -- its Exif orientation: the camera's mounting and the
+     * phone's physical rotation (gravity), whatever the screen does, its
+     * orientation locked or not. The filter's Super 8 film takes "up" from
+     * it, as the photo does (patch 0592). Set by the QML. */
+    Q_PROPERTY(int photoRotation READ photoRotation WRITE setPhotoRotation NOTIFY photoRotationChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
     /* ~/.config/com.rawfish/rawfish-ir (settings, simple.json). */
     Q_PROPERTY(QString configDir READ configDir CONSTANT)
@@ -282,6 +292,8 @@ public:
     void setSensorOrientation(int degrees);
 
     int displayRotation() const;
+    int photoRotation() const { return m_photoRotation; }
+    void setPhotoRotation(int d);
     void setDisplayRotation(int degrees);
     QString errorString() const;
     QString configDir() const;
@@ -392,6 +404,26 @@ public:
     Q_INVOKABLE bool deleteFile(const QString &path);
     /* Reads a JSON object file (e.g. the simple-mode layout), {} if absent. */
     Q_INVOKABLE QVariantMap readJsonFile(const QString &path);
+    /* The filter's colour tables (docs/FILTERS.md): the LUT folder
+     * (~/.config/com.rawfish/rawfish-ir/luts, made if missing), its .cube
+     * and .png files, and one of them made ready for the CLI (a .cube in
+     * the cache): {ok, path, size} or {ok: false, error}. */
+    Q_PROPERTY(QString lutDir READ lutDir CONSTANT)
+    QString lutDir() const;
+    Q_INVOKABLE QStringList lutFiles() const;
+    Q_INVOKABLE QVariantMap prepareLut(const QString &name);
+    /* The table last made ready, drawn in the viewfinder at strength %
+     * (0..100), or not (on false). */
+    Q_INVOKABLE void setViewLut(bool on, int strength);
+    /* The filter's bleach bypass, vignette, film grain, soft focus and
+     * Super 8 film in the viewfinder, 0..100 % each. */
+    Q_INVOKABLE void setViewLook(int bleach, int vignette, int grain, int soft, int super8, int leaks, bool super8On);
+    /* The filter's sepia, toning and split toning in the viewfinder, 0..100 %
+     * each; the toner and the pair by name (tones.h; patch 0589). */
+    Q_INVOKABLE void setViewTone(int sepia, int tone, const QString &toner, int split, const QString &pair);
+    /* The moving effects (grain, Super 8, leaks) animated, or frozen on the
+     * moment drawn when each was turned on (patch 0599; filterAnimate). */
+    Q_INVOKABLE void setViewAnimate(bool on);
     /* The commented reference files, next to the real ones, refreshed at each
      * start: rawfish-ir.conf.readme in the config dir, written from the app's
      * table (conftable.h: nothing reads it), and override-hal.example.jsonc
@@ -416,6 +448,7 @@ signals:
     void viewWindowChanged();
     void sensorOrientationChanged();
     void displayRotationChanged();
+    void photoRotationChanged();
     void errorStringChanged();
     /* Emitted when the engine reports a capture finished (SF2M "captured"),
      * before the file is written -- the UI flashes on this. */
@@ -560,6 +593,7 @@ private:
     const ld_view_t *lensViewFor(const QSize &frameSize);
     int m_sensorOrientation = 90;  /* JP2 default; see the property doc above   */
     int m_displayRotation = 0;     /* QML item rotation, for fit math           */
+    int m_photoRotation = 0;       /* a photo's orientation now (patch 0592)    */
     QString m_errorString;
     int m_restarts = 0;            /* unexpected exits restarted in a row        */
     bool m_gotCaps = false;        /* this engine reached its caps line          */
@@ -593,6 +627,40 @@ private:
     QTimer *m_procTimer = nullptr; /* ends "processing": quiet after the file, or the 45 s cap */
     void setProcessing(bool on) { if (on != m_processing) { m_processing = on; emit processingChanged(); } }
     QString m_jpgDir, m_dngDir, m_prefix;   /* output settings in force         */
+    QString m_lutStamp;                     /* the LUT last made ready: name|size|date (prepareLut) */
+    int m_lutSize = 0;                      /* and its points a side                */
+    /* the viewfinder's copy of that table (setViewTable): RGBA bytes laid
+     * out for the GPU, its layout, a serial for the upload; and whether it
+     * is drawn, at what strength (setViewLut) */
+    void setViewTable(const lut3d_t &l);
+    QByteArray m_lutViewData;
+    int m_lutN = 0, m_lutCols = 0;          /* points a side; slices a row       */
+    QSize m_lutTexSize;
+    quint64 m_lutSerial = 0;
+    bool m_viewLutOn = false;
+    qreal m_viewLutStrength = 1.0;
+    qreal m_viewBleach = 0.0, m_viewVignette = 0.0;   /* setViewLook, 0..1 */
+    qreal m_viewGrain = 0.0, m_viewSoft = 0.0;
+    quint32 m_grainFrame = 0;               /* the grain's seed: a new one each frame when animated */
+    bool m_grainReseed = true;              /* the grain turned on: a new pattern (patch 0599) */
+    bool m_viewAnimate = false;             /* setViewAnimate: false, the moving effects frozen */
+    qreal m_viewSuper8 = 0.0;               /* the Super 8 film (patch 0584): its strength, */
+    bool m_viewSuper8On = false;            /* on (its gate even at 0 %; patch 0590),     */
+    super8_state_t m_s8;                    /* its simulation (render thread),           */
+    bool m_s8Started = false;
+    quint64 m_s8Frame = 0;                  /* the camera frame it last stepped for      */
+    qreal m_viewLeaks = 0.0;                /* the light leaks (patch 0586), the same way */
+    qreal m_viewSepia = 0.0, m_viewTone = 0.0, m_viewSplit = 0.0;   /* setViewTone (patch 0589), 0..1 */
+    int m_viewToner = 0, m_viewPair = 0;    /* the toner, the pair (tones.h indexes) */
+    leaks_state_t m_lk;
+    bool m_lkStarted = false;
+    quint64 m_lkFrame = 0;
+    /* the seeds the two simulations started from and the frames they
+     * stepped (render thread writes, GUI thread reads): sent to the engine
+     * before a shutter press ("fx moment", patch 0588), so that the photo
+     * shows the frame the viewfinder showed (super8_replay, leaks_replay) */
+    QAtomicInteger<quint32> m_s8Seed{0}, m_s8Steps{0}, m_lkSeed{0}, m_lkSteps{0};
+    QAtomicInt m_s8Live{0}, m_lkLive{0};
     QString m_jpgWant, m_dngWant;  /* the folders asked for (setOutput), before the card check */
     QString m_storageNote;         /* see storageNote                            */
     int m_freeMb = -1;             /* see freeMb                                 */

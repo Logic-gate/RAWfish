@@ -143,6 +143,17 @@ ApplicationWindow {
             function viewRotation() {
                 return (viewfinder.sensorOrientation - screenRotation() + 360) % 360
             }
+            // The degrees clockwise a photo taken now is shown at: as the
+            // engine's Exif orientation (photo_orientation_deg) -- the
+            // camera's mounting and the phone's physical rotation, the screen
+            // locked or not. For the filter's Super 8 film (patch 0592).
+            function photoRotation() {
+                var i = page.cameraIds.indexOf(viewfinder.cameraId)
+                var front = i >= 0 && page.cameraFacing.length > i && page.cameraFacing[i] === "front"
+                var d = orientLoader.item ? orientLoader.item.degrees : 0
+                var s = viewfinder.sensorOrientation
+                return front ? (s - d + 360) % 360 : (s + d) % 360
+            }
             property bool portrait: page.orientation === Orientation.Portrait
                                     || page.orientation === Orientation.PortraitInverted
             readonly property bool lefty: page.orientation === Orientation.LandscapeInverted
@@ -457,7 +468,7 @@ ApplicationWindow {
             // probe or a line already said in the viewfinder (they would
             // overlap it). They replace the menu's peek at the start (until
             // patch 0569).
-            readonly property bool handlesAllowed: viewfinder.running && !settingsMenu.open && !page.stacking
+            readonly property bool handlesAllowed: viewfinder.running && !settingsMenu.open && !filtersPanel.full && !page.stacking
                                                    && !page.loupeOpen && !page.probing
                                                    && page.noticeText === "" && !page.touchHintShown
             // The touch rule, said each time: a two-second line in the viewfinder.
@@ -1360,7 +1371,7 @@ ApplicationWindow {
                 // ~0.5 cm first (swipeArea then keeps it), a flat one becomes
                 // the strip's, which then follows the finger to the gallery.
                 dragThreshold: Math.round(10 * page.deckMm)
-                interactive: !page.loupeOpen && !page.stacking && !settingsMenu.open
+                interactive: !page.loupeOpen && !page.stacking && !settingsMenu.open && !filtersPanel.open
                              && !(galleryLoader.item && galleryLoader.item.positionLocked)
                 // Leaving the camera for the gallery: the gallery is put on the
                 // newest capture before it shows (Jolla's _positionViewAtBeginning).
@@ -1493,6 +1504,19 @@ ApplicationWindow {
                                       : Math.min(parent.height, (parent.width - page.deckMinHeight * page.deckScale) / page.frameAspect)
                 width: page.portrait ? height / page.frameAspect : height * page.frameAspect
 
+                // A filter on: a small dot at the image's top-right corner
+                // (patch 0601), drawn over the viewfinder below; it takes no
+                // touch (focusing there still works)
+                Rectangle {
+                    z: 2
+                    visible: settingsMenu.filtersActive && viewfinder.running
+                    anchors { top: parent.top; right: parent.right; margins: Theme.paddingMedium
+                              // under the loupe's "focus help" label, when it is there
+                              topMargin: page.loupe > 1.01 ? Theme.paddingSmall + Theme.fontSizeSmall * 1.6 : Theme.paddingMedium }
+                    width: Theme.paddingMedium * 1.5; height: width; radius: width / 2
+                    color: Theme.highlightColor
+                    border { width: Math.max(1, Math.round(Theme.pixelRatio)); color: Qt.rgba(0, 0, 0, 0.5) }
+                }
                 IndrawPreview {
                     id: viewfinder
                     anchors.fill: parent
@@ -1550,6 +1574,7 @@ ApplicationWindow {
                     histogramSource: page.imageType === "raw" ? "raw" : "vf"
                     rotation: page.viewRotation()
                     displayRotation: page.viewRotation()   // so fill fits the rotated frame
+                    photoRotation: page.photoRotation()    // up for the Super 8 film, as the photo's
                     // The focus point's 2x magnifier, inside the focus circle while
                     // the point stands (not for a light-only reference, the sun);
                     // the centre mapped into this item (its rotation undone).
@@ -1638,6 +1663,13 @@ ApplicationWindow {
                     anchors { left: parent.left; leftMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
                     name: qsTr("gallery"); direction: "right"
                     visible: page.handlesAllowed && !settingsMenu.galleryDiscovered
+                }
+                // the filters' panel's: at the right, an
+                // arrow to the left
+                SwipeHandle {
+                    anchors { right: parent.right; rightMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
+                    name: qsTr("filters"); direction: "left"
+                    visible: page.handlesAllowed && !settingsMenu.filtersDiscovered
                 }
                 // The probe asked in Settings: the screen waits for it.
                 Label {
@@ -1873,17 +1905,18 @@ ApplicationWindow {
                         // (~37 deg or steeper), is the menu, and from then on this
                         // area keeps it (preventStealing). In the loupe a drag is a
                         // pan and is always kept.
-                        preventStealing: page.loupeOpen || dragging === "menu"
+                        preventStealing: page.loupeOpen || dragging === "menu" || dragging === "filters"
                         readonly property real menuMin: 5 * page.deckMm
                         property real startX: 0
                         property real startY: 0
                         property real lastX: 0
                         property real lastY: 0
-                        property string dragging: ""          // "" | "menu" | "pinch" | "pan" | "held" (a long press, done)
+                        property string dragging: ""          // "" | "menu" | "filters" | "pinch" | "pan" | "held" (a long press, done)
                         // A swipe interrupted (second finger, system): the menu goes
                         // back where it was, nothing is left half-way.
                         function cancelSwipe() {
                             if (dragging === "menu") settingsMenu.settle(settingsMenu.open)
+                            if (dragging === "filters") filtersPanel.settle(filtersPanel.rest)
                             dragging = "pinch"
                         }
                         // A press held 1 s without moving: the exposure's point (the light).
@@ -1907,6 +1940,17 @@ ApplicationWindow {
                             }
                             if (dragging === "" && dy > menuMin && dy >= 0.75 * Math.abs(dx)) dragging = "menu"
                             if (dragging === "menu") settingsMenu.y = viewfinderZone.y + Math.max(-settingsMenu.height, Math.min(0, -settingsMenu.height + dy))
+                            // The filters' panel: a drag to the
+                            // LEFT of ~0.5 cm, mostly sideways (at most ~37 deg
+                            // off), pulls it in from the right and follows the
+                            // finger; from then on this area keeps the drag (the
+                            // gallery's strip, which waits ~1 cm, never sees it).
+                            if (dragging === "" && !page.stacking && -dx > menuMin && -dx >= 1.33 * Math.abs(dy)) dragging = "filters"
+                            // With only its slider out, a drag to the RIGHT on the
+                            // image hides the slider too (patch 0582; the gallery's
+                            // swipe is off meanwhile: a second swipe opens it).
+                            if (dragging === "" && filtersPanel.open && dx > menuMin && dx >= 1.33 * Math.abs(dy)) dragging = "filters"
+                            if (dragging === "filters") filtersPanel.dragTo(-dx)
                         }
                         onReleased: {
                             holdTimer.stop()
@@ -1915,12 +1959,14 @@ ApplicationWindow {
                             if (dragging === "pinch" || dragging === "pan") { dragging = ""; return }
                             if (dragging === "menu")
                                 settingsMenu.settle(settingsMenu.y - viewfinderZone.y > -settingsMenu.height * 0.8)   // 20 % pulled: open
+                            else if (dragging === "filters")
+                                filtersPanel.release()                                           // 20 % pulled: open
                             else if (Math.abs(mouse.x - startX) + Math.abs(mouse.y - startY) <= Theme.paddingLarge)
                                 page.viewfinderTap(mouse.x, mouse.y)   // a tap = the focus here (in the loupe: after 0.3 s, a double tap closes it)
                             // (a drag that never said menu or gallery is nothing, not a tap)
                             dragging = ""
                         }
-                        onCanceled: { holdTimer.stop(); if (dragging === "menu") settingsMenu.settle(settingsMenu.open); if (dragging === "pan") page.loupeGesture = false; dragging = "" }
+                        onCanceled: { holdTimer.stop(); if (dragging === "menu") settingsMenu.settle(settingsMenu.open); if (dragging === "filters") filtersPanel.settle(filtersPanel.rest); if (dragging === "pan") page.loupeGesture = false; dragging = "" }
                     }
                 }
 
@@ -2311,6 +2357,35 @@ ApplicationWindow {
                 visible: y > viewfinderZone.y - height
                 Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
                 onCloseRequested: settle(false)
+            }
+
+            // --- The filters' panel (FiltersPanel.qml), pulled
+            // in from the right by a right-to-left swipe on the image. In a
+            // box the size of the image, clipped: it slides in at the image's
+            // right edge, never over the deck (landscape). ---
+            Item {
+                x: viewfinderZone.x; y: viewfinderZone.y
+                width: viewfinderZone.width; height: viewfinderZone.height
+                clip: true
+                z: 6
+                visible: filtersPanel.shown > 0          // (not .visible: a hidden box hides its child)
+                FiltersPanel {
+                    id: filtersPanel
+                    anchors.fill: parent
+                    menu: settingsMenu
+                    viewfinder: viewfinder
+                    // opened once: its swipe handle is not shown any more
+                    // (rawfish-ir.conf filtersDiscovered=0 brings it back)
+                    onOpened: if (!settingsMenu.filtersDiscovered) {
+                        settingsMenu.filtersDiscovered = true
+                        settingsMenu.save("filtersDiscovered", 1)
+                    }
+                }
+            }
+            // A colour table that cannot be used, said in the viewfinder.
+            Connections {
+                target: settingsMenu
+                onLutProblem: { page.noticeText = qsTr("Filter not usable: %1").arg(why); noticeTimer.restart() }
             }
 
             // --- Control deck (portrait): caption header + 4-column grid. ---

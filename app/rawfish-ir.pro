@@ -18,7 +18,11 @@ SOURCES += \
     rawfish-ir-preview.cpp \
     hwprobe.cpp \
     hwframes.cpp \
-    procstats.cpp
+    procstats.cpp \
+    ../sailfish/lut3d.c \
+    ../sailfish/super8.c \
+    ../sailfish/leaks.c \
+    ../sailfish/tones.c
 
 HEADERS += \
     rawfish-ir-preview.h \
@@ -26,7 +30,11 @@ HEADERS += \
     hwframes.h \
     hwegl.h \
     procstats.h \
-    conftable.h
+    conftable.h \
+    ../sailfish/lut3d.h \
+    ../sailfish/super8.h \
+    ../sailfish/leaks.h \
+    ../sailfish/tones.h
 
 # The .desktop is installed by the .spec (%install), not here: the sailfishapp
 # qmake integration can shadow a .pro desktop INSTALLS rule.

@@ -1,0 +1,392 @@
+# Filters
+
+A filter gives our JPG a look -- a film, a Polaroid, a bleach bypass -- just
+before it is compressed. Built in steps on a branch (patches 0571-0601),
+in main since patch 0603; this page says what exists now.
+
+| Step | What | State |
+|---|---|---|
+| 1 | the colour table (LUT) on our JPG | done (patch 0571) |
+| 2 | the filters' panel (a swipe from the right, icons and a strength slider) and its swipe handle | done (patch 0578) |
+| 3 | the LUT in the viewfinder (the interface's GPU) | done (patch 0579) |
+| 4 | effects: bleach bypass, vignette | done (patch 0581) |
+| 4b | effects: film grain, soft focus | done (patch 0583) |
+| 4c | a Super 8 film | done (patch 0584) |
+| 4d | light leaks (procedural) | done (patch 0586) |
+| 4e | sepia, toning, split toning | done (patch 0589) |
+| 5 | a white frame added around the picture, its width chosen | |
+| 6 | looks saved from the panel; a script that makes a LUT from a photo and its edited copy; example looks | example tables shipped (patch 0601) |
+
+What a filter touches: **our JPG only** (type jpg, the frames from the
+camera's YUV stream). Not snap (a utility shot stays neutral), not the
+camera's own JPEG (brackets, the camera's JPG), never a DNG.
+
+## The colour table (LUT)
+
+A LUT (3D lookup table) maps every colour to another. It holds any global
+colour edit -- curves, levels, saturation, colour balance, a channel mix, a
+toning -- whatever program made it, and nothing else: an edit that depends
+on the neighbouring pixels (blur, sharpening, grain, vignette, a brush or a
+mask) cannot be in a LUT. Those come as the filter's own effects (step 4).
+
+### Where the files go
+
+```
+~/.config/com.rawfish/rawfish-ir/luts/
+```
+
+(made by the app at its first start with this version). Two formats:
+
+- **`.cube`** (Adobe / IRIDAS, text): what most programs export
+  (Affinity Photo: File > Export LUT; DaVinci Resolve; Photoshop: File >
+  Export > Color Lookup Tables; Lightroom with a plugin). 3D tables of 2 to
+  65 points a side; `DOMAIN_MIN` / `DOMAIN_MAX` and Resolve's
+  `LUT_3D_INPUT_RANGE` are read. A 1D LUT (`LUT_1D_SIZE`) is refused.
+- **Hald CLUT `.png`**: an image of every colour, edited in the program,
+  exported. Levels 2 to 16 (level 8: 512 x 512 pixels, 64 colours a side);
+  above level 8 the table is reduced to 64 a side. darktable's script
+  exportLUT writes one per style.
+
+### The examples shipped (patch 0601)
+
+Three Hald CLUTs come with the app and are copied into `luts/` at its
+first start after the update (each once: one you delete does not come
+back; `luts/.examples` lists those already offered): `desaturate.png`
+(black and white), `oversaturate.png` (colours stronger) and
+`hald-identity-8-lut_neutral.png` (changes nothing: the neutral table to
+start your own from, below). Shipped in
+`/usr/share/rawfish-ir/examples/luts/` (source: `app/examples/luts/`).
+
+### Making one in GIMP (or any editor without a LUT export)
+
+1. Take a neutral Hald CLUT (`hald-identity-8-lut_neutral.png`, in
+   `luts/` already; or ImageMagick's `convert hald:8 hald-identity-8.png`:
+   512 x 512).
+2. Open a photo of yours and paste the Hald beside it **in the same layer**
+   (enlarge the canvas): every edit then acts on both alike, and the photo
+   shows what it does.
+3. Use only colour tools (Colors menu: curves, levels, hue-saturation,
+   colour balance, channel mixer...). No blur, sharpening, noise or
+   vignette: they mix neighbouring pixels and spoil the table.
+4. Crop to the Hald exactly (Image > Canvas Size with its offset; never
+   scale), export as **PNG, 8 bits, RGB**, the built-in sRGB profile kept.
+
+On a PC, to try it: `convert photo.jpg my-look.png -hald-clut out.jpg`
+(ImageMagick 7: `magick`).
+
+### Choosing it: the filters' panel
+
+A swipe from right to left **that starts inside the image** (one from the
+screen's very edge is the system's) pulls the panel in from the right; it
+follows the finger and opens past a fifth. Until it has been opened once,
+an arrow at the right of the image shows the way, with "swipe" and
+"filters" in turn (`filtersDiscovered` in `rawfish-ir.conf`; 0 brings it
+back).
+
+It has two positions (patch 0580):
+- **open**: at its left the strength slider, then the effects as small
+  squares -- **Colour**, **Sepia**, **Toning**, **Split**, **Bleach**,
+  **Vignette**, **Grain**, **Soft**, **Super 8**, **Leaks**, a dot on those
+  that are on -- and the chosen effect's choices: for Colour, "none" and the
+  files of the folder, read again each time it opens; for Toning, the
+  toners; for Split, the pairs of hues; for the others, what they do. While it is open the image under it takes no touch (no focus point
+  set by mistake) and the gallery's swipe is off;
+- **the slider alone**: a thin vertical slider at the image's right edge,
+  on a transparent background, the chosen effect's strength (its value
+  above, the effect's name below). The image is in view and the camera
+  works as usual.
+
+A swipe to the right **anywhere on the panel** -- a square, a name, the
+slider, the empty parts -- pushes it back, following the finger: from open
+to the slider alone, from the slider to closed; with the slider alone, a
+swipe to the right on the image hides it too (the gallery's swipe waits
+until it is closed). A swipe to the left (on the
+slider, or on the image) brings it out again. A tap outside the open panel
+leaves the slider alone.
+
+**On and off** (patches 0585, 0591): a tap on a square turns its effect
+off when it is on -- at the first tap, whether that square was the chosen
+one or not -- and on again at its level when it is off; the square becomes
+the chosen one either way; moving the slider turns the chosen effect on; choosing a
+table turns Colour on, "none" off. The dot marks the effects that are on.
+Each start of the app begins with **every effect off**, their levels kept
+(the table chosen, the strengths: `rawfish-ir.conf`); the on/off state is
+not kept. The slider: up and down set the strength, 0 to
+100 % by 5 (a tap sets it where it touches); the viewfinder follows as it
+moves, the photo's is sent when the finger lifts. A line says when the type
+in force is not our JPG (snap, raw, a bracket): the filter then does
+nothing. Kept in `rawfish-ir.conf`, `[filters]`: `filterLut` (the file's
+name; "" none) and `filterLutStrength` (0..100, default 100). Nothing
+floats: only the list of tables scrolls, up and down, stopped at its ends.
+
+The menu's provisional Filter column (patch 0571) is gone.
+
+The app checks the file and writes it again as a `.cube` in its cache
+(`~/.cache/com.rawfish/rawfish-ir/lut-current.cube`; a Hald converted), which
+it gives the CLI. A file that is gone or unreadable: no filter, the reason
+said in the viewfinder and in the log.
+
+
+**The dot** (patch 0601): while some effect of the filter is applied (a
+table chosen, or an effect on with a level, the Super 8 film even at 0 %),
+a small dot in the highlight colour sits at the image's top-right corner,
+so that a filter left on is not forgotten. Only when the filters apply
+(our JPG); it takes no touch.
+### In the photo
+
+- Applied **last**, after the merge, the noise filters, the lens fix and the
+  sharpening, on the frame as it is compressed: the look is the photo's
+  final colour.
+- Each pixel goes to RGB (JFIF, full range: what our JPG is), takes the
+  table's change at its colour (trilinear interpolation), at the strength,
+  and comes back; the colour planes (4:2:0) average their four pixels. An
+  identity table changes nothing, even on colours outside the RGB cube.
+- About 0.2 s for 12.6 Mpx on two PC cores (measured; on the phone, with
+  more but slower cores, not yet measured).
+- The photo's description (ImageDescription, UserComment, XMP) ends with
+  `; filter "NAME" at 100 %`, the Exif Software tag with `, filter`. With the
+  detailed log, the file name carries `_lut-NAME` (letters, digits and
+  dashes) after the other settings.
+
+## Bleach bypass and vignette (patch 0581)
+
+Two effects with a strength each, 0 (off) to 100 %, chosen in the panel
+like the table's (`rawfish-ir.conf` `[filters]`: `filterBleach`,
+`filterVignette`). Applied after the table, in the same pass
+(`sailfish/looks.c`): each pixel converted once.
+
+- **Bleach bypass**: the film process that skips the bleach, the silver
+  left with the colour. Each colour is blended with its own luminance --
+  multiplied below a mid grey, screened above, a soft switch between 0.45
+  and 0.55 (NVIDIA's shader library formula) -- which mutes the colours and
+  hardens the contrast. A grey of 0.3 becomes 0.18, one of 0.8 becomes 0.92,
+  at 100 %.
+- **Vignette**: the picture darker towards its edges. d, the distance from
+  the centre in the picture's proportions (0 at the centre, 1 in the
+  corners), nothing up to 0.4, then smoothly down to 1 - 0.8 x the strength
+  in the corners (0.2 of the brightness at 100 %).
+
+In the photo's description: `; bleach bypass 40 %; vignette 30 %`; with the
+detailed log, in its name: `_bb40_vig30`. The viewfinder draws the same,
+the same formulas on the GPU (checked against `looks.c` on a PC: within
+1.9/255, with and without a table). The vignette follows the frame, not the
+loupe: in the loupe it shows what the photo has at that place.
+
+## Film grain and soft focus (patch 0583)
+
+`[filters]` `filterGrain`, `filterSoft`, 0 (off) to 100 %.
+
+- **Film grain**: value noise -- a random value at each node of a grid of
+  1200 cells across the picture, whatever its size (the grain looks the
+  same in the viewfinder and on a 50 Mpx photo), bilinear between nodes --
+  added to the three colours alike (no colour noise), up to 0.12 x the
+  strength, most in the mid tones (1 - 0.7 (2 l - 1)^2: a third as much in
+  black and white). Applied last, on top of the other effects. In the
+  viewfinder it keeps the pattern drawn when it was turned on (a new one at
+  each turning on), or, with `filterAnimate=1`, changes at every frame
+  (patch 0599: see "Frozen or animated"); each photo has its own seed. The GPU's hash is another than the CPU's:
+  the same kind of grain, the same amount (checked on a PC: about 10/255
+  of standard deviation at 100 %, both), not the same pattern. Since patch
+  0592 the GPU's is Dave Hoskins' "hash without sine" of the grid node,
+  the node shifted by a whole number of cells drawn from the frame's seed:
+  each frame's pattern a jump, unrelated to the last. The sine hash of
+  before ran out of float precision at a thousand cells and more, and its
+  pattern partly slid from frame to frame (seen on the phone as the grain
+  drifting right and up; on a PC, consecutive frames correlated at 0.13
+  for a shift, now 0.02 -- noise). The Super 8 film's noises (its coarse
+  grain, the gate's edge) use the same hash.
+- **Soft focus**: first, before the colour effects, as a lens would: the
+  frame blurred by two box blurs of radius width / 250 (16 px on a 4096 px
+  photo; half that on the colour planes), mixed in at 0.75 x the strength.
+  The viewfinder takes the mean of nine samples (the centre and eight
+  around it at 0.7 x width / 250) instead: near enough to judge it.
+
+In the description: `; grain 30 %; soft focus 40 %`; in the name (detailed
+log): `_gr30_soft40`.
+
+## Super 8 (patch 0584)
+
+`[filters]` `filterSuper8`, 0 to 100 %: one slider for the whole film.
+Turned on (its square), the film shows its gate's frame **even at 0 %**,
+the rest coming in as the slider goes up (patch 0590; the CLI's
+`super8on=1`). Turning it on also turns the **vignette** on, at 40 % if its
+level was 0 (patch 0590), and the **light leaks** at 100 % (patch 0591);
+either can be turned off after.
+
+What a Super 8 film looks like as it runs, made by a simulation, never a
+loop (`sailfish/super8.c`); in the viewfinder held still on one moment,
+a new one at each turning on, unless animated (`filterAnimate=1`, patch
+0599):
+
+- its colour: a fifth less saturated, the blacks lifted (0.06), warm (red
+  up, blue down);
+- a flicker of the brightness (a slow wander and a quick tremble, within
+  ±12 %);
+- a coarse grain (500 cells down the picture), on top of the Grain effect
+  if that is on too;
+- scratches, nine in ten dark, one in ten light (patch 0588) -- the dark
+  ones brown, the light ones beige, each scratch its own shade (patch
+  0590). A scratch runs along the film, so it is **never partial**: it
+  covers the whole height as seen, except while its start or its end
+  passes -- the film running upwards as seen, its start comes in from the
+  bottom and climbs to the top, the whole height shows for a few frames,
+  drifting, then its end climbs out at the top, both at about a tenth of
+  the height a frame; never fading (patches 0591, 0593; in about half the
+  frames); always vertical as the picture is seen: with the phone turned
+  a quarter they run along the frame's width, and "up" follows the turn
+  (patches 0587, 0591, 0592). "Up" is the photo's: its Exif orientation,
+  from the camera's mounting and the phone's physical rotation (gravity),
+  in quarter turns -- in the viewfinder too, so the scratches and the hair
+  turn with the phone even with the screen locked in portrait (patch
+  0592; the item's `photoRotation`, computed by the QML as the engine's
+  photo_orientation_deg);
+- now and then specks of dust, for one frame;
+- now and then a hair caught in the gate, for one to three seconds: its
+  root always at an edge of the picture (any of the four, away from the
+  corners), reaching towards the picture's centre (within ±20°), an eighth
+  to a quarter of the height long (patch 0593: half patch 0590's); it quivers -- its angle swings
+  fast and unevenly (±0.1 rad), its root shakes -- bent and a little wavy
+  (two small waves of unrelated lengths, each changing at its own pace;
+  the bend and the waves a third of the way back from patch 0590's
+  towards patch 0588's, in patch 0593); in its last 12 frames it is carried off **upwards as seen**,
+  faster and faster, out of the picture, as the scratches leave (patches
+  0587, 0588, 0590, 0591);
+- the gate's black frame with rounded corners, its edge soft and uneven
+  (two scales of noise, about ±0.003 of the height; patch 0590), the
+  unevenness slowly crawling (where the noise is read drifts at random)
+  and the whole frame wandering smoothly (patches 0587, 0588, 0590);
+- in the viewfinder, the picture weaving slightly up and down as seen.
+
+The burns of patch 0584 (a white-hot patch growing from an edge) were taken
+out in patch 0588.
+
+A small simulation makes the frames one after the other, each from the one
+before (a scratch lasts, a hair trembles) and from chance. The viewfinder
+runs it to a moment when the film is turned on and holds it there, or,
+animated, steps it at each camera frame (patch 0599). **The photo shows the frame the viewfinder
+showed when the shutter was pressed** (patch 0588): before each press the
+app sends the engine the seed its simulation started from and the frames
+it stepped since (`fx moment s8=SEED:STEPS`), and the engine runs the same
+simulation as far (`super8_replay`; a thousandth of a second for an hour
+of viewfinder). The scratches, dust, hair, flicker and gate are the same;
+the grain, random at every frame, is not, nor the weave (viewfinder only).
+Without the app (a typed `yuv`), a photo takes a moment chosen by chance:
+the simulation run from a random seed for one to thirty seconds of film. Applied last, after the other effects. In the
+description: `; Super 8 60 %`; in the name (detailed log): `_s8-60`.
+
+The GPU draws the same frame with the same formulas (checked on a PC: the
+same scratches, dust, hair and frame; the grain and the gate's unevenness
+from another noise, the same kind).
+
+## Light leaks (patch 0586)
+
+`[filters]` `filterLeaks`, 0 (off) to 100 %. Light that got into an old
+camera's body and fogged the film, made procedurally (`sailfish/leaks.c`):
+up to two warm glows (orange, red, amber, rose), each an ellipse centred
+just outside an edge of the picture, added in "screen" mode (never darker,
+never past white). They drift slowly along their edge and breathe (their
+light rising and falling over two to six seconds), last three to ten
+seconds, fade out, and others come in elsewhere; now and then only one. In
+the viewfinder they are held on one moment, a new one at each turning on,
+or move with `filterAnimate=1` (patch 0599); **the photo shows them as the viewfinder did at
+the shutter** (`fx moment lk=SEED:STEPS`, `leaks_replay`; patch 0588), as
+for the Super 8 film. Applied after the vignette, before the grain. In the
+description: `; light leaks 50 %`; in the name (detailed log): `_leak50`.
+
+## Frozen or animated (patch 0599)
+
+The moving effects -- the grain, the Super 8 film, the light leaks -- are
+**frozen** in the viewfinder by default: each shows one moment, drawn when
+it is turned on (from off: its square, or its slider up from 0), and holds
+it; turned off and on again, it draws a new one. The film and the leaks
+are run at once from a fresh seed for 30 to 900 frames (one to thirty
+seconds of film, as a photo's chance moment) and held there; the grain
+keeps the pattern drawn. `[filters]` `filterAnimate=1` animates them
+instead: a new frame of each at every camera frame, as before (a new start
+at every turning on too).
+
+Either way the photo shows what the viewfinder shows (`fx moment`, patch
+0588: the seed and the frames run). One difference, frozen: the film is
+run with the phone's orientation at the moment it was turned on, the
+photo's replay with the orientation at the shutter, so a hair or a
+scratch on its way out could sit a little differently if the phone was
+turned in between. The grain, random in the photo, is never the
+viewfinder's pattern.
+
+## Sepia, toning and split toning (patch 0589)
+
+Three effects applied right after the colour table, in this order, before
+the bleach bypass and the rest (so the leaks and the Super 8 film's
+scratches stay in colour over them; `sailfish/tones.c`):
+
+- **Sepia** (`[filters]` `filterSepia`, 0..100 %): the picture in black and
+  white, toned brown as an old print. A duotone: each pixel's luminance l
+  (0.299 R + 0.587 G + 0.114 B) mapped from black through the sepia colour
+  at the mid grey (0.66, 0.47, 0.30) to white, then mixed with the picture
+  at the strength.
+- **Toning** ("virage"; `filterTone`, 0..100 %, and `filterToner`): the
+  same with a toner's colour at the mid grey, chosen in the panel:
+  selenium (a cool purple-brown, 0.56 0.47 0.50), blue (cyanotype, 0.28
+  0.53 0.80), copper (red-brown, 0.75 0.42 0.33), green (0.42 0.56 0.40),
+  platinum (a warm, faint neutral, 0.55 0.50 0.43). Each colour's
+  luminance is about 0.5: the picture's tones stay where they were. After
+  the sepia, if both are on (the toning then wins).
+- **Split toning** (`filterSplit`, 0..100 %, and `filterPair`): the picture
+  kept in colour, its shadows pushed towards one hue and its light parts
+  towards another, a pair chosen in the panel: teal-orange, blue-yellow,
+  purple-gold, green-magenta. The push is each hue less its own grey (the
+  hue changes, not the luminance), 0.6 x the strength x 4 l (1 - l) (most
+  in the mid tones, nothing in pure black or white), going from the
+  shadows' hue to the lights' between l 0.15 and 0.85 (smoothstep).
+
+In the description: `; sepia 80 %`, `; toning selenium 60 %`, `; split
+toning teal-orange 50 %`; in the name (detailed log): `_sep80`,
+`_tone-selenium60`, `_split-teal-orange50`. The GPU draws them with the
+same formulas (`duotone`, `splitApply` in `kLutGlsl`; checked on a PC:
+within 0.6/255 on average, 3/255 at the 99th percentile).
+
+### In the viewfinder
+
+The viewfinder shows the table as the photo will get it: the same table,
+the same strength, drawn by the interface's GPU on every frame (the camera's
+buffer as it is, the YUV frame, or an RGB one), the focus magnifier too.
+Only when the photo will get it: our JPG; not snap, raw or a bracket. The
+strength slider is followed as it moves; the photo's is sent when the
+finger lifts.
+
+OpenGL ES 2 has no 3D texture: the table's blue slices (N x N each) are laid
+side by side in one 2D texture (8 x 8 slices of 64: 512 x 512 pixels); the
+shader reads the two slices around a colour's blue, the GPU interpolating
+red and green within each, and mixes them: the CLI's trilinear
+interpolation. Checked against the CLI's lut3d_sample on a PC (Mesa, OpenGL
+and OpenGL ES): within 1.3/255 for tables of 2, 17, 64 and 65 points. Code:
+`LutTexture`, `kLutGlsl` and the `*LutMaterial` of
+`app/rawfish-ir-preview.cpp`; `setViewLut`, `setViewTable`.
+
+### The CLI
+
+```
+fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100]   the effects (0: off), kept until changed
+fx super8on=0|1   the Super 8 film on even at 0 %: its gate's frame (patch 0590)
+fx [sepia=0..100] [tone=0..100] [toner=selenium|blue|copper|green|platinum]
+   [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta]   (patch 0589; with the others on one line)
+fx off | fx status
+fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]   the next press's photos take the viewfinder's frame (patch 0588)
+lut file=PATH.cube [strength=0..100] [name=NAME]   the table, kept until changed
+lut strength=N                                      the strength alone
+lut off                                             no table
+lut status                                          {"lut":true,"name":...,"size":...,"strength":...}
+```
+
+`name=` is percent-encoded (`%20` for a space); without it, the file's name.
+A file that cannot be read leaves the table in force as it was, and says
+why. The reply of each `yuv` photo carries `"lut":{"name":...,"strength":...,"ms":...}`.
+
+Code: `sailfish/lut3d.c` (the tables, shared with the app), `sailfish/looks.c`
+(the effects in one pass), `sailfish/super8.c` (the Super 8 film, shared with
+the app), `sailfish/leaks.c` (the light leaks, shared with the app), `cmd_lut`, `cmd_fx` and `cmd_yuv` in
+`sailfish/rawfish-ir.c`; the app's `lutFiles` / `prepareLut`
+(`app/rawfish-ir-preview.cpp`), the menu's `lutCommand`,
+`setFilterLut`, `setLutStrength` (`app/qml/SettingsMenu.qml`) and the panel
+(`app/qml/FiltersPanel.qml`). Tests: `sailfish/tests/lut3d_test.c`, `sailfish/tests/looks_test.c`,
+`sailfish/tests/super8_test.c`, `sailfish/tests/leaks_test.c`.

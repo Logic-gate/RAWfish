@@ -181,6 +181,10 @@ for n in 86 108 128 172; do
 done
 # Commented reference files; the app copies them next to the real ones at start.
 install -D -m 644 examples/override-hal.example.jsonc %{buildroot}%{_datadir}/rawfish-ir/examples/override-hal.example.jsonc
+# Example colour tables for the filter (Hald CLUT images): copied once into
+# the user's luts/ folder at start (patch 0601).
+install -d %{buildroot}%{_datadir}/rawfish-ir/examples/luts
+install -m 644 examples/luts/*.png %{buildroot}%{_datadir}/rawfish-ir/examples/luts/
 # The page in the system Settings app (Settings > Apps > RAWfish-ir).
 install -D -m 644 settings/rawfish-ir.json %{buildroot}%{_datadir}/jolla-settings/entries/rawfish-ir.json
 install -D -m 644 settings/SettingsPage.qml %{buildroot}%{_datadir}/jolla-settings/pages/rawfish-ir/SettingsPage.qml

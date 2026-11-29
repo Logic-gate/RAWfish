@@ -63,6 +63,165 @@
     </message>
 </context>
 <context>
+    <name>FiltersPanel</name>
+    <message>
+        <source>Sepia</source>
+        <translation>Sépia</translation>
+    </message>
+    <message>
+        <source>The picture in black and white, toned brown as an old print.</source>
+        <translation>L'image en noir et blanc, virée au brun comme un vieux tirage.</translation>
+    </message>
+    <message>
+        <source>Toning</source>
+        <translation>Virage</translation>
+    </message>
+    <message>
+        <source>The picture in black and white, toned as a print in a toner bath:</source>
+        <translation>L'image en noir et blanc, virée comme un tirage dans un bain de virage :</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation>Partagé</translation>
+    </message>
+    <message>
+        <source>Split toning</source>
+        <translation>Virage partagé</translation>
+    </message>
+    <message>
+        <source>The picture kept in colour, its shadows tinted one way and its light parts another:</source>
+        <translation>L'image gardée en couleur, ses ombres teintées d'un côté et ses hautes lumières de l'autre :</translation>
+    </message>
+    <message>
+        <source>Selenium</source>
+        <translation>Sélénium</translation>
+    </message>
+    <message>
+        <source>Blue (cyanotype)</source>
+        <translation>Bleu (cyanotype)</translation>
+    </message>
+    <message>
+        <source>Copper</source>
+        <translation>Cuivre</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Vert</translation>
+    </message>
+    <message>
+        <source>Platinum</source>
+        <translation>Platine</translation>
+    </message>
+    <message>
+        <source>Teal / orange</source>
+        <translation>Bleu canard / orange</translation>
+    </message>
+    <message>
+        <source>Blue / yellow</source>
+        <translation>Bleu / jaune</translation>
+    </message>
+    <message>
+        <source>Purple / gold</source>
+        <translation>Violet / or</translation>
+    </message>
+    <message>
+        <source>Green / magenta</source>
+        <translation>Vert / magenta</translation>
+    </message>
+    <message>
+        <source>Leaks</source>
+        <translation>Fuites</translation>
+    </message>
+    <message>
+        <source>Light leaks</source>
+        <translation>Fuites de lumière</translation>
+    </message>
+    <message>
+        <source>Light that got into an old camera: warm glows coming in from an edge. A new moment each time it is turned on, held still; the photo shows them as the viewfinder does.</source>
+        <translation>La lumière entrée dans un vieil appareil : des lueurs chaudes venues d'un bord. Un nouvel instant à chaque activation, figé ; la photo les montre comme le viseur.</translation>
+    </message>
+    <message>
+        <source>Super 8</source>
+        <translation>Super 8</translation>
+    </message>
+    <message>
+        <source>Super 8 film</source>
+        <translation>Film Super 8</translation>
+    </message>
+    <message>
+        <source>A Super 8 film: its colours, a flicker, grain, scratches, now and then dust or a hair, in the gate's frame. A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
+        <translation>Un film Super 8 : ses couleurs, un scintillement, du grain, des rayures, de temps en temps une poussière ou un poil, dans le cadre de la fenêtre. Un nouvel instant à chaque activation, figé ; la photo montre ce que montre le viseur.</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>Grain</translation>
+    </message>
+    <message>
+        <source>Film grain</source>
+        <translation>Grain de film</translation>
+    </message>
+    <message>
+        <source>A fine random grain, most in the mid tones. A new pattern each time it is turned on, held still; each photo has its own.</source>
+        <translation>Un grain fin et aléatoire, surtout dans les tons moyens. Un nouveau motif à chaque activation, figé ; chaque photo a le sien.</translation>
+    </message>
+    <message>
+        <source>Soft</source>
+        <translation>Flou</translation>
+    </message>
+    <message>
+        <source>Soft focus</source>
+        <translation>Flou léger</translation>
+    </message>
+    <message>
+        <source>An old lens's softness: the picture slightly blurred, its outlines kept faintly.</source>
+        <translation>La douceur d'un vieil objectif : l'image un peu floue, ses contours encore discrets.</translation>
+    </message>
+    <message>
+        <source>Bleach</source>
+        <translation>Délavé</translation>
+    </message>
+    <message>
+        <source>Bleach bypass</source>
+        <translation>Sans blanchiment (bleach bypass)</translation>
+    </message>
+    <message>
+        <source>The film process that skips the bleach: colours muted, contrast harder, the light parts brighter and the dark ones deeper.</source>
+        <translation>Le traitement du film sans blanchiment : couleurs éteintes, contraste plus dur, clairs plus clairs et sombres plus profonds.</translation>
+    </message>
+    <message>
+        <source>Vignette</source>
+        <translation>Vignettage</translation>
+    </message>
+    <message>
+        <source>The picture darker towards its edges: nothing near the centre, the corners darkest.</source>
+        <translation>L'image assombrie vers ses bords : rien près du centre, les coins les plus sombres.</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Couleur</translation>
+    </message>
+    <message>
+        <source>Colour table (LUT)</source>
+        <translation>Table de couleurs (LUT)</translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation>Filtres</translation>
+    </message>
+    <message>
+        <source>Filters act on our JPG only (type jpg, no bracket)</source>
+        <translation>Les filtres n'agissent que sur notre JPG (type jpg, sans bracketing)</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>aucun</translation>
+    </message>
+    <message>
+        <source>Put .cube or Hald .png files in %1</source>
+        <translation>Mettez des fichiers .cube ou Hald .png dans %1</translation>
+    </message>
+</context>
+<context>
     <name>SettingsMenu</name>
     <message>
         <location filename="../qml/SettingsMenu.qml" line="+150" />
@@ -906,6 +1065,14 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
 </context>
 <context>
     <name>rawfish-ir</name>
+    <message>
+        <source>filters</source>
+        <translation>filtres</translation>
+    </message>
+    <message>
+        <source>Filter not usable: %1</source>
+        <translation>Filtre inutilisable : %1</translation>
+    </message>
     <message>
         <source>menu</source>
         <translation>menu</translation>

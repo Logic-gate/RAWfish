@@ -64,6 +64,165 @@
     </message>
 </context>
 <context>
+    <name>FiltersPanel</name>
+    <message>
+        <source>Sepia</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The picture in black and white, toned brown as an old print.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Toning</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The picture in black and white, toned as a print in a toner bath:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Split toning</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The picture kept in colour, its shadows tinted one way and its light parts another:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selenium</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blue (cyanotype)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copper</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Platinum</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Teal / orange</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blue / yellow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Purple / gold</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Green / magenta</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leaks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Light leaks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Light that got into an old camera: warm glows coming in from an edge. A new moment each time it is turned on, held still; the photo shows them as the viewfinder does.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Super 8</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Super 8 film</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A Super 8 film: its colours, a flicker, grain, scratches, now and then dust or a hair, in the gate's frame. A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Film grain</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A fine random grain, most in the mid tones. A new pattern each time it is turned on, held still; each photo has its own.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Soft</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Soft focus</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>An old lens's softness: the picture slightly blurred, its outlines kept faintly.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bleach</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bleach bypass</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The film process that skips the bleach: colours muted, contrast harder, the light parts brighter and the dark ones deeper.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vignette</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The picture darker towards its edges: nothing near the centre, the corners darkest.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colour table (LUT)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filters act on our JPG only (type jpg, no bracket)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Put .cube or Hald .png files in %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>SettingsMenu</name>
     <message>
         <location filename="../qml/SettingsMenu.qml" line="+150"/>
@@ -901,6 +1060,14 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
 </context>
 <context>
     <name>rawfish-ir</name>
+    <message>
+        <source>filters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter not usable: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>menu</source>
         <translation type="unfinished"></translation>

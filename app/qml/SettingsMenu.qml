@@ -47,6 +47,207 @@ Item {
     function lensFixCommand() { return "lensfix " + (lensFixChoice === "1" ? "on" : lensFixChoice === "0" ? "off" : "default") }
     // Its place in the file for camera `cam` (as jpgConfKey).
     function lensFixConfKey(cam) { return "camera_" + cam + "/lensFix" }
+    // The filter's colour table (docs/FILTERS.md; patches
+    // 0571, 0578): a LUT file of ~/.config/com.rawfish/rawfish-ir/luts (a
+    // .cube or a Hald CLUT .png), applied by the CLI to our JPG just before
+    // it is compressed -- not to snap, the camera's JPEG or the DNG -- at a
+    // strength. Chosen in the filters' panel (FiltersPanel.qml), which only
+    // shows and changes these. filterLut: the file's name, "" none;
+    // filterLutStrength: 0..100 % (rawfish-ir.conf [filters]). lutChoices:
+    // "" then the folder's files, read again each time the panel opens (a
+    // file just copied shows).
+    property string filterLut: ""
+    property int filterLutStrength: 100
+    property var lutChoices: [""]
+    // Each effect on or off (patch 0585): a tap on its square in the panel
+    // turns it off and on again; its level (filterLut and the strengths) is
+    // kept meanwhile, and in rawfish-ir.conf. Not kept: every start of the
+    // app begins with the effects off, their levels where they were.
+    property bool lutOn: false
+    property bool bleachOn: false
+    property bool vignetteOn: false
+    property bool grainOn: false
+    property bool softOn: false
+    property bool super8On: false
+    property bool leaksOn: false
+    property bool sepiaOn: false                 // patch 0589
+    property bool toneOn: false
+    property bool splitOn: false
+    // A table that cannot be used: said by the camera page (a line in the
+    // viewfinder), the panel being where it was chosen.
+    signal lutProblem(string why)
+    // The viewfinder shows the table too (patch 0579, the interface's GPU):
+    // when one is made ready (lutReady) and the photo will get it -- our
+    // JPG; not snap, raw or a bracket (yuvColumnsOff). At the strength
+    // chosen; while the slider moves, at the slider's (previewLutStrength).
+    property bool lutReady: false
+    readonly property bool viewLutOn: lutReady && !yuvColumnsOff
+    onViewLutOnChanged: viewfinder.setViewLut(viewLutOn, filterLutStrength)
+    function previewLutStrength(v) { viewfinder.setViewLut(viewLutOn, v) }
+    function lutRefresh() {
+        var l = [""], f = viewfinder ? viewfinder.lutFiles() : []
+        for (var i = 0; i < f.length; ++i) l.push(f[i])
+        if (filterLut !== "" && l.indexOf(filterLut) < 0) l.push(filterLut)   // gone: still shown, chosen
+        lutChoices = l
+    }
+    // The command for the CLI: the table made ready (a .cube in the cache),
+    // with its name for the photo (encoded: a name may hold spaces) and the
+    // strength. A file that is gone or unreadable: no filter, and the reason
+    // said.
+    function lutCommand() {
+        if (filterLut === "" || !lutOn) { lutReady = false; return "lut off" }
+        var r = viewfinder.prepareLut(filterLut)
+        if (!r.ok) {
+            lutReady = false
+            viewfinder.sendCommand("# lut: " + filterLut + " not used: " + r.error)
+            lutProblem(r.error)
+            return "lut off"
+        }
+        lutReady = true
+        viewfinder.setViewLut(viewLutOn, filterLutStrength)   // the new table, drawn at once
+        var name = filterLut.replace(/\.[^.]*$/, "")
+        return "lut file=" + r.path + " strength=" + filterLutStrength + " name=" + encodeURIComponent(name)
+    }
+    // The panel's choices: kept, and sent at once when the camera runs.
+    function setFilterLut(v) {
+        filterLut = v
+        save("filterLut", v)
+        lutOn = v !== ""                         // a table chosen is on; "none", off
+        var c = lutCommand()                     // made ready (and shown) even with the camera stopped
+        if (viewfinder.running) viewfinder.sendCommand(c)
+    }
+    function setLutStrength(v) {
+        var changed = v !== filterLutStrength
+        filterLutStrength = v
+        if (changed) save("filterLutStrength", v)
+        if (!lutOn && filterLut !== "") {         // the slider turns the table on again
+            lutOn = true
+            var c = lutCommand()
+            if (viewfinder.running) viewfinder.sendCommand(c)
+            return
+        }
+        viewfinder.setViewLut(viewLutOn, v)
+        if (changed && viewfinder.running) viewfinder.sendCommand("lut strength=" + v)
+    }
+    // The filter's other effects (patch 0581): the bleach bypass and the
+    // vignette, 0..100 % each (0: off; rawfish-ir.conf [filters]
+    // filterBleach, filterVignette), applied by the CLI with the table
+    // ("fx"), shown in the viewfinder when the photo will get them.
+    property int filterBleach: 0
+    property int filterVignette: 0
+    // patch 0583: the film grain and the soft focus (filterGrain, filterSoft)
+    property int filterGrain: 0
+    property int filterSoft: 0
+    // patch 0584: the Super 8 film (filterSuper8); 0586: the light leaks
+    property int filterSuper8: 0
+    property int filterLeaks: 0
+    // patch 0589: the sepia, the toning and its toner, the split toning and
+    // its pair (filterSepia, filterTone, filterToner, filterSplit,
+    // filterPair), applied right after the table; the toners and the pairs
+    // by the CLI's names (sailfish/tones.h), shown in the panel's choices
+    property int filterSepia: 0
+    // [filters] filterAnimate (patch 0599): the moving effects -- grain,
+    // Super 8 film, light leaks -- animated in the viewfinder (1), or each
+    // frozen on the moment drawn when it was turned on (0, the default);
+    // a new moment at every turning on, either way
+    property bool filterAnimate: false
+    property int filterTone: 0
+    property string filterToner: "selenium"
+    property int filterSplit: 0
+    property string filterPair: "teal-orange"
+    readonly property var toners: ["selenium", "blue", "copper", "green", "platinum"]
+    readonly property var pairs: ["teal-orange", "blue-yellow", "purple-gold", "green-magenta"]
+    function setToner(v) { filterToner = v; save("filterToner", v); setEffectOn("tone", true) }
+    function setPair(v) { filterPair = v; save("filterPair", v); setEffectOn("split", true) }
+    // what an effect gives now: its level when it is on, else 0
+    function effectNow(key) { return effectOn(key) ? effectStrength(key) : 0 }
+    function fxCommand() {
+        return "fx bleach=" + effectNow("bleach") + " vignette=" + effectNow("vignette") + " grain=" + effectNow("grain")
+               + " soft=" + effectNow("soft") + " super8=" + effectNow("super8") + " leaks=" + effectNow("leaks")
+               + " sepia=" + effectNow("sepia") + " tone=" + effectNow("tone") + " toner=" + filterToner
+               + " split=" + effectNow("split") + " pair=" + filterPair
+               + " super8on=" + (super8On ? 1 : 0)       // its gate even at 0 % (patch 0590)
+    }
+    // the viewfinder's effects: o, an effect being chosen ({key: value}),
+    // over what they give now
+    function viewLookUpdate(o) {
+        o = o || {}
+        function v(k) { return yuvColumnsOff ? 0 : (o[k] !== undefined ? o[k] : effectNow(k)) }
+        viewfinder.setViewLook(v("bleach"), v("vignette"), v("grain"), v("soft"), v("super8"), v("leaks"), super8On && !yuvColumnsOff)
+        viewfinder.setViewTone(v("sepia"), v("tone"), filterToner, v("split"), filterPair)
+        viewfinder.setViewAnimate(filterAnimate)
+    }
+    onYuvColumnsOffChanged: viewLookUpdate()
+    // The panel's effects by their key ("lut", "bleach", "vignette"): the
+    // strength, whether it does anything, a strength chosen (kept and sent)
+    // or being chosen (the viewfinder only, while the slider moves).
+    function effectStrength(key) {
+        return key === "lut" ? filterLutStrength : key === "bleach" ? filterBleach : key === "vignette" ? filterVignette
+             : key === "grain" ? filterGrain : key === "soft" ? filterSoft : key === "super8" ? filterSuper8
+             : key === "sepia" ? filterSepia : key === "tone" ? filterTone : key === "split" ? filterSplit : filterLeaks
+    }
+    function effectOn(key) {
+        return key === "lut" ? lutOn : key === "bleach" ? bleachOn : key === "vignette" ? vignetteOn
+             : key === "grain" ? grainOn : key === "soft" ? softOn : key === "super8" ? super8On
+             : key === "sepia" ? sepiaOn : key === "tone" ? toneOn : key === "split" ? splitOn : leaksOn
+    }
+    // on and doing something (the panel's dot)
+    // Some effect of the filter applied now (our JPG, an effect on with a
+    // level, or a table chosen): the viewfinder's dot (patch 0601)
+    readonly property bool filtersActive: !yuvColumnsOff
+        && ["lut", "sepia", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"].some(effectActive)
+    function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) > 0) }   // the film: its gate even at 0 %
+    // The Super 8 film turned on brings the vignette on with it, at 40 % if
+    // its level was 0 (patch 0590), and the light leaks at 100 % (patch
+    // 0591); either can be turned off after.
+    function super8Starts() {
+        if (super8On) return
+        if (filterVignette === 0) { filterVignette = 40; save("filterVignette", 40) }
+        vignetteOn = true
+        if (filterLeaks !== 100) { filterLeaks = 100; save("filterLeaks", 100) }
+        leaksOn = true
+    }
+    // A tap on a square: the effect off, or on again at its level (the
+    // table: only when one is chosen).
+    function setEffectOn(key, on) {
+        if (key === "lut") {
+            lutOn = on && filterLut !== ""
+            var c = lutCommand()
+            if (!lutOn) viewfinder.setViewLut(false, filterLutStrength)
+            if (viewfinder.running) viewfinder.sendCommand(c)
+            return
+        }
+        if (key === "bleach") bleachOn = on
+        else if (key === "vignette") vignetteOn = on
+        else if (key === "grain") grainOn = on
+        else if (key === "soft") softOn = on
+        else if (key === "super8") { if (on) super8Starts(); super8On = on }
+        else if (key === "sepia") sepiaOn = on
+        else if (key === "tone") toneOn = on
+        else if (key === "split") splitOn = on
+        else leaksOn = on
+        viewLookUpdate()
+        if (viewfinder.running) viewfinder.sendCommand(fxCommand())
+    }
+    // A level chosen on the slider: kept, and the effect on.
+    function setEffectStrength(key, v) {
+        if (key === "lut") { setLutStrength(v); return }
+        if (key === "bleach") { filterBleach = v; save("filterBleach", v); bleachOn = true }
+        else if (key === "vignette") { filterVignette = v; save("filterVignette", v); vignetteOn = true }
+        else if (key === "grain") { filterGrain = v; save("filterGrain", v); grainOn = true }
+        else if (key === "soft") { filterSoft = v; save("filterSoft", v); softOn = true }
+        else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8Starts(); super8On = true }
+        else if (key === "sepia") { filterSepia = v; save("filterSepia", v); sepiaOn = true }
+        else if (key === "tone") { filterTone = v; save("filterTone", v); toneOn = true }
+        else if (key === "split") { filterSplit = v; save("filterSplit", v); splitOn = true }
+        else { filterLeaks = v; save("filterLeaks", v); leaksOn = true }
+        viewLookUpdate()
+        if (viewfinder.running) viewfinder.sendCommand(fxCommand())
+    }
+    function previewEffectStrength(key, v) {
+        if (key === "lut") previewLutStrength(v)
+        else { var o = {}; o[key] = v; viewLookUpdate(o) }
+    }
     // This camera's choice, from the file (anything but 0 or 1: its default).
     function lensFixLoad() {
         var v = currentCamera !== "" ? String(viewfinder.setting(lensFixConfKey(currentCamera), "default")).trim() : "default"
@@ -162,6 +363,7 @@ Item {
     // more. Set by the camera page; rawfish-ir.conf 0 brings a handle back.
     property bool menuDiscovered: false            // the menu opened once
     property bool galleryDiscovered: false         // the gallery reached once
+    property bool filtersDiscovered: false         // the filters' panel opened once
     property int stackDenoise: 1                   // stack: frames multiplied then divided out (1, 2, 4)
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
     property string snapSize: ""                   // snap's JPEG size (WxH listed by the camera); "" = the largest 4:3 <= 5 Mpx
@@ -410,6 +612,23 @@ Item {
         stackDenoise = pick("stackDenoise", "1", ["1", "2", "4"]) * 1
         menuDiscovered = num("menuDiscovered", 0, 0, 1) === 1
         galleryDiscovered = num("galleryDiscovered", 0, 0, 1) === 1
+        filtersDiscovered = num("filtersDiscovered", 0, 0, 1) === 1
+        filterLut = String(viewfinder.setting("filterLut", "")).trim()
+        filterLutStrength = num("filterLutStrength", 100, 0, 100)
+        filterBleach = num("filterBleach", 0, 0, 100)
+        filterVignette = num("filterVignette", 0, 0, 100)
+        filterGrain = num("filterGrain", 0, 0, 100)
+        filterSoft = num("filterSoft", 0, 0, 100)
+        filterSuper8 = num("filterSuper8", 0, 0, 100)
+        filterLeaks = num("filterLeaks", 0, 0, 100)
+        filterSepia = num("filterSepia", 0, 0, 100)
+        filterAnimate = num("filterAnimate", 0, 0, 1) === 1
+        filterTone = num("filterTone", 0, 0, 100)
+        filterToner = pick("filterToner", "selenium", toners)
+        filterSplit = num("filterSplit", 0, 0, 100)
+        filterPair = pick("filterPair", "teal-orange", pairs)
+        viewLookUpdate()
+        lutRefresh()
         gridOn = num("gridOn", 0, 0, 1) === 1
         lensFixLoad()                              // the lens fix: this camera's (per camera)
         levelRoll0 = num("levelRoll0", 0, -45, 45)
@@ -572,6 +791,8 @@ Item {
         viewfinder.sendCommand("preview " + noiseModes[previewNoiseIndex] + " " + edgeModes[previewEdgeIndex])
         viewfinder.sendCommand("shading balance=" + shadingPivot + " strength=" + shadingStrength + " maxgain=" + shadingMaxGain)
         viewfinder.sendCommand(lensFixCommand())
+        viewfinder.sendCommand(lutCommand())
+        viewfinder.sendCommand(fxCommand())
         // A measured white first: it is the base the mode and the shifts keep.
         // This camera's own if it has one, else the offset of a white measured
         // on another camera (see wbFixedMap). A new session starts with

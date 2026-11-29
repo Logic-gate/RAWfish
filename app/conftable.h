@@ -60,9 +60,10 @@ static const char *const k_conf_head =
         "\n"
         "The sections (in this file in a reading order): [menu] the camera menu's\n"
         "choices, [shooting] how a photo is taken, [viewfinder], [white_balance],\n"
-        "[lens_shading], [kept] the values kept for a manual start, [advanced] tests\n"
-        "and diagnostics, [internal] the app's own bookkeeping, and one [camera_N] per\n"
-        "camera for our JPG's processing and the lens fix (see the end).\n"
+        "[lens_shading], [filters] the filter on our JPG, [kept] the values kept for\n"
+        "a manual start, [advanced] tests and diagnostics, [internal] the app's own\n"
+        "bookkeeping, and one [camera_N] per camera for our JPG's processing and the\n"
+        "lens fix (see the end).\n"
         "\n"
         "Settings NOT in this file (dconf, from Settings > Apps > RAWfish-ir):\n"
         "  /apps/rawfish-ir/menu/startMode     last | simple | advanced   mode at start\n"
@@ -87,6 +88,8 @@ static const conf_section_t k_conf_sections[] = {
         "--- White balance (the deck's ± and readouts) ------------------------------\n" },
     { "lens_shading",
         "--- Lens shading (vignetting) in the DNG -------------------------------------\n" },
+    { "filters",
+        "--- The filter: a look applied to our JPG (docs/FILTERS.md) -------------------\n" },
     { "kept",
         "--- Kept for \"Start in manual focus and exposure\" --------------------------\n" },
     { "advanced",
@@ -248,6 +251,68 @@ static const conf_key_t k_conf_keys[] = {
     { "lens_shading", "shadingMaxGain", "5", "range:1..8",
         "The largest gain allowed (more amplifies the corners' noise).\n"
         "                                              range 1..8              default 5\n" },
+    /* [filters] */
+    { "filters", "filterLut", "", "any",
+        "The filter's colour table (a LUT): the name of a file in\n"
+        "~/.config/com.rawfish/rawfish-ir/luts/, a .cube or a Hald CLUT .png made\n"
+        "in another program (GIMP, darktable, Affinity Photo...), applied to our\n"
+        "JPG just before it is compressed; not to snap, the camera's JPEG or the\n"
+        "DNG. \"\" = none. A file that is gone or cannot be read: no filter.\n"
+        "                                              e.g. polaroid.cube      default \"\"\n" },
+    { "filters", "filterBleach", "0", "range:0..100",
+        "The filter's bleach bypass (the film process that skips the bleach: colours\n"
+        "muted, contrast harder), 0 off .. 100 full, applied to our JPG after the\n"
+        "colour table.                                 range 0..100            default 0\n" },
+    { "filters", "filterVignette", "0", "range:0..100",
+        "The filter's vignette: the picture darker towards its edges, the corners\n"
+        "down to 1 - 0.8 x the strength; 0 off .. 100 full.\n"
+        "                                              range 0..100            default 0\n" },
+    { "filters", "filterGrain", "0", "range:0..100",
+        "The filter's film grain: a fine random grain, most in the mid tones (in\n"
+        "the viewfinder a new pattern held at each turning on; each photo has its\n"
+        "own); 0 off .. 100 full.\n"
+        "                                              range 0..100            default 0\n" },
+    { "filters", "filterSoft", "0", "range:0..100",
+        "The filter's soft focus: the picture slightly blurred, as by an old lens;\n"
+        "0 off .. 100 full.                            range 0..100            default 0\n" },
+    { "filters", "filterSuper8", "0", "range:0..100",
+        "The filter's Super 8 film: its colours, a flicker, a coarse grain, passing\n"
+        "scratches, now and then dust or a hair, the gate's black frame; in the\n"
+        "viewfinder a new moment held at each turning on, the photo as the\n"
+        "viewfinder. 0 .. 100 full; turned on, its gate shows at 0.\n"
+        "                                              range 0..100            default 0\n" },
+    { "filters", "filterLeaks", "0", "range:0..100",
+        "The filter's light leaks: warm glows coming in from an edge, as light\n"
+        "getting into an old camera; in the viewfinder a new moment held at each\n"
+        "turning on, the photo as the viewfinder. 0 off .. 100 full.\n"
+        "                                              range 0..100            default 0\n" },
+    { "filters", "filterAnimate", "0", "range:0..1",
+        "The filter's moving effects in the viewfinder (grain, Super 8 film, light\n"
+        "leaks): 0 frozen, each on the moment drawn when it was turned on (a new\n"
+        "one at every turning on); 1 animated, a new frame at every camera frame.\n"
+        "The photo shows what the viewfinder shows.     range 0..1              default 0\n" },
+    { "filters", "filterSepia", "0", "range:0..100",
+        "The filter's sepia: the picture in black and white, toned brown as an old\n"
+        "print, right after the colour table. 0 off .. 100 full.\n"
+        "                                              range 0..100            default 0\n" },
+    { "filters", "filterTone", "0", "range:0..100",
+        "The filter's toning: the picture in black and white, toned with the toner\n"
+        "of filterToner, right after the sepia. 0 off .. 100 full.\n"
+        "                                              range 0..100            default 0\n" },
+    { "filters", "filterToner", "selenium", "list:selenium,blue,copper,green,platinum",
+        "The toning's toner: selenium (a cool purple-brown), blue (cyanotype),\n"
+        "copper (red-brown), green, platinum (a warm, faint neutral).\n"
+        "                                              e.g. blue               default selenium\n" },
+    { "filters", "filterSplit", "0", "range:0..100",
+        "The filter's split toning: the picture kept in colour, its shadows pushed\n"
+        "towards one hue and its light parts towards another (filterPair), right\n"
+        "after the toning. 0 off .. 100 full.          range 0..100            default 0\n" },
+    { "filters", "filterPair", "teal-orange", "list:teal-orange,blue-yellow,purple-gold,green-magenta",
+        "The split toning's hues, shadows-lights.      e.g. blue-yellow        default teal-orange\n" },
+    { "filters", "filterLutStrength", "100", "range:0..100",
+        "How much of the colour table's change is applied: 100 the table's colours,\n"
+        "50 half way between the photo's and the table's, 0 none (the filters'\n"
+        "panel's slider).                              range 0..100            default 100\n" },
     /* [kept] */
     { "kept", "lastFocusD", NULL, "range:0..100",
         "Saved when the app goes to the background or closes; leave them (absent\n"
@@ -347,6 +412,11 @@ static const conf_key_t k_conf_keys[] = {
         "The menu's swipe handle: an arrow at the top of the image, \"swipe\" and\n"
         "\"menu\" in turn, shown until the menu has been opened once (then 1).\n"
         "0 shows the handle again.\n"
+        "                                              values: 0, 1            default 0\n" },
+    { "internal", "filtersDiscovered", "0", "list:0,1",
+        "The filters' panel's swipe handle: an arrow at the right of the image,\n"
+        "\"swipe\" and \"filters\" in turn, shown until the panel has been opened\n"
+        "once (then 1). 0 shows the handle again.\n"
         "                                              values: 0, 1            default 0\n" },
     { "internal", "galleryDiscovered", "0", "list:0,1",
         "The gallery's swipe handle: an arrow at the left of the image, \"swipe\"\n"

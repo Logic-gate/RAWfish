@@ -15,6 +15,26 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters (patch 0603; built on a branch, patches 0571-0601;
+  docs/FILTERS.md): looks for our JPG, shown in the viewfinder as the
+  photo will get them. A swipe from right to left inside the image pulls
+  in the filters' panel: small squares for the effects, a tap turning one
+  on or off, and a vertical strength slider (a swipe to the right leaves
+  only the slider at the image's edge, another closes it). The effects:
+  a colour table of yours (`.cube` or Hald CLUT `.png` files in
+  ~/.config/com.rawfish/rawfish-ir/luts/; three examples are put there:
+  desaturate, oversaturate and a neutral Hald to start one's own from),
+  sepia, toning (selenium, blue, copper, green, platinum), split toning
+  (four pairs of hues), bleach bypass, vignette, film grain, soft focus, a
+  Super 8 film (its colours, flicker, grain, scratches, dust, a hair, the
+  gate's frame; vertical as the photo is held) and light leaks. The
+  grain, the Super 8 film and the leaks are held still in the viewfinder,
+  a new moment each time they are turned on, and the photo shows what the
+  viewfinder showed. A small dot at the image's top-right corner while a
+  filter is on. The effects start off at each start of the app, their
+  levels kept; the photo's description (and, with the detailed log, its
+  file name) names them. Only our JPG: not snap, the camera's JPEG or a
+  DNG. The CLI: `lut` and `fx` commands (-h).
 - Lens fix: measured lens profiles for the Xperia XA2's two cameras and
   the Xperia 10 II's four, with a new device profile for the 10 II (its
   models, camera order, no notch); the JP2's 18 mm measured again (33
