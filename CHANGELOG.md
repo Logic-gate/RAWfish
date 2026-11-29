@@ -15,6 +15,11 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Lens fix: measured lens profiles for the Xperia XA2's two cameras and
+  the Xperia 10 II's four, with a new device profile for the 10 II (its
+  models, camera order, no notch); the JP2's 18 mm measured again (33
+  photos, 3.8 px RMS). By Matko Jun (GitHub PR #44, patch 0595). The Lens
+  fix column now shows on those phones, off by default.
 - Menu: the settings band reopens where it was left (while the app runs),
   no longer on its left end (patch 0575).
 - Texts: a long name at the top of the menu (the value under the finger)
@@ -44,14 +49,16 @@ repository). Newest first.
   0563).
 - The lens distortion fix, by Matko Jun (GitHub PR #43, patch 0561).
   Straight lines stay straight (docs/LENS-DISTORTION.md): a new column of
-  the pull-down menu, "Lens fix" (off by default), corrects the lens
-  distortion in the viewfinder and in every JPG, with the camera's measured
-  lens profile. It shows most on the JP2's 18 mm, whose edges and corners
-  bend strongly; the 26 mm and the front camera bend less. The three
-  cameras of the JP2 are measured; on a camera without a profile nothing
-  is corrected, and the menu says so; on a phone with none (the Xperia
-  XA2 and 10 III today) the column is not shown. DNGs are never
-  touched. The picture is cropped by 1 to 2 % (no empty corners), the
+  the pull-down menu, "Lens fix" (on by default on the JP2's 18 mm, off
+  elsewhere: patch 0563 above), corrects the lens distortion in the
+  viewfinder and in every JPG, with the camera's measured lens profile. It
+  shows most on the JP2's 18 mm, whose edges and corners bend strongly;
+  the 26 mm and the front camera bend less. Measured: the
+  JP2's three cameras, the Xperia XA2's two and the Xperia 10 II's four
+  (with a new device profile for the 10 II); on a camera without a
+  profile nothing is corrected, and the menu says so; on a phone with
+  none (the Xperia 10 III today) the column is not shown. DNGs are never
+  touched. The picture is cropped by 1 to 3 % (no empty corners), the
   viewfinder showing exactly what the photo will; a touch on the corrected
   viewfinder focuses where the finger is.
 - How each photo is corrected: our JPG after the merge and the noise

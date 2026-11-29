@@ -1,0 +1,32 @@
+{
+  "name": "Sony Xperia 10 II",
+  "_comment": "Shipped device profile (docs/DEVICE-PROFILES.md). A key in your own override-hal.json replaces the same key here.",
+  "match": {
+    "make": "Sony",
+    "models": [
+      "Xperia 10 II",
+      "XQ-AU51",
+      "XQ-AU52"
+    ]
+  },
+  "camera_order": ["0", "3", "2", "1"],
+  "notch": false,
+  "cameras": [
+    {
+      "camera_id": "0",
+      "distortion_file": "distortion_sony-xperia-10-ii_cam0.json"
+    },
+    {
+      "camera_id": "1",
+      "distortion_file": "distortion_sony-xperia-10-ii_cam1.json"
+    },
+    {
+      "camera_id": "2",
+      "distortion_file": "distortion_sony-xperia-10-ii_cam2.json"
+    },
+    {
+      "camera_id": "3",
+      "distortion_file": "distortion_sony-xperia-10-ii_cam3.json"
+    }
+  ]
+}
