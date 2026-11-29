@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters: a tap on a square that is not the chosen one chooses it (its
+  slider shown) and turns it on if it was off, but never off: a second tap
+  turns it off. The Super 8 film can be reached again without being turned
+  off and on, which reset the effects it brings (patch 0623).
 - Filters: turning the Super 8 film on sets the grain (3200, 60 %), the
   light leaks (100 %), the soft focus (50 %) and the vignette (80 %); the
   film has no grain of its own any more. The viewfinder lost the soft

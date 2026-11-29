@@ -105,10 +105,13 @@ until it is closed). A swipe to the left (on the
 slider, or on the image) brings it out again. A tap outside the open panel
 leaves the slider alone.
 
-**On and off** (patches 0585, 0591): a tap on a square turns its effect
-off when it is on -- at the first tap, whether that square was the chosen
-one or not -- and on again at its level when it is off; the square becomes
-the chosen one either way; moving the slider turns the chosen effect on; choosing a
+**On and off** (patches 0585, 0623): a tap on a square that is not the
+chosen one makes it the chosen one (its slider shown) and turns its effect
+on at its level if it was off -- never off, so an effect can be reached
+again to change its level (from patch 0591 the first tap turned it off:
+the Super 8 film could then only be reached by turning it off, and turning
+it on again reset the effects it brings); a tap on the chosen square turns
+its effect off, or on again; moving the slider turns the chosen effect on; choosing a
 table turns Colour on, "none" off. The dot marks the effects that are on.
 Each start of the app begins with **every effect off**, their levels kept
 (the table chosen, the strengths: `rawfish-ir.conf`); the on/off state is

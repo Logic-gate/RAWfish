@@ -19,9 +19,12 @@
  * strip, or on the image) brings it out to full. A tap outside the full
  * panel takes it to the strip.
  *
- * A tap on a square turns its effect off when it is on -- at the first tap,
- * whether the square was the chosen one or not (patch 0591) -- and on when
- * it is off; the square becomes the chosen one either way. Moving the
+ * A tap on a square that is not the chosen one makes it the chosen one
+ * (its slider shown) and turns its effect on if it was off, never off
+ * (patch 0623: from patch 0591 the first tap turned an effect off, so the
+ * Super 8 film could not be reached again without turning it off, and
+ * turning it on again reset the effects it brings); a tap on the chosen
+ * square turns its effect off, or on. Moving the
  * slider turns the chosen one on. Each start of the app begins with every effect off, their levels
  * kept (patch 0585).
  *
@@ -216,15 +219,16 @@ Item {
                         onPositionChanged: { var p = squareArea.mapToItem(fp, mouse.x, mouse.y); fp.swipeMove(squareArea, p.x, p.y, false) }
                         onReleased: if (swiped) fp.release()
                         onCanceled: if (swiped) fp.settle(fp.rest)
-                        // a tap on a square: its effect off if it was on, at
-                        // the first tap, chosen or not (patch 0591); on if
-                        // it was off. The square is chosen either way (its
-                        // slider shown); its level stays as it was.
+                        // a tap on a square: not the chosen one, it becomes
+                        // chosen (its slider shown) and its effect on if it
+                        // was off, never off (patch 0623); the chosen one:
+                        // its effect off, or on. Its level stays as it was.
                         onClicked: {
                             if (swiped || !fp.menu) return
-                            var on = !fp.menu.effectOn(modelData.key)
+                            var wasOn = fp.menu.effectOn(modelData.key)
+                            var on = chosen ? !wasOn : true
                             fp.effect = modelData.key
-                            fp.menu.setEffectOn(modelData.key, on)
+                            if (on !== wasOn) fp.menu.setEffectOn(modelData.key, on)
                         }
                         Rectangle {
                             anchors.fill: parent; radius: Theme.paddingSmall
