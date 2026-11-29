@@ -90,7 +90,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The picture in black and white, toned as a print in a toner bath:</source>
+        <source>Black and white, toned as an old print:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -102,7 +102,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The picture kept in colour, its shadows tinted one way and its light parts another:</source>
+        <source>Shadows tinted one way, highlights another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -150,7 +150,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Light that got into an old camera: warm glows coming in from an edge. A new moment each time it is turned on, held still; the photo shows them as the viewfinder does.</source>
+        <source>Warm glows from an edge, as light in an old camera. A new moment at each turning on, kept in the photo.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -162,7 +162,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>A Super 8 film: its colours, a flicker, scratches, now and then dust or a hair, in the gate's frame. Turning it on also sets a coarse grain (3200, 60 %), the light leaks, the soft focus (50 %) and the vignette (80 %). A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
+        <source>Its colours, flicker, scratches, dust or a hair, in the gate's frame. Turning it on also sets grain, leaks, soft focus and vignette. A new moment at each turning on, kept in the photo.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -174,7 +174,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Grains as a film has them: faint in the blacks, a little coloured on a coloured picture, the picture under a coarse grain softer. A new pattern each time it is turned on, held still. Its size, as a film's speed:</source>
+        <source>Grain as on film, faint in the blacks, the picture softer beneath. A new pattern at each turning on. Its size, as a film's speed:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -186,7 +186,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>An old lens's softness: the picture slightly blurred, its outlines kept faintly.</source>
+        <source>An old lens's softness.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -198,7 +198,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The film process that skips the bleach: colours muted, contrast harder, the light parts brighter and the dark ones deeper.</source>
+        <source>A film developed without bleach: muted colours, harder contrast.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -206,7 +206,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The picture darker towards its edges: nothing near the centre, the corners darkest.</source>
+        <source>Darker edges, the corners darkest.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

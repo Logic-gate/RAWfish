@@ -64,21 +64,21 @@ Item {
     readonly property var allEffects: [
         { key: "lut", word: qsTr("Colour"), name: qsTr("Colour table (LUT)"), what: "" },
         { key: "tone", word: qsTr("Toning"), name: qsTr("Toning"),
-          what: qsTr("The picture in black and white, toned as a print in a toner bath:") },
+          what: qsTr("Black and white, toned as an old print:") },
         { key: "split", word: qsTr("Split"), name: qsTr("Split toning"),
-          what: qsTr("The picture kept in colour, its shadows tinted one way and its light parts another:") },
+          what: qsTr("Shadows tinted one way, highlights another:") },
         { key: "bleach", word: qsTr("Bleach"), name: qsTr("Bleach bypass"),
-          what: qsTr("The film process that skips the bleach: colours muted, contrast harder, the light parts brighter and the dark ones deeper.") },
+          what: qsTr("A film developed without bleach: muted colours, harder contrast.") },
         { key: "vignette", word: qsTr("Vignette"), name: qsTr("Vignette"),
-          what: qsTr("The picture darker towards its edges: nothing near the centre, the corners darkest.") },
+          what: qsTr("Darker edges, the corners darkest.") },
         { key: "grain", word: qsTr("Grain"), name: qsTr("Film grain"),
-          what: qsTr("Grains as a film has them: faint in the blacks, a little coloured on a coloured picture, the picture under a coarse grain softer. A new pattern each time it is turned on, held still. Its size, as a film's speed:") },
+          what: qsTr("Grain as on film, faint in the blacks, the picture softer beneath. A new pattern at each turning on. Its size, as a film's speed:") },
         { key: "soft", word: qsTr("Soft"), name: qsTr("Soft focus"),
-          what: qsTr("An old lens's softness: the picture slightly blurred, its outlines kept faintly.") },
+          what: qsTr("An old lens's softness.") },
         { key: "super8", word: qsTr("Super 8"), name: qsTr("Super 8 film"),
-          what: qsTr("A Super 8 film: its colours, a flicker, scratches, now and then dust or a hair, in the gate's frame. Turning it on also sets a coarse grain (3200, 60 %), the light leaks, the soft focus (50 %) and the vignette (80 %). A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.") },
+          what: qsTr("Its colours, flicker, scratches, dust or a hair, in the gate's frame. Turning it on also sets grain, leaks, soft focus and vignette. A new moment at each turning on, kept in the photo.") },
         { key: "leaks", word: qsTr("Leaks"), name: qsTr("Light leaks"),
-          what: qsTr("Light that got into an old camera: warm glows coming in from an edge. A new moment each time it is turned on, held still; the photo shows them as the viewfinder does.") }
+          what: qsTr("Warm glows from an edge, as light in an old camera. A new moment at each turning on, kept in the photo.") }
     ]
     // the toners' and the pairs' names, shown
     function kindLabel(k) {

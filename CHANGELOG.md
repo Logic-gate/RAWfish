@@ -15,6 +15,7 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.11-557 (patches 0559–)
+- Filters: the panel's descriptions of the effects shortened (patch 0633).
 - Our JPG on the JP2's 26 mm: the colour shading and vignetting fix. The
   camera leaves a red centre (+11 to +19 % red, fading out by half the
   radius), slightly green edges, and corners at 57 % of the centre's

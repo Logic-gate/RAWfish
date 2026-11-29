@@ -89,8 +89,8 @@
         <translation>Virage</translation>
     </message>
     <message>
-        <source>The picture in black and white, toned as a print in a toner bath:</source>
-        <translation>L'image en noir et blanc, virée comme un tirage dans un bain de virage :</translation>
+        <source>Black and white, toned as an old print:</source>
+        <translation>Noir et blanc, viré comme un vieux tirage :</translation>
     </message>
     <message>
         <source>Split</source>
@@ -101,8 +101,8 @@
         <translation>Virage partagé</translation>
     </message>
     <message>
-        <source>The picture kept in colour, its shadows tinted one way and its light parts another:</source>
-        <translation>L'image gardée en couleur, ses ombres teintées d'un côté et ses hautes lumières de l'autre :</translation>
+        <source>Shadows tinted one way, highlights another:</source>
+        <translation>Ombres teintées d'un côté, hautes lumières de l'autre :</translation>
     </message>
     <message>
         <source>Selenium</source>
@@ -149,8 +149,8 @@
         <translation>Fuites de lumière</translation>
     </message>
     <message>
-        <source>Light that got into an old camera: warm glows coming in from an edge. A new moment each time it is turned on, held still; the photo shows them as the viewfinder does.</source>
-        <translation>La lumière entrée dans un vieil appareil : des lueurs chaudes venues d'un bord. Un nouvel instant à chaque activation, figé ; la photo les montre comme le viseur.</translation>
+        <source>Warm glows from an edge, as light in an old camera. A new moment at each turning on, kept in the photo.</source>
+        <translation>Des lueurs chaudes venues d'un bord, comme dans un vieil appareil. Un nouvel instant à chaque activation, gardé sur la photo.</translation>
     </message>
     <message>
         <source>Super 8</source>
@@ -161,8 +161,8 @@
         <translation>Film Super 8</translation>
     </message>
     <message>
-        <source>A Super 8 film: its colours, a flicker, scratches, now and then dust or a hair, in the gate's frame. Turning it on also sets a coarse grain (3200, 60 %), the light leaks, the soft focus (50 %) and the vignette (80 %). A new moment each time it is turned on, held still; the photo shows what the viewfinder shows.</source>
-        <translation>Un film Super 8 : ses couleurs, un scintillement, des rayures, de temps en temps une poussière ou un poil, dans le cadre de la fenêtre. L’activer règle aussi un grain grossier (3200, 60 %), les fuites de lumière, le flou léger (50 %) et le vignettage (80 %). Un nouvel instant à chaque activation, figé ; la photo montre ce que montre le viseur.</translation>
+        <source>Its colours, flicker, scratches, dust or a hair, in the gate's frame. Turning it on also sets grain, leaks, soft focus and vignette. A new moment at each turning on, kept in the photo.</source>
+        <translation>Ses couleurs, son scintillement, des rayures, une poussière ou un poil, dans le cadre de la fenêtre. L'activer règle aussi grain, fuites, flou et vignettage. Un nouvel instant à chaque activation, gardé sur la photo.</translation>
     </message>
     <message>
         <source>Grain</source>
@@ -173,8 +173,8 @@
         <translation>Grain de film</translation>
     </message>
     <message>
-        <source>Grains as a film has them: faint in the blacks, a little coloured on a coloured picture, the picture under a coarse grain softer. A new pattern each time it is turned on, held still. Its size, as a film's speed:</source>
-        <translation>Un grain comme celui d'un film : discret dans les noirs, un peu coloré sur une image en couleur, l'image un peu adoucie sous un gros grain. Un nouveau motif à chaque activation, figé. Sa taille, comme la sensibilité d'un film :</translation>
+        <source>Grain as on film, faint in the blacks, the picture softer beneath. A new pattern at each turning on. Its size, as a film's speed:</source>
+        <translation>Un grain de film, discret dans les noirs, l'image adoucie dessous. Un nouveau motif à chaque activation. Sa taille, comme la sensibilité d'un film :</translation>
     </message>
     <message>
         <source>Soft</source>
@@ -185,8 +185,8 @@
         <translation>Flou léger</translation>
     </message>
     <message>
-        <source>An old lens's softness: the picture slightly blurred, its outlines kept faintly.</source>
-        <translation>La douceur d'un vieil objectif : l'image un peu floue, ses contours encore discrets.</translation>
+        <source>An old lens's softness.</source>
+        <translation>La douceur d'un vieil objectif.</translation>
     </message>
     <message>
         <source>Bleach</source>
@@ -197,16 +197,16 @@
         <translation>Sans blanchiment (bleach bypass)</translation>
     </message>
     <message>
-        <source>The film process that skips the bleach: colours muted, contrast harder, the light parts brighter and the dark ones deeper.</source>
-        <translation>Le traitement du film sans blanchiment : couleurs éteintes, contraste plus dur, clairs plus clairs et sombres plus profonds.</translation>
+        <source>A film developed without bleach: muted colours, harder contrast.</source>
+        <translation>Un film développé sans blanchiment : couleurs éteintes, contraste plus dur.</translation>
     </message>
     <message>
         <source>Vignette</source>
         <translation>Vignettage</translation>
     </message>
     <message>
-        <source>The picture darker towards its edges: nothing near the centre, the corners darkest.</source>
-        <translation>L'image assombrie vers ses bords : rien près du centre, les coins les plus sombres.</translation>
+        <source>Darker edges, the corners darkest.</source>
+        <translation>Bords assombris, les coins le plus.</translation>
     </message>
     <message>
         <source>Colour</source>
