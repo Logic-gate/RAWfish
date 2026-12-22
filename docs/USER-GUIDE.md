@@ -101,7 +101,8 @@ Under a scene, the camera drives the exposure.
 ## Focus
 
 One mode: the camera starts in **auto**, and you take the focus over
-whenever you like.
+whenever you like. Changing camera always goes back to **auto**: a
+distance does not mean the same on another lens.
 
 | FOCUS shows | Without a touch | A touch | The volume keys |
 |---|---|---|---|

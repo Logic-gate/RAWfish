@@ -685,8 +685,8 @@ ApplicationWindow {
             // Kept across an engine restart: the manual focus distance and the
             // reference point (the circle). Both live in the engine's process;
             // a restarted engine gets them back once its capabilities are in.
-            // On another camera the distance is not carried (another lens, its
-            // own range: the mode stays, the distance starts afresh); the
+            // On another camera the focus goes back to automatic (patch 0649,
+            // onCameraIdChanged: a distance is not carried to another lens); the
             // circle's point is carried through the focal lengths' ratio, if it
             // stays in the field.
             property real keptDiopters: -1
@@ -1084,8 +1084,9 @@ ApplicationWindow {
             // "fixed focus") and its only AF mode is "off". A manual focus, a
             // search or a distance mean nothing there. So on such a camera the
             // focus is the automatic one, the FOCUS button says "fixed" and is
-            // greyed. A manual focus chosen on another camera is remembered and
-            // comes back when a camera with a focus is in use again.
+            // greyed. (Any change of camera starts in automatic focus, patch
+            // 0649: onCameraIdChanged; fixedSavedManual only covers the caps
+            // of the same camera arriving late.)
             // (Unknown caps -- before the first ones -- count as "has a focus".)
             readonly property bool fixedFocus: viewfinder.caps.min_focus_diopters !== undefined && viewfinder.caps.min_focus_diopters <= 0
             property bool fixedSavedManual: false
@@ -1292,7 +1293,15 @@ ApplicationWindow {
                 // to 0.3.7 the size was forgotten here: a 50 MP chosen on
                 // camera 0 was lost on a visit to another camera. Up to ui 156
                 // setSize("") restarted a second time: two starts per switch.)
+                // Another camera starts in automatic focus (patch 0649): a
+                // manual focus is not carried, since a distance does not mean
+                // the same on another lens (their calibrations are not
+                // reliable enough), and a fixed lens's saved one is dropped.
                 onCameraIdChanged: {
+                    page.fixedSavedManual = false
+                    if (page.flashSaved) page.flashSaved.focusManual = false
+                    page.keptDiopters = -1
+                    if (page.focusMode !== "cont") page.focusMode = "cont"
                     var sz = settingsMenu.sizeForCamera(viewfinder.cameraId)
                     settingsMenu.captureSize = sz; settingsMenu.save("captureSize", sz)
                     if (sz === "") viewfinder.captureSize = Qt.size(0, 0)

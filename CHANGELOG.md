@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- Focus: changing camera always goes back to automatic focus (patch
+  0649). A manual focus stayed manual, at 1 m on the new lens (its
+  distance was not carried), and one left on the way through the selfie
+  came back on the next camera. docs/USER-GUIDE.md "Focus".
 - Filters: turning the Super 8 film off turns off with it the grain, the
   light leaks, the soft focus and the vignette, whatever their state
   before the film; their levels are kept (patch 0647). docs/FILTERS.md.
