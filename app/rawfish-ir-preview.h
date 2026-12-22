@@ -470,6 +470,10 @@ signals:
     /* awb: the camera's automatic white at the time of the measure ("R,Ge,Go,B"),
      * to carry the measured white to another camera as an offset (0.3.8). */
     void wbPicked(bool ok, const QString &gains, const QString &why, const QString &awb);
+    /* A camera was opened: its default white from the device profile
+     * ("wbbase" event; warmth and tint, % each), to be answered with the
+     * user's (Settings) by "colourfix base W T". */
+    void wbBaseDefault(const QString &camera, int warmth, int tint);
     /* The lens-shading calibration (engine 'shading calibrate'): its
      * progress (captures done / total), the exposure it settled on, and
      * its outcome (the file written, or why it failed). */

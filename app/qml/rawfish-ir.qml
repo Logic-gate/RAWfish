@@ -63,6 +63,18 @@ ApplicationWindow {
         property bool showScenes: false              // scenes in the camera menu
         property bool processingColumns: false       // the JPG processing columns in the camera menu
         property bool startManual: false             // start in manual focus + exposure
+        property bool zebraAtStart: true             // the zebra on at the start
+        property bool peakingAtStart: true           // the focus peaking on at the start
+    }
+    // Each camera's white (Settings > Apps > RAWfish-ir): its warmth and tint,
+    // % each, keys warmth_<ID> and tint_<ID>; set_<ID> once they hold a value
+    // (seeded from the device profile's default the first time the camera
+    // opens, "wbbase"). cameras: the cameras seen, for the Settings page to
+    // list ([{"id","facing","mm"}], written here as each one opens).
+    ConfigurationGroup {
+        id: wbConf
+        path: "/apps/rawfish-ir/wb"
+        property string cameras: "[]"
     }
     ConfigurationGroup {
         id: deviceConf
@@ -538,7 +550,7 @@ ApplicationWindow {
             property string fineShown: ""
             property string fineText: ""
             function fineWb(what, d) {
-                if (what === "warmth") { settingsMenu.stepWarmth(d); page.fineText = (d > 0 ? "+" : "−") + (5 * settingsMenu.fineWarmthStep) + "%" }
+                if (what === "warmth") { settingsMenu.stepWarmth(d); page.fineText = (d > 0 ? "+" : "−") + settingsMenu.fineWarmthStep + "%" }
                 else { settingsMenu.stepTint(d); page.fineText = (d > 0 ? "+" : "−") + settingsMenu.fineTintStep + "%" }
                 page.pickMessage = false
                 page.fineShown = what
@@ -601,7 +613,7 @@ ApplicationWindow {
             // white the count starts again from it (the pick resets the shift
             // and the tint), and steps from there show as usual. "Tmp" is
             // short so as not to overlap the wheel beside it.
-            readonly property string warmthOffset: (settingsMenu.wbShift === 0 ? "0" : (settingsMenu.wbShift > 0 ? "+" : "−") + Math.abs(5 * settingsMenu.wbShift)) + "% " + qsTr("Tmp")
+            readonly property string warmthOffset: (settingsMenu.wbShift === 0 ? "0" : (settingsMenu.wbShift > 0 ? "+" : "−") + Math.abs(settingsMenu.wbShift)) + "% " + qsTr("Tmp")
             readonly property string tintOffset: (settingsMenu.tint === 0 ? "0" : (settingsMenu.tint > 0 ? "+" : "−") + Math.abs(settingsMenu.tint)) + "% " + qsTr("tint")
             // Orange when warmer than the camera's white, blue when cooler;
             // magenta when tinted that way, green the other; a measured white
@@ -1199,6 +1211,58 @@ ApplicationWindow {
                 }
                 if (backs.length > 1) viewfinder.cameraId = backs[(backs.indexOf(cur)+1) % backs.length]
             }
+            // Each camera's white (Settings page; wbConf): at each camera
+            // open the engine gives the device profile's default ("wbbase");
+            // the first time a camera opens, that default becomes its setting
+            // (so the page shows it), and the setting is sent back
+            // ("colourfix base W T": our JPG, the viewfinder, the DNG's
+            // as-shot white; the camera's automatic white keeps running).
+            // The interface's own warmth and tint shifts (the +/- buttons)
+            // start from zero on top of it.
+            // (From the event the engine is up, even before its first frame.)
+            // Not set (the Settings page's reset): the profile's default
+            // ("colourfix base off"), seeded again at the camera's next open.
+            function sendCameraWhite(id) {
+                if (id === "") return
+                if (!wbConf.value("set_" + id, false)) { viewfinder.sendCommand("colourfix base off"); return }
+                var w = Math.max(-50, Math.min(50, Number(wbConf.value("warmth_" + id, 0)) || 0))
+                var t = Math.max(-50, Math.min(50, Number(wbConf.value("tint_" + id, 0)) || 0))
+                viewfinder.sendCommand("colourfix base " + Math.round(w) + " " + Math.round(t))
+            }
+            Connections {
+                target: viewfinder
+                onWbBaseDefault: {
+                    if (!wbConf.value("set_" + camera, false)) {
+                        wbConf.setValue("warmth_" + camera, warmth)
+                        wbConf.setValue("tint_" + camera, tint)
+                        wbConf.setValue("set_" + camera, true)
+                    }
+                    page.sendCameraWhite(camera)
+                }
+            }
+            // Settings changed while the app was away: sent again on return.
+            Connections {
+                target: Qt.application
+                onActiveChanged: if (Qt.application.active && viewfinder.running) page.sendCameraWhite(viewfinder.cameraId)
+            }
+            // The open camera in the Settings page's list (its facing and
+            // focal length, for the page to name it).
+            function noteCamera() {
+                var id = viewfinder.cameraId, i = page.cameraIds.indexOf(id)
+                if (id === "" || !(viewfinder.caps.focalEq > 0)) return
+                var facing = i >= 0 && page.cameraFacing.length > i ? page.cameraFacing[i] : "back"
+                var mm = Math.round(viewfinder.caps.focalEq), list = []
+                try { list = JSON.parse(wbConf.cameras) } catch (e) { list = [] }
+                if (!Array.isArray(list)) list = []
+                for (var k = 0; k < list.length; ++k)
+                    if (list[k].id === id) {
+                        if (list[k].facing === facing && list[k].mm === mm) return
+                        list.splice(k, 1); break
+                    }
+                list.push({ id: id, facing: facing, mm: mm })
+                list.sort(function(a, b) { return Number(a.id) - Number(b.id) })
+                wbConf.cameras = JSON.stringify(list)
+            }
             Connections {
                 target: viewfinder
                 onCapsChanged: {
@@ -1207,6 +1271,7 @@ ApplicationWindow {
                         page.cameraFacing = viewfinder.caps.facing ? viewfinder.caps.facing : []
                         page.saveKnownCameras()
                     }
+                    page.noteCamera()
                     page.applyAidThresholds()
                     if (page.pendingRestore && viewfinder.running) page.restoreAtCaps()
                     // The caps line is on stdout, not in the engine's log: echo
@@ -1439,8 +1504,8 @@ ApplicationWindow {
                                 id: aidTap
                                 anchors.fill: parent
                                 onClicked: {
-                                    if (index === 0) { viewfinder.zebra = !viewfinder.zebra; viewfinder.setSetting("zebraOn", viewfinder.zebra ? 1 : 0) }
-                                    else { viewfinder.peaking = !viewfinder.peaking; viewfinder.setSetting("peakingOn", viewfinder.peaking ? 1 : 0) }
+                                    if (index === 0) viewfinder.zebra = !viewfinder.zebra
+                                    else viewfinder.peaking = !viewfinder.peaking
                                 }
                             }
                         }
@@ -2243,7 +2308,7 @@ ApplicationWindow {
                     Label {
                         id: wbKeptLabel
                         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.paddingSmall }
-                        text: qsTr("Keep previous manual WB")
+                        text: qsTr("Tap here to keep the previous WB")
                         color: "#80d8ff"; font.pixelSize: Theme.fontSizeSmall
                     }
                     Rectangle {                                 // the bar empties as time runs out
@@ -2408,8 +2473,9 @@ ApplicationWindow {
                     if (page.focusMode !== "cont") page.focusMode = "cont"   // simple mode: auto focus
                     exposure.resetAuto()
                 }
-                // The zebra and the peaking are kept across starts, in advanced
-                // mode (simple mode starts without aids). Each toggle saves.
+                // The zebra and the peaking at the start: on or off as the
+                // Settings page says (menuConf; both on by default), in either
+                // mode. Toggling them does not change that.
                 Component.onCompleted: {
                     // Settings asked for the defaults: the file is set aside
                     // (rawfish-ir.conf.bak) before anything is read from it.
@@ -2419,10 +2485,8 @@ ApplicationWindow {
                         viewfinder.sendCommand("# settings back to the defaults" + (bak !== "" ? ", the previous file kept as " + bak : " (there was no file)"))
                     }
                     load()
-                    if (advanced) {
-                        viewfinder.zebra = viewfinder.setting("zebraOn", "0") == 1
-                        viewfinder.peaking = viewfinder.setting("peakingOn", "0") == 1
-                    }
+                    viewfinder.zebra = menuConf.zebraAtStart
+                    viewfinder.peaking = menuConf.peakingAtStart
                     applyCaptureSize(captureSize, false)  // the saved size, before the first start
                 }
                 // Resolution / format: the JPEG size is an argument of the
@@ -2554,8 +2618,8 @@ ApplicationWindow {
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: {
-                                    if (index === 0) { viewfinder.zebra = !viewfinder.zebra; viewfinder.setSetting("zebraOn", viewfinder.zebra ? 1 : 0) }
-                                    else if (index === 1) { viewfinder.peaking = !viewfinder.peaking; viewfinder.setSetting("peakingOn", viewfinder.peaking ? 1 : 0) }
+                                    if (index === 0) viewfinder.zebra = !viewfinder.zebra
+                                    else if (index === 1) viewfinder.peaking = !viewfinder.peaking
                                     else if (index === 2) { if (page.levelAvailable) page.levelOn = !page.levelOn }
                                     else page.backToAuto()          // same as in portrait
                                 }

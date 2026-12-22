@@ -338,7 +338,13 @@ applied. The buttons are coloured by what they do (orange / blue for the
 warmth, magenta / green for the tint, white for the zoom); a readout is
 coloured while its shift is not zero and a double tap on it resets that
 shift. The step sizes are hand-edited in rawfish-ir.conf (fineWarmthStep in
-5 % units, fineTintStep in % of green): a preference, not a menu item. The
+% of the red/blue ratio, fineTintStep in % of green; 2 % each since patch
+0645, the warmth's was 5 %): a preference, not a menu item. Each camera's
+own white (warmth and tint, Settings > Apps > RAWfish-ir; dconf
+/apps/rawfish-ir/wb, seeded from the device profile at the camera's first
+open, "wbbase") is applied by the engine on our JPG, the viewfinder and the
+DNG's as-shot white, never in the camera: the shift and the tint start
+from zero on top of it. The
 centre column is 46 % of the deck (41 % before), the wheels and the left
 buttons slightly narrower. The balance stays a setting the interface
 sends (wb shift= tint=), like the scene or the flash: nothing decides on
@@ -592,7 +598,7 @@ darkness (green under 3 % of the range), and keeps gains making that white
 neutral (green 1) as the base of the manual white balance, with the AWB's
 last colour transform. The menu's shift and tint reset and apply on top; the
 AWB mode waits. The gains are saved (`wbFixed` in rawfish-ir.conf) and re-applied
-at start with a button "Keep previous manual WB" and a 6 s bar: without a
+at start with a button "Tap here to keep the previous WB" and a 6 s bar: without a
 click the AWB comes back (0.47.21: a forgotten measured white would colour
 every later photo). A double tap on a readout returns to the AWB. Files say
 what was applied (0.47.21): the DNG's AsShotNeutral is the inverse of the

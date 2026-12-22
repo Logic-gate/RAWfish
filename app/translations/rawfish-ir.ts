@@ -1354,7 +1354,7 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     </message>
     <message>
         <location line="+24"/>
-        <source>Keep previous manual WB</source>
+        <source>Tap here to keep the previous WB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

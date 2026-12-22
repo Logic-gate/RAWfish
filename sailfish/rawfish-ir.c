@@ -1531,7 +1531,8 @@ static void usage(void)
             "         zoom FACTOR   (digital zoom, crop region on preview and photos; RAW stays full)\n"
             "         tap NX NY [ae] [af] [clear|aeclear|afclear]   (exposure / focus region at a point of the viewfinder frame 0..1; what is not named is kept)\n"
             "         wb auto|incandescent|fluorescent|warm_fluorescent|daylight|cloudy|twilight|shade\n"
-            "         wb shift=S [tint=T]   (manual, from the AWB: S x5%% red/blue -20..20, T green..magenta -100..100)\n"
+            "         wb shift=S [tint=T]   (manual, from the AWB: S %% red/blue -100..100, T %% green..magenta -100..100;\n"
+            "                                a negative value undoes the positive one)\n"
             "         scene off|N   (Camera2 scene mode number from caps; the HAL then drives 3A)\n"
             "         afwait MS   (a photo's 3A wait with the flash or an AF scan; 0 = 1500; otherwise <= 500)\n"
             "         calib D|inf|clear   (focus calibration assistant: record 'lens now' for distance D m)\n"
@@ -1743,8 +1744,9 @@ static int cmd_wb(indraw_wb_fn wf, indraw_wb_manual_fn wm, char **save, char *ou
     char *v = strtok_r(NULL, " \t\r\n", save), *v2, extra;
     int mode, shift, tint = 0;
     if (!v) { emit("{\"ok\":false,\"error\":\"wb: give a MODE or shift=S [tint=T]\"}"); return 1; }
-    /* Manual: "wb shift=S [tint=T]": S steps of 5 % on red/blue from the AWB
-     * (-20..20, + = warmer), T percent of green (-100..100, + = magenta). */
+    /* Manual: "wb shift=S [tint=T]": S percent on the red/blue ratio from
+     * the AWB (-100..100, + = warmer; steps of 5 % before patch 0645), T
+     * percent of green (-100..100, + = magenta). */
     if (!strncmp(v, "shift=", 6)) {
         if (sscanf(v + 6, "%d%c", &shift, &extra) != 1) { emit("{\"ok\":false,\"error\":\"wb: bad shift\"}"); return 1; }
         if ((v2 = strtok_r(NULL, " \t\r\n", save)) && (strncmp(v2, "tint=", 5) || sscanf(v2 + 5, "%d%c", &tint, &extra) != 1)) {

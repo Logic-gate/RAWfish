@@ -1360,8 +1360,8 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
     </message>
     <message>
         <location line="+24" />
-        <source>Keep previous manual WB</source>
-        <translation>Garder la BB manuelle précédente</translation>
+        <source>Tap here to keep the previous WB</source>
+        <translation>Toucher ici pour garder la BB précédente</translation>
     </message>
     <message>
         <location line="+47" />

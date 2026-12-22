@@ -12,6 +12,12 @@
  * once to the phone's ~/Pictures/RAWfish-ir or to <card>/Pictures/RAWfish-ir;
  * the two fields below it still take any folder in those places. When the
  * card asked for is not mounted, the app saves to ~/Pictures/RAWfish-ir.
+ *
+ * Each camera's white (warmth and tint) is kept under /apps/rawfish-ir/wb:
+ * the app lists there the cameras it has opened ("cameras") and seeds each
+ * one's values from its device profile the first time; this page edits
+ * them, and the app applies them when a camera opens or when it comes back
+ * to the front.
  */
 import QtQuick 2.6
 import Sailfish.Silica 1.0
@@ -40,6 +46,22 @@ Page {
         property bool showScenes: false
         property bool processingColumns: false
         property bool startManual: false
+        property bool zebraAtStart: true        // the viewfinder aids on at the start
+        property bool peakingAtStart: true
+    }
+    ConfigurationGroup {
+        id: wb
+        path: "/apps/rawfish-ir/wb"
+        property string cameras: "[]"           // [{"id","facing","mm"}], written by the app
+    }
+    // The cameras the app has opened, for the white balance section.
+    readonly property var wbCameras: {
+        var l = []
+        try { l = JSON.parse(wb.cameras) } catch (e) { l = [] }
+        return Array.isArray(l) ? l : []
+    }
+    function cameraName(c) {
+        return c.facing === "front" ? qsTr("Selfie camera (%1 mm)").arg(c.mm) : qsTr("%1 mm camera").arg(c.mm)
     }
     ConfigurationGroup {
         id: device
@@ -258,6 +280,104 @@ Page {
                     MenuItem { text: qsTr("Advanced") }
                 }
                 onCurrentIndexChanged: menuGroup.startMode = currentIndex === 1 ? "simple" : currentIndex === 2 ? "advanced" : "last"
+            }
+
+            TextSwitch {
+                text: qsTr("Zebra at start")
+                description: qsTr("The zebra (stripes over what will come out white) is on when RAWfish-ir starts. It can still be turned on and off from the camera.")
+                checked: menuGroup.zebraAtStart
+                onCheckedChanged: menuGroup.zebraAtStart = checked
+            }
+
+            TextSwitch {
+                text: qsTr("Focus peaking at start")
+                description: qsTr("The focus peaking (sharp edges highlighted) is on when RAWfish-ir starts. It can still be turned on and off from the camera.")
+                checked: menuGroup.peakingAtStart
+                onCheckedChanged: menuGroup.peakingAtStart = checked
+            }
+
+            SectionHeader { text: qsTr("White balance per camera") }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+                text: page.wbCameras.length > 0
+                      ? qsTr("Each camera's colour, on top of its automatic white balance: our JPG, the viewfinder and the DNG's as-shot white (not the camera's own JPEG). The warmth and tint buttons of the camera start from zero on top of it. Applied when the camera opens or when RAWfish-ir comes back to the front.")
+                      : qsTr("Open RAWfish-ir and each of its cameras once: they will be listed here.")
+            }
+            // One folding block per camera (a header to tap, the two
+            // sliders and a reset under it), built from plain items.
+            Repeater {
+                model: page.wbCameras
+                delegate: Column {
+                    id: camBlock
+                    width: column.width
+                    readonly property string camId: String(modelData.id)
+                    property bool open: false
+                    property int warmth: Number(wb.value("warmth_" + camId, 0)) || 0
+                    property int tint: Number(wb.value("tint_" + camId, 0)) || 0
+                    property bool custom: wb.value("set_" + camId, false) === true
+                    function signed(v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v) + " %" }
+                    BackgroundItem {
+                        width: parent.width
+                        height: Theme.itemSizeSmall
+                        onClicked: camBlock.open = !camBlock.open
+                        Label {
+                            anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: arrow.left; verticalCenter: parent.verticalCenter }
+                            text: page.cameraName(modelData)
+                            truncationMode: TruncationMode.Fade
+                            color: parent.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        }
+                        Label {
+                            id: summary
+                            anchors { right: arrow.left; rightMargin: Theme.paddingSmall; verticalCenter: parent.verticalCenter }
+                            text: camBlock.custom ? qsTr("warmth %1, tint %2").arg(camBlock.signed(camBlock.warmth)).arg(camBlock.signed(camBlock.tint))
+                                                  : qsTr("the camera's default")
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                        }
+                        Image {
+                            id: arrow
+                            anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                            source: "image://theme/icon-m-down"
+                            rotation: camBlock.open ? 180 : 0
+                        }
+                    }
+                    Slider {
+                        visible: camBlock.open
+                        width: parent.width
+                        label: qsTr("Warmth (+ warmer, \u2212 cooler)")
+                        minimumValue: -50; maximumValue: 50; stepSize: 2
+                        value: camBlock.warmth
+                        valueText: camBlock.signed(Math.round(value))
+                        onReleased: { camBlock.warmth = Math.round(value); wb.setValue("warmth_" + camBlock.camId, camBlock.warmth); wb.setValue("tint_" + camBlock.camId, camBlock.tint); wb.setValue("set_" + camBlock.camId, true); camBlock.custom = true }
+                    }
+                    Slider {
+                        visible: camBlock.open
+                        width: parent.width
+                        label: qsTr("Tint (+ magenta, \u2212 green)")
+                        minimumValue: -50; maximumValue: 50; stepSize: 2
+                        value: camBlock.tint
+                        valueText: camBlock.signed(Math.round(value))
+                        onReleased: { camBlock.tint = Math.round(value); wb.setValue("tint_" + camBlock.camId, camBlock.tint); wb.setValue("warmth_" + camBlock.camId, camBlock.warmth); wb.setValue("set_" + camBlock.camId, true); camBlock.custom = true }
+                    }
+                    Button {
+                        visible: camBlock.open
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: qsTr("Back to the camera's default")
+                        enabled: camBlock.custom
+                        // Forgotten: the app takes the device profile's
+                        // default again the next time this camera opens.
+                        onClicked: {
+                            wb.setValue("set_" + camBlock.camId, false)
+                            wb.setValue("warmth_" + camBlock.camId, 0); wb.setValue("tint_" + camBlock.camId, 0)
+                            camBlock.warmth = 0; camBlock.tint = 0; camBlock.custom = false
+                            camBlock.open = false
+                        }
+                    }
+                }
             }
 
             SectionHeader { text: qsTr("Device tuning") }

@@ -498,7 +498,7 @@ Item {
     // 1/4 s, for a manual speed below the sensor's ceiling (the controller's
     // pv_equivalent).
     property int sigmaPreviewFps: 10
-    property int wbShift: 0                        // steps of 5 % red/blue from the AWB; 0 = AWB
+    property int wbShift: 0                        // % on the red/blue ratio from the AWB; 0 = AWB
     property int tint: 0                           // percent of green, - green .. + magenta
     // Simple mode layout, from ~/.config/com.rawfish/rawfish-ir/simple.json
     // (defaults below): what it hides, what it fixes, which menu columns stay.
@@ -652,15 +652,15 @@ Item {
         zebraTweak = pick("zebraTweak", "0", ["-30", "0", "30"]) * 1
         flash = pick("flash", "off", ["off", "auto", "on", "torch"])
         frameLatencyMs = num("frameLatencyMs", 200, 0, 5000)
-        wbShift = num("wbShift", 0, -20, 20)
+        wbShift = num("wbShift", 0, -100, 100)
         wbLoad()
         sigmaPreviewFps = num("sigmaPreviewFps", 10, 1, 30)
         shadingPivot = num("shadingPivot", 50, 0, 100)
         shadingStrength = num("shadingStrength", 100, 0, 100)
         shadingMaxGain = num("shadingMaxGain", 5, 1, 8)
         jpgColourFix = num("jpgColourFix", 1, 0, 1) === 1
-        fineWarmthStep = num("fineWarmthStep", 1, 1, 4)
-        fineTintStep = num("fineTintStep", 5, 1, 25)
+        fineWarmthStep = num("fineWarmthStep", 2, 1, 10)
+        fineTintStep = num("fineTintStep", 2, 1, 25)
         hapticShutterMs = num("hapticShutter", 40, 0, 200)
         focusScanWaitMs = num("focusScanWait", 1000, 0, 3000)
         hapticTypeMs = num("hapticType", 20, 0, 100)
@@ -681,9 +681,10 @@ Item {
     readonly property int effQuality: advanced ? jpegQuality : Number(simple.quality || 95)
     function save(key, value) { viewfinder.setSetting(key, value) }
     // Fine white balance from the deck (the small + / - around the shutter):
-    // warmth by one 5 % step of red/blue, tint by 5 % of green.
+    // warmth by a step in % of the red/blue ratio, tint by a step in % of
+    // green (2 % each by default; patch 0645, the warmth's was 5 %).
     // Step sizes, from the .conf (hand-edited there, not in the menu):
-    // fineWarmthStep in 5 % units of red/blue (1 = 5 %), fineTintStep in % of green.
+    // fineWarmthStep and fineTintStep, in %.
     // ---- The measured white (a long press on the kelvin or tint readout) ----
     //
     // A measured white is the gains R, Ge, Go, B that make the measured object
@@ -774,8 +775,8 @@ Item {
     // The colour shading fix of our JPG (rawfish-ir.conf jpgColourFix; the
     // camera's device profile says what to correct, colourfix.h): on by default.
     property bool jpgColourFix: true
-    property int fineWarmthStep: 1
-    property int fineTintStep: 5
+    property int fineWarmthStep: 2
+    property int fineTintStep: 2
     // Vibrations (rawfish-ir.conf): their length in milliseconds, 0 = none.
     // At the release, and at a change of type (a very short tick).
     property int hapticShutterMs: 40
@@ -788,7 +789,7 @@ Item {
     function applyShift() { if (viewfinder && viewfinder.running && advanced) viewfinder.sendCommand("wb shift=" + wbShift + " tint=" + tint) }
     function resetWarmth() { wbShift = 0; save("wbShift", 0); applyShift() }
     function resetTint() { tint = 0; save("tint", 0); applyShift() }
-    function stepWarmth(d) { wbShift = Math.max(-20, Math.min(20, wbShift + d * fineWarmthStep)); save("wbShift", wbShift); applyShift() }
+    function stepWarmth(d) { wbShift = Math.max(-100, Math.min(100, wbShift + d * fineWarmthStep)); save("wbShift", wbShift); applyShift() }
     function stepTint(d) { tint = Math.max(-100, Math.min(100, tint + d * fineTintStep)); save("tint", tint); applyShift() }
     // The noise and edge options a HAL JPEG / burst command carries.
     function photoProcessing() {

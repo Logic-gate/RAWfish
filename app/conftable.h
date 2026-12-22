@@ -197,11 +197,6 @@ static const conf_key_t k_conf_keys[] = {
         "sub-frames); used for the time estimate under the wheel. Leave it.\n"
         "                                              range 0..5000 ms        default 200\n" },
     /* [viewfinder] */
-    { "viewfinder", "zebraOn", "0", "list:0,1",
-        "Zebra and focus peaking as last left, restored at the start in advanced\n"
-        "mode (simple mode starts without them).      values: 0, 1            default 0\n" },
-    { "viewfinder", "peakingOn", "0", "list:0,1",
-        "" },
     { "viewfinder", "zebraJpegMode", "luma", "list:luma,channel",
         "The zebra in JPG: luma = a pixel is striped when it comes out white (its\n"
         "luminance reaches the level); channel = when any one colour channel does\n"
@@ -233,20 +228,20 @@ static const conf_key_t k_conf_keys[] = {
         "minutes after the last touch; 0 = the system's own delay. Applied when\n"
         "this file is saved.                         values: 0 to 60   default 5\n" },
     /* [white_balance] */
-    { "white_balance", "wbShift", "0", "range:-20..20",
-        "Warmth shift from the white in force, in steps of 5 % on red/blue\n"
-        "(+ warmer).                                   range -20..20           default 0\n" },
+    { "white_balance", "wbShift", "0", "range:-100..100",
+        "Warmth shift from the white in force, % on the red/blue ratio (+ warmer;\n"
+        "-S undoes +S).                                range -100..100         default 0\n" },
     { "white_balance", "tint", "0", "range:-100..100",
         "Tint shift, % of green (- greener, + magenta). range -100..100        default 0\n" },
     { "white_balance", "wbFixed", "", "re:^([0-9]+(\\.[0-9]+)?(,[0-9]+(\\.[0-9]+)?){3})?$",
         "A white measured on a neutral object (the 2 s press on a readout): gains\n"
-        "\"R,Ge,Go,B\"; \"\" = none. At start it is kept only if \"Keep previous manual WB\"\n"
-        "is tapped.\n"
+        "\"R,Ge,Go,B\"; \"\" = none. At start it is kept only if \"Tap here to keep the\n"
+        "previous WB\" is tapped.\n"
         "                                              e.g. 1.8868,1,1,1.4961  default \"\"\n" },
-    { "white_balance", "fineWarmthStep", "1", "range:1..4",
-        "Size of one press of the warmth button, in 5 % units.   range 1..4   default 1\n" },
-    { "white_balance", "fineTintStep", "5", "range:1..25",
-        "Size of one press of the tint button, in % of green.    range 1..25  default 5\n" },
+    { "white_balance", "fineWarmthStep", "2", "range:1..10",
+        "Size of one press of the warmth button, in % of red/blue. range 1..10 default 2\n" },
+    { "white_balance", "fineTintStep", "2", "range:1..25",
+        "Size of one press of the tint button, in % of green.    range 1..25  default 2\n" },
     /* [lens_shading] */
     { "lens_shading", "shadingPivot", "50", "range:0..100",
         "When a measured calibration exists for the phone (one is shipped for the\n"

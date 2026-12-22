@@ -7938,20 +7938,20 @@ IR_API int indraw_wb(int mode, char *out, size_t out_size)
 /* Manual white balance, as a SHIFT from the HAL's own AWB (JPEG + preview;
  * the RAW stays linear, its as-shot neutral is only metadata): AWB off,
  * colour-correction TRANSFORM_MATRIX with the AWB's last transform and its
- * last gains shifted -- `shift` steps of 5 % on the red/blue ratio (positive
- * = warmer image), `tint` percent of green (negative = greener, positive =
- * magenta). shift 0 and tint 0 = back to AWB, colour correction back to the
+ * last gains shifted -- `shift` percent on the red/blue ratio (positive =
+ * warmer image; patch 0645, steps of 5 % before), `tint` percent of green
+ * (negative = greener, positive = magenta); a negative value undoes the
+ * positive one, as the CLI's colourfix warmth and tint (colourfix.c). shift 0 and tint 0 = back to AWB, colour correction back to the
  * HAL's own (FAST) so its gains apply again. Applied in the ISP, after the
  * sensor, so preview and JPEG agree and the RAW is untouched. */
 /* The gains of a manual white: `base` (a fixed white, or the AWB's last)
- * shifted by `shift` steps of 5 % on red/blue and `tint` % of
- * green. */
+ * shifted by `shift` % on the red/blue ratio (+S: x (1 + S/100), -S: the
+ * inverse; red and blue take its square root each) and `tint` % of green
+ * (+T: / (1 + T/100), -T: x (1 + |T|/100)). */
 static void wb_shifted(const float base[4], int shift, int tint, float gains[4])
 {
-    double k = 1.0, t = 1.0 - tint / 100.0;
-    int i;
-    for (i = 0; i < (shift < 0 ? -shift : shift); ++i) k *= 1.05;
-    if (shift < 0) k = 1.0 / k;
+    const double ratio = shift >= 0 ? 1.0 + shift / 100.0 : 1.0 / (1.0 - shift / 100.0);
+    const double k = sqrt(ratio), t = tint >= 0 ? 1.0 / (1.0 + tint / 100.0) : 1.0 - tint / 100.0;
     gains[0] = (float)(base[0] * k);
     gains[1] = (float)(base[1] * t);
     gains[2] = (float)(base[2] * t);
@@ -7995,8 +7995,8 @@ static int wb_apply(int shift, int tint, char *out, size_t out_size)
     if (g.raw_request) all[n++] = g.raw_request;
     if (g.meter_request) all[n++] = g.meter_request;
     add_yuv_requests(all, &n);                   /* our JPG: the same white (add_yuv_requests) */
-    if (shift < -20 || shift > 20 || tint < -100 || tint > 100)
-        return fail(out, out_size, IR_EARG, "wb", "shift -20..20, tint -100..100", shift);
+    if (shift < -100 || shift > 100 || tint < -100 || tint > 100)
+        return fail(out, out_size, IR_EARG, "wb", "shift -100..100, tint -100..100", shift);
     if (shift == 0 && tint == 0 && !g.wb_fixed && !g.wb_offset_on) {  /* back to the HAL's AWB     */
         pthread_mutex_lock(&g.lock);
         g.wb_shift = 0; g.wb_tint = 0;

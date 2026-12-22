@@ -225,5 +225,61 @@
         <source>RAWfish-ir writes them when it next opens: generated-hal.json (what the camera driver claims) and, if absent, a starter override-hal.json to edit (shutter ceiling, peaking and zebra thresholds), in ~/.local/share/com.rawfish/rawfish-ir/device-profiles/. Changes above apply the next time the camera starts.</source>
         <translation>RAWfish-ir les écrit à sa prochaine ouverture : generated-hal.json (ce que déclare le pilote de la caméra) et, s&apos;il n&apos;existe pas, un override-hal.json de départ à modifier (vitesse maximale, seuils du peaking et du zébra), dans ~/.local/share/com.rawfish/rawfish-ir/device-profiles/. Les changements ci-dessus s&apos;appliquent au prochain démarrage de l&apos;appareil photo.</translation>
     </message>
+    <message>
+        <source>Selfie camera (%1 mm)</source>
+        <translation>Caméra selfie (%1 mm)</translation>
+    </message>
+    <message>
+        <source>%1 mm camera</source>
+        <translation>Caméra %1 mm</translation>
+    </message>
+    <message>
+        <source>Zebra at start</source>
+        <translation>Zébra au démarrage</translation>
+    </message>
+    <message>
+        <source>The zebra (stripes over what will come out white) is on when RAWfish-ir starts. It can still be turned on and off from the camera.</source>
+        <translation>Le zébra (des rayures sur ce qui sortira blanc) est actif au démarrage de RAWfish-ir. On peut toujours l&apos;allumer et l&apos;éteindre depuis l&apos;appareil photo.</translation>
+    </message>
+    <message>
+        <source>Focus peaking at start</source>
+        <translation>Focus peaking au démarrage</translation>
+    </message>
+    <message>
+        <source>The focus peaking (sharp edges highlighted) is on when RAWfish-ir starts. It can still be turned on and off from the camera.</source>
+        <translation>Le focus peaking (les contours nets surlignés) est actif au démarrage de RAWfish-ir. On peut toujours l&apos;allumer et l&apos;éteindre depuis l&apos;appareil photo.</translation>
+    </message>
+    <message>
+        <source>White balance per camera</source>
+        <translation>Balance des blancs par caméra</translation>
+    </message>
+    <message>
+        <source>Each camera&apos;s colour, on top of its automatic white balance: our JPG, the viewfinder and the DNG&apos;s as-shot white (not the camera&apos;s own JPEG). The warmth and tint buttons of the camera start from zero on top of it. Applied when the camera opens or when RAWfish-ir comes back to the front.</source>
+        <translation>La couleur de chaque caméra, par-dessus sa balance des blancs automatique : notre JPG, le viseur et la balance « à la prise de vue » du DNG (pas le JPEG de la caméra elle-même). Les boutons de chaleur et de teinte de l&apos;appareil photo partent de zéro par-dessus. Appliquée à l&apos;ouverture de la caméra ou quand RAWfish-ir revient au premier plan.</translation>
+    </message>
+    <message>
+        <source>Open RAWfish-ir and each of its cameras once: they will be listed here.</source>
+        <translation>Ouvrez RAWfish-ir et chacune de ses caméras une fois : elles apparaîtront ici.</translation>
+    </message>
+    <message>
+        <source>warmth %1, tint %2</source>
+        <translation>chaleur %1, teinte %2</translation>
+    </message>
+    <message>
+        <source>the camera&apos;s default</source>
+        <translation>valeur par défaut de la caméra</translation>
+    </message>
+    <message>
+        <source>Warmth (+ warmer, − cooler)</source>
+        <translation>Chaleur (+ plus chaud, − plus froid)</translation>
+    </message>
+    <message>
+        <source>Tint (+ magenta, − green)</source>
+        <translation>Teinte (+ magenta, − vert)</translation>
+    </message>
+    <message>
+        <source>Back to the camera&apos;s default</source>
+        <translation>Revenir à la valeur par défaut de la caméra</translation>
+    </message>
 </context>
 </TS>

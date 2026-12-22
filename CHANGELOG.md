@@ -15,6 +15,21 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- Settings > Apps > RAWfish-ir (patch 0645): "White balance per camera",
+  a folding block for each camera the app has opened, with its warmth
+  and tint (-50..50 % by steps of 2) on top of the automatic white
+  balance; seeded from the device profile's default at the camera's first
+  open (JP2 26 mm: warmth +30), "Back to the camera's default" to take
+  it again; applied at each camera open and when the app comes back to
+  the front (dconf /apps/rawfish-ir/wb). "Zebra at start" and "Focus
+  peaking at start", on by default, in simple and advanced mode alike
+  (rawfish-ir.conf's zebraOn and peakingOn, the last state in advanced
+  mode, are gone). The warmth and tint buttons step by 2 % (were 5 % and
+  5 %): the warmth is now counted in % of the red/blue ratio (wbShift
+  -100..100, fineWarmthStep 1..10, default 2; fineTintStep default 2;
+  the engine's "wb shift=S" in %), and a negative step undoes a positive
+  one. The start banner reads "Tap here to keep the previous WB".
+  docs/USER-GUIDE.md, docs/UI-NOTES.md, docs/ENGINE.md.
 - Each camera's white, in the engine (patch 0643): a warmth and a tint
   (-50..50 % each) on top of the camera's automatic white balance, which
   keeps running. The device profile's `warmth=` (and the new `tint=`)
