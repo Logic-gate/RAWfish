@@ -246,7 +246,9 @@ the rest coming in as the slider goes up (patch 0590; the CLI's
 `super8on=1`). Turning it on also sets, in the app, the rest of a Super 8
 frame's look (patch 0621): the film grain at "3200" 60 %, the light leaks
 at 100 %, the soft focus at 50 % and the vignette at 80 % -- each can be
-changed or turned off after. The CLI's `fx` turns nothing on by itself.
+changed or turned off after. Turned off, the film turns those four off
+too, whatever their state before it (patch 0647); their levels are kept
+for the next time. The CLI's `fx` turns nothing on by itself.
 
 What a Super 8 film looks like as it runs, made by a simulation, never a
 loop (`sailfish/super8.c`); in the viewfinder held still on one moment,

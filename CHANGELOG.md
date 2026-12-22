@@ -15,6 +15,9 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- Filters: turning the Super 8 film off turns off with it the grain, the
+  light leaks, the soft focus and the vignette, whatever their state
+  before the film; their levels are kept (patch 0647). docs/FILTERS.md.
 - Settings > Apps > RAWfish-ir (patch 0645): "White balance per camera",
   a folding block for each camera the app has opened, with its warmth
   and tint (-50..50 % by steps of 2) on top of the automatic white

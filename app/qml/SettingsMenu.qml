@@ -212,6 +212,8 @@ Item {
     // with it (patch 0621): the grain at "3200" 60 %, the light leaks 100 %,
     // the soft focus 50 %, the vignette 80 % -- each can be changed or
     // turned off after. The film itself has no grain of its own.
+    // Turned off, the film turns those four off too, whatever their state
+    // before it (patch 0647; super8Stops); their levels are kept.
     function super8Starts() {
         if (super8On) return
         filterGrainSize = "3200"; save("filterGrainSize", "3200")
@@ -219,6 +221,10 @@ Item {
         filterLeaks = 100; save("filterLeaks", 100); leaksOn = true
         filterSoft = 50; save("filterSoft", 50); softOn = true
         filterVignette = 80; save("filterVignette", 80); vignetteOn = true
+    }
+    function super8Stops() {
+        if (!super8On) return
+        grainOn = false; leaksOn = false; softOn = false; vignetteOn = false
     }
     // A tap on a square: the effect off, or on again at its level (the
     // table: only when one is chosen).
@@ -234,7 +240,7 @@ Item {
         else if (key === "vignette") vignetteOn = on
         else if (key === "grain") grainOn = on
         else if (key === "soft") softOn = on
-        else if (key === "super8") { if (on) super8Starts(); super8On = on }
+        else if (key === "super8") { if (on) super8Starts(); else super8Stops(); super8On = on }
         else if (key === "tone") toneOn = on
         else if (key === "split") splitOn = on
         else leaksOn = on
