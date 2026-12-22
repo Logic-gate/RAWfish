@@ -6,7 +6,7 @@ engine's, with the app's and its "ui NN" badge alongside. Patch numbers
 refer to the patch series the changes were delivered as (kept outside the
 repository). Newest first.
 
-## Known issues (as of 0.3.12)
+## Known issues (as of 0.3.13)
 - At high ISO the viewfinder can show a fine "maze" pattern. Not the
   MediaTek 3DNR (tested 21 October 2026: the setting is applied and
   changes nothing visible, docs/VENDOR-TESTS.md); the viewfinder's own
@@ -14,7 +14,15 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## Since 0.3.12-635 (patches 0636–)
+## 0.3.13 (beta) — each camera's white, the plumb level (patches 0636–0659)
+- The version 0.3.13 (patch 0659), the release of the builds that followed
+  0.3.12 (0.3.12-637 to 0.3.12-657, each installed as 0.3.12-NNN). As at
+  every new version, the app's first start sets the earlier configuration
+  and device-profile files aside (~/.config/com.rawfish/rawfish-ir/backup-...);
+  your settings are carried into the new rawfish-ir.conf, except our JPG's
+  processing of each camera, which starts again at the new defaults, and
+  the warmth shift and the warmth and tint buttons' steps, whose meaning
+  changed (patch 0657).
 - At the first start of 0.3.13 (a new version), the settings whose
   meaning changed in it take their new default instead of the user's old
   value, every other setting being carried as usual (patch 0657): the
