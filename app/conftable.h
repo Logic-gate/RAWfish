@@ -111,6 +111,20 @@ static const conf_section_t k_conf_sections[] = {
     { NULL, NULL }
 };
 
+/* Keys whose meaning or default changed in the version CONF_RESET_VERSION:
+ * at the first start of that version (a new version: the file is rebuilt,
+ * confRebuild in rawfish-ir-preview.cpp) they start again at their default
+ * instead of carrying the user's value, which now means something else;
+ * every other value is carried as usual. Tied to the version, so a later
+ * version carries them again. "section/key".
+ * 0.3.13 (patch 0657): the warmth shift counted in % of the red/blue ratio
+ * (it was steps of 5 %), the warmth and tint buttons' steps 2 % by
+ * default (fineWarmthStep 1 meant 5 %, now 1 %; fineTintStep was 5). */
+#define CONF_RESET_VERSION "0.3.13"
+static const char *const k_conf_reset_at_version[] = {
+    "white_balance/wbShift", "white_balance/fineWarmthStep", "white_balance/fineTintStep", NULL
+};
+
 static const conf_key_t k_conf_keys[] = {
     /* [menu] */
     { "menu", "timerSec", "0", "list:0,3,10",

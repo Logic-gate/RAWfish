@@ -15,6 +15,14 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- At the first start of 0.3.13 (a new version), the settings whose
+  meaning changed in it take their new default instead of the user's old
+  value, every other setting being carried as usual (patch 0657): the
+  warmth shift (wbShift, now % of the red/blue ratio, was steps of 5 %),
+  fineWarmthStep (1 meant 5 %, now 1 %; default 2) and fineTintStep
+  (default 2, was 5). The log names them. app/conftable.h
+  k_conf_reset_at_version, tied to the version (a later one carries them
+  again). docs/USER-GUIDE.md "a new version".
 - Each camera's white from the Settings page was never applied (patch
   0655): the engine told the app the camera's default ("wbbase") at the
   camera's open, before the app reads its stream, so the app never

@@ -12,6 +12,7 @@
  *      section's "[name]" and its keys ("key=default", or "key=...   (written
  *      by the app; absent until then)" for a key with no default), then the
  *      [camera_2] example with the camera keys; no text line looks like one.
+ *   4. every key of k_conf_reset_at_version ("section/key") is in the table.
  */
 #define _POSIX_C_SOURCE 200809L
 #include "../conftable.h"
@@ -33,6 +34,16 @@ int main(void)
     char path[] = "/tmp/conftable_test_XXXXXX", line[1024], want[512];
     FILE *f;
     int fd;
+    /* 4: the keys put back at their default by CONF_RESET_VERSION exist */
+    for (i = 0; k_conf_reset_at_version[i]; ++i) {
+        int found = 0;
+        for (j = 0; k_conf_keys[j].key; ++j) {
+            char full[160];
+            snprintf(full, sizeof full, "%s/%s", k_conf_keys[j].section, k_conf_keys[j].key);
+            if (!strcmp(full, k_conf_reset_at_version[i])) found = 1;
+        }
+        if (!found) FAIL("k_conf_reset_at_version: \"%s\" is not a key of the table", k_conf_reset_at_version[i]);
+    }
     /* 1, 2: the table */
     for (i = 0; k_conf_keys[i].key; ++i, ++nkeys) {
         const conf_key_t *k = &k_conf_keys[i];

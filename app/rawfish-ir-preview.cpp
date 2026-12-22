@@ -766,10 +766,17 @@ static const conf_key_t *confKnown(const QString &full)
  * lensFix, kept as every other value) starts again at "default", and
  * the one-for-all JPG keys of before the sections are not carried, so that
  * the new version's defaults (its device profiles' jpg_* keys) apply; every
- * other value is carried. Written to a new file, then put in place. Returns
- * a line for the log, "" on success with nothing to say. */
+ * other value is carried. A new version that is CONF_RESET_VERSION also
+ * puts back at their default the keys whose meaning changed in it
+ * (k_conf_reset_at_version, conftable.h; patch 0657). Written to a new
+ * file, then put in place. Returns a line for the log, "" on success with
+ * nothing to say. */
 static QString confRebuild(const QString &path, const QString &oldPath, bool newVersion)
 {
+    /* the keys whose meaning changed in this version, if it is the one named */
+    QStringList resetHere, resetKeys;
+    if (newVersion && QString::fromLatin1(APP_VERSION).section(QLatin1Char('-'), 0, 0) == QLatin1String(CONF_RESET_VERSION))
+        for (int i = 0; k_conf_reset_at_version[i]; ++i) resetHere << QLatin1String(k_conf_reset_at_version[i]);
     static const QRegularExpression cam(QStringLiteral("^camera_[0-9]+$"));
     const QString tmp = path + QStringLiteral(".new");
     int carried = 0, refused = 0, jpgBack = 0;  /* jpgBack: JPG settings back to "default" (a new version) */
@@ -787,6 +794,11 @@ static QString confRebuild(const QString &path, const QString &oldPath, bool new
             if (old && old->contains(full)) v = old->value(full);
             else if (old && *k.section && old->contains(key)) v = old->value(key);   /* a file of before the sections */
             if (newVersion && !*k.section && v.isValid()) { ++jpgBack; continue; }   /* the old one-for-all JPG keys: not carried */
+            if (v.isValid() && resetHere.contains(full)) {                       /* its meaning changed: its default */
+                resetKeys << full;
+                if (k.def) s.setValue(full, QString::fromUtf8(k.def));
+                continue;
+            }
             if (v.isValid() && conf_value_ok(k.check, confText(v).toUtf8().constData())) {
                 s.setValue(full, v);
                 ++carried;
@@ -825,7 +837,9 @@ static QString confRebuild(const QString &path, const QString &oldPath, bool new
     return QStringLiteral("rawfish-ir.conf: a new file, %1 value(s) carried from %2%3")
             .arg(carried).arg(oldPath)
             .arg(refused ? QStringLiteral("; %1 not allowed any more, at the default: %2").arg(refused).arg(refusedKeys.join(QStringLiteral(", "))) : QString())
-            + (jpgBack ? QStringLiteral("; %1 JPG setting(s) of the cameras back to \"default\" (the new version's defaults)").arg(jpgBack) : QString());
+            + (jpgBack ? QStringLiteral("; %1 JPG setting(s) of the cameras back to \"default\" (the new version's defaults)").arg(jpgBack) : QString())
+            + (!resetKeys.isEmpty() ? QStringLiteral("; %1 setting(s) whose meaning changed in this version back to their default: %2")
+                                          .arg(resetKeys.size()).arg(resetKeys.join(QStringLiteral(", "))) : QString());
 }
 
 /* Is the file at `path` of before the sections (0.3.11-550 and earlier): a
