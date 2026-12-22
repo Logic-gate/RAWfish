@@ -3576,30 +3576,55 @@ int main(int argc, char **argv)
             fprintf(jf, "\n  ]\n}\n");
             if (fclose(jf) != 0) { emit("{\"ok\":false,\"error\":\"probe: write failed\"}"); return EXIT_FAILED; }
             /* A starter override-hal.json, only if there is none: one block per
-             * camera, every field the engine reads with its built-in default,
-             * and the HAL's own value alongside ("_hal_...", never read) so the
-             * correction is made knowingly. The engine checks the file at each
-             * open and logs unknown keys and out-of-range values. */
+             * camera, every field the engine reads with the value in force now
+             * -- the shipped device profile's where it has one, else the
+             * built-in default -- and the HAL's own value alongside ("_hal_...",
+             * never read) so the correction is made knowingly. The user's file
+             * is read before the shipped profile: writing the built-in default
+             * here would hide a measured value of the profile (the XA2's
+             * longest shutter, 0.61 s, fell back to 1/2 s). The engine checks
+             * the file at each open and logs unknown keys and out-of-range
+             * values. */
             {
+                /* The values in force, per camera: observed_shutter_max_ns,
+                 * min_frame_ns, peak_edge, peak_width, zebra_jpeg, zebra_raw
+                 * (k_starter, with their built-in defaults). Read before the
+                 * file is created, while there is no user file to read. */
+                static const struct { const char *key; long long dflt; } k_starter[6] = {
+                    { "observed_shutter_max_ns", 500000000LL }, { "min_frame_ns", 33333333LL },
+                    { "peak_edge", 40 }, { "peak_width", 2 }, { "zebra_jpeg", 250 }, { "zebra_raw", 992 } };
+                long long sv[16][6];
                 char ov[1100];
-                FILE *of;
-                int first = 1;
+                FILE *of = NULL;
+                int first = 1, k;
                 snprintf(ov, sizeof ov, "%s/override-hal.json", dir);
-                if (access(ov, F_OK) != 0 && (of = fopen(ov, "w"))) {
+                if (access(ov, F_OK) != 0) {
+                    for (i = 0; i < ncam; ++i) {
+                        if (!ok_cam[i]) continue;
+                        /* This camera's shipped profile (matched by model, or
+                         * by its RAW size), read afresh. */
+                        find_shipped_profile(bridge, ids[i]);
+                        for (k = 0; k < 6; ++k) sv[i][k] = read_override_i64(ids[i], k_starter[k].key, k_starter[k].dflt);
+                    }
+                    of = fopen(ov, "w");
+                }
+                if (of) {
                     fprintf(of, "{\n  \"_comment\": \"Measured corrections to what the HAL claims (docs/DEVICE-PROFILES.md). "
-                                "Values are the built-in defaults; _hal_ fields are the HAL's claims, for reference only. "
-                                "Delete a camera block or a field to use the defaults.\",\n  \"cameras\": [");
+                                "Values are those in force when it was written (the shipped device profile's, else the built-in defaults); "
+                                "_hal_ fields are the HAL's claims, for reference only. "
+                                "Delete a camera block or a field to use the shipped profile, else the defaults.\",\n  \"cameras\": [");
                     for (i = 0; i < ncam; ++i) {
                         if (!ok_cam[i]) continue;
                         fprintf(of, "%s\n    {\n      \"camera_id\": \"%s\",\n      \"overrides\": {\n"
                                     "        \"_hal_exposure_max_ns\": %lld,\n"
-                                    "        \"observed_shutter_max_ns\": 500000000,\n"
+                                    "        \"observed_shutter_max_ns\": %lld,\n"
                                     "        \"_hal_min_frame_ns\": %lld,\n"
-                                    "        \"min_frame_ns\": 33333333,\n"
-                                    "        \"peak_edge\": 40,\n        \"peak_width\": 2,\n"
-                                    "        \"zebra_jpeg\": 250,\n        \"zebra_raw\": 992\n"
+                                    "        \"min_frame_ns\": %lld,\n"
+                                    "        \"peak_edge\": %lld,\n        \"peak_width\": %lld,\n"
+                                    "        \"zebra_jpeg\": %lld,\n        \"zebra_raw\": %lld\n"
                                     "      },\n      \"focus_calibration\": []\n    }",
-                                first ? "" : ",", ids[i], hal_exp_max[i], hal_frame_min[i]);
+                                first ? "" : ",", ids[i], hal_exp_max[i], sv[i][0],
+                                hal_frame_min[i], sv[i][1], sv[i][2], sv[i][3], sv[i][4], sv[i][5]);
                         first = 0;
                     }
                     fprintf(of, "\n  ]\n}\n");

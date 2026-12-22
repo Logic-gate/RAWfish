@@ -15,6 +15,14 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- The starter override-hal.json (Settings > Apps > RAWfish-ir > "Create
+  the device profile files", or rawfish-ir-cli probe) wrote the built-in
+  defaults; read before the shipped device profile, they hid its measured
+  values: on the XA2 the longest shutter fell back from 0.61 s to 1/2 s.
+  It now writes the values in force, the profile's where it has one
+  (patch 0641). An override-hal.json written before keeps its values:
+  delete it and create the files again, or correct the key by hand.
+  docs/DEVICE-PROFILES.md.
 - The level, for shooting straight down or up (patch 0637): a second mark
   shows the point straight below the phone (a cross in a circle) or
   straight above it (a cross in a square), from the accelerometer's

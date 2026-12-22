@@ -189,7 +189,13 @@ per camera, the HAL's claims as `_hal_` references) and
 "Create the device profile files" (run at the next start of the app), or
 `rawfish-ir-cli probe` in a terminal. The starter is written only when no
 override-hal.json exists, so deleting it and running the probe gives it
-back; the app's normal start does not.
+back; the app's normal start does not. Its values are those in force when
+it is written: the shipped device profile's where it has the key, else the
+built-in default (the user's file is read first, so a built-in default
+written there would hide a measured value of the profile: until patch
+0641, the XA2's longest shutter, 0.61 s, fell back to 1/2 s). It holds no
+`jpg_colour_fix`: add the key by hand to change it (the whole description,
+every word, as it replaces the profile's).
 
 **Shipped device profiles (0.47.57).** RAWfish-ir ships one profile per camera
 module in `/usr/share/rawfish-ir/device-profiles/` (source:
