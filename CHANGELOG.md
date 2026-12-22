@@ -23,7 +23,8 @@ repository). Newest first.
   readout gives the angle left (↓/↑ x.x°) instead of H and V. The
   horizon cross now moves the right way with the tilt: up when the back
   camera points down (it moved down), the other way for a selfie camera.
-  docs/USER-GUIDE.md "The level".
+  docs/USER-GUIDE.md "The level", docs/UI-NOTES.md "Level" (patch 0639
+  completes the docs: the button table, UI-NOTES, the ROADMAP's checks).
 
 ## 0.3.12 (beta) — filters (patches 0559–0635)
 - The version 0.3.12 (patch 0635), the release of the builds that followed

@@ -246,7 +246,14 @@ which keep their ambience colour (notch buttons use secondaryHighlightColor).
   relative to the displayed page, shifted by its pitch at the view's pixels
   per degree (from the 35 mm-equivalent focal length); two fixed marks at the
   centre; green within 1 degree both ways. Yaw (compass heading) plays no part
-  in levelling and is not shown.
+  in levelling and is not shown. The horizon sits above the centre when the
+  back camera points down (below for a selfie camera). Pointing straight
+  down or up, a second mark (a cross in a circle for the point below, in a
+  square for the point above) is placed from the filtered gravity vector
+  (LevelSensor gx, gy, gz) at the same scale, turned into the page's frame
+  by the screen rotation; the lens is plumb when it sits on the centre
+  marks. Within 45 degrees of plumb the readout gives the angle to it
+  (↓/↑) instead of H and V. These marks are not zeroed.
 - **Focus button (cycling).** "once" (Camera2 AUTO: one scan where you
   tap, then hold), "auto" (continuous focus by the HAL; a tap then only
   meters the light there, shown as a sun), distance (manual, set with the

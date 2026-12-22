@@ -145,7 +145,11 @@ Each item says why, so it can be picked up later without re-deriving it.
   after the sharpening, against the same shot classic.
 - **The XA2's RAW noise and linearity**: a dark-frame and flat series as
   for the JP2 (docs/measurements).
-- **Level**: the sign of the roll in landscape (portrait is verified).
+- **Level**: the sign of the roll in landscape (portrait is verified); the
+  horizon cross's direction with the tilt (turned round in patch 0637, from
+  the accelerometer's convention, not yet tried on the phone); the plumb
+  marks (below/above) on the back and selfie cameras, in portrait and
+  landscape.
 - **JP2 flash**: availability and the pre-flash delay in automatic
   exposure (the XA2's works).
 

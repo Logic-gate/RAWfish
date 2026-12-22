@@ -15,7 +15,7 @@ buttons, the viewfinder, and the control deck.
 |---|---|
 | **zebra** | stripes over what is about to clip (bold = on). In **jpg** and snap: the pixels that come out white (their luminance at the limit); in **RAW**: any one colour channel at the limit, since a lost channel is lost data. Zebra and peak are remembered from one start to the next in advanced mode |
 | **peak** | thin red lines on the edges that are in focus |
-| **level** | a cross on the true horizon, with the degrees (see "The level") |
+| **level** | a cross on the true horizon, with the degrees; pointing straight down or up, a second mark to make the lens plumb (see "The level") |
 | **AE** | back to full automatic exposure on the whole image; also removes the exposure point (the sun) |
 
 ### The viewfinder
