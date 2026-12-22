@@ -15,6 +15,13 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- Each camera's white from the Settings page was never applied (patch
+  0655): the engine told the app the camera's default ("wbbase") at the
+  camera's open, before the app reads its stream, so the app never
+  answered with the user's white. It is now told again with every
+  "colourfix on|off", which the app sends at each start. Until then our
+  JPG had the device profile's warmth (30 on the JP2's 26 mm), the DNG
+  too, but no setting of the page.
 - The cover (the app's tile on the home screen) shows the last JPG taken;
   it showed the oldest in the folder (its list was sorted the wrong way)
   (patch 0653).

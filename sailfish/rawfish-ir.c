@@ -2164,6 +2164,7 @@ static colourfix_t g_cfix;                   /* what is applied (rebuilt by colo
 static char g_cfix_profile[1024];            /* the open camera's jpg_colour_fix ("" none) */
 static int g_cfix_prof_warmth, g_cfix_prof_tint;  /* the profile's warmth and tint */
 static int g_cfix_base_on, g_cfix_base_warmth, g_cfix_base_tint;  /* the user's, when sent */
+static char g_cfix_cam[32];                  /* the open camera's id, for "wbbase" */
 
 static int colourfix_active(void) { return g_cfix.on; }
 
@@ -2200,15 +2201,28 @@ static void colourfix_rebuild(void)
     if (ns) ns(gr, gg, gb);
 }
 
-/* Reads the open camera's description from its device profile (logged),
- * forgets the previous camera's white, and tells the interface this
- * camera's default white ("wbbase", the profile's warmth and tint), which
- * answers with the user's ("colourfix base") if it has one. */
-static void colourfix_load(const char *id)
+/* Tells the interface the open camera's default white ("wbbase camera=ID
+ * warmth=W tint=T", the profile's), which it answers with the user's
+ * ("colourfix base"). Sent again with every "colourfix on|off": the one
+ * sent at the camera's open goes out before the interface reads the
+ * stream (patch 0655: it was lost, and the user's white never sent). */
+static void colourfix_emit_default(void)
 {
     indraw_emit_fn em = g_bridge_for_vendor ? (indraw_emit_fn)a_dlsym(g_bridge_for_vendor, "indraw_emit") : NULL;
-    char spec[1024] = "", err[160], msg[1400], ev[160];
+    char ev[160];
+    if (!em || !g_cfix_cam[0]) return;
+    snprintf(ev, sizeof ev, "wbbase camera=%s warmth=%d tint=%d\n", g_cfix_cam, g_cfix_prof_warmth, g_cfix_prof_tint);
+    em(ev);
+}
+
+/* Reads the open camera's description from its device profile (logged),
+ * forgets the previous camera's white, and tells the interface this
+ * camera's default white (colourfix_emit_default). */
+static void colourfix_load(const char *id)
+{
+    char spec[1024] = "", err[160], msg[1400];
     colourfix_t cf;
+    snprintf(g_cfix_cam, sizeof g_cfix_cam, "%s", id ? id : "");
     g_cfix_profile[0] = '\0';
     g_cfix_prof_warmth = g_cfix_prof_tint = 0;
     g_cfix_base_on = 0;
@@ -2225,10 +2239,7 @@ static void colourfix_load(const char *id)
         }
     }
     colourfix_rebuild();
-    if (em && id) {
-        snprintf(ev, sizeof ev, "wbbase camera=%s warmth=%d tint=%d\n", id, g_cfix_prof_warmth, g_cfix_prof_tint);
-        em(ev);
-    }
+    colourfix_emit_default();
 }
 
 /* "colourfix on|off|status", "colourfix base W T", "colourfix base off" */
@@ -2236,7 +2247,10 @@ static int cmd_colourfix(char **save, char *out)
 {
     char *a = strtok_r(NULL, " \t\r\n", save);
     const int prof = g_cfix_profile[0] != '\0';
-    if (a && (!strcmp(a, "on") || !strcmp(a, "off"))) { g_cfix_wanted = !strcmp(a, "on"); colourfix_rebuild(); colourfix_emit(); }
+    if (a && (!strcmp(a, "on") || !strcmp(a, "off"))) {
+        g_cfix_wanted = !strcmp(a, "on"); colourfix_rebuild(); colourfix_emit();
+        colourfix_emit_default();                /* the interface's start sends this: it reads by now */
+    }
     else if (a && !strcmp(a, "base")) {
         char *w = strtok_r(NULL, " \t\r\n", save), *t = strtok_r(NULL, " \t\r\n", save), *e1 = NULL, *e2 = NULL;
         long wv = 0, tv = 0;
