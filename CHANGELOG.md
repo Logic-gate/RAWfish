@@ -15,6 +15,9 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- The cover (the app's tile on the home screen) shows the last JPG taken;
+  it showed the oldest in the folder (its list was sorted the wrong way)
+  (patch 0653).
 - A new launcher icon (patch 0651): a sushi roll seen as a lens, on a
   green leaf in the Sailfish template's shape. Its art is kept at full
   size (app/icons/rawfish-ir-source.png) and scripts/launcher-icons.py

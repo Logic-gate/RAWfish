@@ -100,8 +100,9 @@ ApplicationWindow {
                 /* JPEG captures, NAME_YYYYMMDD_HHMMSS[_mmm[-N]].jpg (DNG previews are in .previews/) */
                 nameFilters: [ "*_??????.jpg", "*_???.jpg", "*_???-*.jpg", "*_??????.jpeg", "*_???.jpeg" ]
                 showDirs: false
+                // QDir::Time sorts newest first (as the gallery): index 0 is
+                // the last photo. (sortReversed: true showed the first one.)
                 sortField: FolderListModel.Time
-                sortReversed: true
             }
             Image {
                 anchors.fill: parent
