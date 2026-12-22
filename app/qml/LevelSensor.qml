@@ -12,6 +12,11 @@
  *                            0 when the phone is vertical, positive when the
  *                            screen faces up (the back camera points down)
  * A low-pass filter and a small dead band steady the readings.
+ *
+ * gx, gy, gz: the same reading as a unit vector ("up" in the device frame),
+ * through the same low-pass filter. Roll and pitch lose their meaning when
+ * the lens points straight up or down; the vector does not, and the level
+ * uses it to mark the points straight above and below (rawfish-ir.qml).
  */
 import QtQuick 2.6
 import QtSensors 5.0
@@ -25,6 +30,9 @@ Item {
     property int readings: 0       // readings received since activation (diagnostics)
     property real fRoll: 0         // the filtered readings (roll / pitch show them
     property real fPitch: 0        // through the dead band)
+    property real gx: 0            // "up" as a filtered unit vector, device frame
+    property real gy: 1
+    property real gz: 0
 
     Accelerometer {
         id: acc
@@ -49,6 +57,19 @@ Item {
             level.fPitch = level.valid ? level.fPitch + 0.08 * (p - level.fPitch) : p
             if (!level.valid || Math.abs(level.fRoll - level.roll) > 0.15) level.roll = level.fRoll
             if (!level.valid || Math.abs(level.fPitch - level.pitch) > 0.15) level.pitch = level.fPitch
+            // The vector: normalised, then the same 0.08 low-pass (no dead
+            // band: the marks it places move smoothly, and they only matter
+            // near the centre, where the filter alone holds them still).
+            var n = Math.sqrt(x * x + y * y + z * z)
+            if (n > 0) {
+                x /= n; y /= n; z /= n
+                var k = level.valid ? 0.08 : 1
+                var vx = level.gx + k * (x - level.gx)
+                var vy = level.gy + k * (y - level.gy)
+                var vz = level.gz + k * (z - level.gz)
+                var m = Math.sqrt(vx * vx + vy * vy + vz * vz)
+                if (m > 0) { level.gx = vx / m; level.gy = vy / m; level.gz = vz / m }
+            }
             level.valid = true
             level.readings += 1
         }

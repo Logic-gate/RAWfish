@@ -1749,6 +1749,11 @@ ApplicationWindow {
                 // yellow for the roll, its vertical arm and V value yellow for the
                 // pitch, all green when both; white otherwise. A fixed small cross
                 // at the centre is the reference.
+                // Pointing straight down or up (a document on a table, a
+                // ceiling): a second mark shows the point straight below the
+                // phone (a cross in a circle) or straight above it (a cross in a
+                // square), placed from the gravity vector at the same scale. The
+                // lens points plumb when that mark sits on the centre cross.
                 Item {
                     id: levelOverlay
                     anchors.fill: parent
@@ -1773,6 +1778,52 @@ ApplicationWindow {
                     readonly property bool rollOk: Math.abs(screenRoll) < 1.0
                     readonly property bool pitchOk: Math.abs(pitch) < 1.0
                     readonly property bool isLevel: rollOk && pitchOk
+                    // The camera in use: a selfie camera looks out of the screen's
+                    // side (the device's +z), the others out of the back (-z).
+                    readonly property bool front: {
+                        var i = page.cameraIds.indexOf(viewfinder.cameraId)
+                        return i >= 0 && page.cameraFacing.length > i && page.cameraFacing[i] === "front"
+                    }
+                    // Where the horizon is, in degrees above the image's centre.
+                    // The pitch is positive when the screen faces up: the back
+                    // camera then points down, so the horizon is ABOVE the
+                    // centre; the selfie camera points up, so it is below.
+                    readonly property real horizonUp: front ? -pitch : pitch
+                    // A direction (device frame) as degrees right of and above
+                    // the image's centre on the screen, or null when it is behind
+                    // the lens or more than about 78 degrees off its axis.
+                    // The back camera shows device +x on the right and +y up;
+                    // the selfie camera (unmirrored, like a photo) shows +x on the
+                    // left. The page turns with the phone: in its frame the
+                    // device's axes appear turned anticlockwise by the screen
+                    // rotation (the viewfinder turns the camera image the same
+                    // way, viewRotation()). off: degrees from the lens axis.
+                    function toScreen(dx, dy, dz) {
+                        var depth = front ? dz : -dz
+                        if (depth < 0.2) return null
+                        var k = 180 / Math.PI
+                        var r = Math.atan2(front ? -dx : dx, depth) * k
+                        var u = Math.atan2(dy, depth) * k
+                        var s = page.screenRotation() * Math.PI / 180
+                        return { right: r * Math.cos(s) - u * Math.sin(s),
+                                 up: r * Math.sin(s) + u * Math.cos(s),
+                                 off: Math.acos(Math.min(1, depth)) * k }
+                    }
+                    // The points straight above (zenith) and below (nadir): at
+                    // most one is ever in front of the lens. Not zeroed: the
+                    // recorded zero is taken upright and does not carry over.
+                    readonly property var sensor: levelLoader.item
+                    readonly property var zenith: sensor ? toScreen(sensor.gx, sensor.gy, sensor.gz) : null
+                    readonly property var nadir: sensor ? toScreen(-sensor.gx, -sensor.gy, -sensor.gz) : null
+                    readonly property var plumb: nadir ? nadir : zenith
+                    // Within 45 degrees of plumb, the readout at the bottom gives
+                    // the angle to it instead of H and V (the roll means little there).
+                    readonly property bool plumbNear: plumb !== null && plumb.off < 45
+                    readonly property bool plumbOkX: plumb !== null && Math.abs(plumb.right) < 1.0
+                    readonly property bool plumbOkY: plumb !== null && Math.abs(plumb.up) < 1.0
+                    readonly property color inkPlumb: plumbOkX && plumbOkY ? "#40ff60" : "white"
+                    readonly property color inkPlumbH: plumbOkX && plumbOkY ? "#40ff60" : plumbOkY ? "#ffe040" : "white"
+                    readonly property color inkPlumbV: plumbOkX && plumbOkY ? "#40ff60" : plumbOkX ? "#ffe040" : "white"
                     // Pixels per degree along the vertical of the view: its field of
                     // view from the 35 mm-equivalent focal length (36 mm side
                     // vertical in portrait, 24 mm in landscape).
@@ -1797,7 +1848,7 @@ ApplicationWindow {
                         id: levelCross
                         width: levelOverlay.armLen * 2; height: width
                         x: parent.width / 2 - width / 2
-                        y: parent.height / 2 - height / 2 + levelOverlay.pitch * levelOverlay.pxPerDeg
+                        y: parent.height / 2 - height / 2 - levelOverlay.horizonUp * levelOverlay.pxPerDeg
                         rotation: -levelOverlay.screenRoll
                         Rectangle {                            // horizontal arm (roll)
                             width: parent.width; height: levelOverlay.lineW
@@ -1810,9 +1861,56 @@ ApplicationWindow {
                             color: levelOverlay.inkPitch; opacity: 0.9
                         }
                     }
+                    // The plumb marks: straight below (index 0, a circle) and
+                    // straight above (index 1, a square), a short cross in each,
+                    // its arms along the screen's edges (gravity says nothing of
+                    // the turn about the vertical). Each arm turns yellow when the
+                    // mark is centred across it, everything green when both are.
+                    Repeater {
+                        model: 2
+                        Item {
+                            readonly property var at: index === 0 ? levelOverlay.nadir : levelOverlay.zenith
+                            readonly property real size: Math.min(levelOverlay.width, levelOverlay.height) * 0.3
+                            visible: at !== null
+                            width: size; height: size
+                            x: levelOverlay.width / 2 - width / 2 + (at ? at.right : 0) * levelOverlay.pxPerDeg
+                            y: levelOverlay.height / 2 - height / 2 - (at ? at.up : 0) * levelOverlay.pxPerDeg
+                            Rectangle {                        // the circle or the square
+                                anchors.centerIn: parent
+                                width: parent.size * 0.5; height: width
+                                radius: index === 0 ? width / 2 : 0
+                                color: "transparent"
+                                border { width: levelOverlay.lineW; color: levelOverlay.inkPlumb }
+                                opacity: 0.9
+                            }
+                            Rectangle {                        // horizontal arm
+                                width: parent.width; height: levelOverlay.lineW
+                                anchors.centerIn: parent
+                                color: levelOverlay.inkPlumbH; opacity: 0.9
+                            }
+                            Rectangle {                        // vertical arm
+                                width: levelOverlay.lineW; height: parent.height
+                                anchors.centerIn: parent
+                                color: levelOverlay.inkPlumbV; opacity: 0.9
+                            }
+                        }
+                    }
+                    // Near plumb: the angle to it, with an arrow for the side
+                    // (down: the point below; up: the point above).
+                    Label {
+                        visible: levelOverlay.plumbNear
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Theme.paddingMedium
+                        text: (levelOverlay.nadir ? "\u2193 " : "\u2191 ") + (levelOverlay.plumb ? levelOverlay.plumb.off.toFixed(1) : "0.0") + "\u00b0"
+                        color: levelOverlay.inkPlumb
+                        font.pixelSize: Theme.fontSizeSmall
+                        style: Text.Outline; styleColor: "#80000000"
+                    }
                     // The degrees at the bottom of the image (ui 174): "H x.x°"
                     // and "V x.x°", each in its axis's colour.
                     Row {
+                        visible: !levelOverlay.plumbNear
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: Theme.paddingMedium

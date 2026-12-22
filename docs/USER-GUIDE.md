@@ -219,6 +219,16 @@ degree, the vertical arm and V when the pitch is, and everything turns
 **green** when both are. It needs the phone's accelerometer; if the button
 stays dim, the level is unavailable on this device.
 
+To shoot **straight down** (a document, a plate on a table) or **straight
+up** (a ceiling, the sky), tilt the phone towards it: a second, smaller mark
+comes in from the edge, a cross in a **circle** for the point straight below,
+a cross in a **square** for the point straight above. The lens points plumb
+when that mark sits on the centre cross; its arms turn yellow, then
+everything green within one degree. Near plumb, the bottom of the image
+shows the angle left (↓ or ↑) instead of H and V. The sensor cannot tell how
+the frame is turned about the vertical: square it to the table by eye. The
+zero recorded upright does not apply to these marks.
+
 Phones' sensors are often a degree or two off. To **zero** the level: hold
 the phone truly upright in portrait (its bottom edge on a level surface, its
 back against a vertical one), and **hold** the "level" button: the reading

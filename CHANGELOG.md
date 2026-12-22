@@ -14,6 +14,17 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
+## Since 0.3.12-635 (patches 0636–)
+- The level, for shooting straight down or up (patch 0637): a second mark
+  shows the point straight below the phone (a cross in a circle) or
+  straight above it (a cross in a square), from the accelerometer's
+  gravity vector at the image's scale; the lens points plumb when it sits
+  on the centre cross (yellow per arm, green within 1°). Near plumb the
+  readout gives the angle left (↓/↑ x.x°) instead of H and V. The
+  horizon cross now moves the right way with the tilt: up when the back
+  camera points down (it moved down), the other way for a selfie camera.
+  docs/USER-GUIDE.md "The level".
+
 ## 0.3.12 (beta) — filters (patches 0559–0635)
 - The version 0.3.12 (patch 0635), the release of the builds that followed
   0.3.11 (0.3.11-559 to 0.3.11-633, each installed as 0.3.11-NNN; the
