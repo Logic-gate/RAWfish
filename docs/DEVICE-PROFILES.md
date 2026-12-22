@@ -338,7 +338,7 @@ cause can be looked for and a shipped profile written.
   (1) or off (0, also when absent) on this camera while the user has not
   chosen for it (`lensFix=default` in its `[camera_N]`;
   `docs/LENS-DISTORTION.md`). 1 on the JP2's 18 mm.
-- `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W vig=V1,V2,... vignette=G pivot=P array=WxH"`
+- `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
   (0.3.11, patches 0617-0629): the colour shading and vignetting fix of
   our JPG (and snap) on this camera, applied while `jpgColourFix=1` in
   `rawfish-ir.conf` (`[shooting]`, the default; the CLI's
@@ -349,7 +349,11 @@ cause can be looked for and a shipped profile written.
     prints them (`docs/LENS-SHADING.md`);
   - `strength=`: the part of the cast removed, 0..100 (default 100);
   - `warmth=`: the whole picture's red/blue ratio changed by -50..50 %
-    (default 0);
+    (default 0): +W multiplies it by 1 + W/100, -W divides it by the
+    same (-30 undoes +30); red and blue take its square root each;
+  - `tint=` (patch 0643): the whole picture's green changed by -50..50 %
+    (default 0): + magenta (green divided by 1 + T/100), - green
+    (multiplied by 1 + |T|/100);
   - `vig=`: the light measured on the same rings, % of the centre's;
   - `vignette=`: the part of its fall evened out, 0..100, in EV (default
     100);
@@ -368,15 +372,26 @@ cause can be looked for and a shipped profile written.
   correction fades out, so that clipped highlights stay white. Applied
   after the merge and the noise filters, before the lens fix. The
   viewfinder is drawn with the same correction (the CLI's `colourfix`
-  event), so that it shows what the photo will; the camera's JPEG and the
-  DNG are not touched. A description that cannot be read is logged and
-  nothing is corrected.
+  event), so that it shows what the photo will; the camera's JPEG is not
+  touched. A description that cannot be read is logged and nothing is
+  corrected.
+
+  `warmth=` and `tint=` are only the camera's **default white**: the
+  user's own, set for each camera on the Settings page (Settings > Apps >
+  RAWfish-ir; the CLI's `colourfix base W T`), replace them. The white
+  (the user's, else the profile's) applies whatever `jpgColourFix` says,
+  also on a camera without a `jpg_colour_fix`; it goes into the DNG too,
+  as its as-shot white (`AsShotNeutral` divided by its gains on linear
+  light; the pixels unchanged), so that a developer opens the DNG as warm
+  as our JPG. The camera's automatic white balance keeps running: a shift
+  inside the camera would stop it.
 
   The JP2's 26 mm has one, measured on four flat fields taken without the
   fix (a grey diffuser in daylight and in lamplight, a white wall, an opal
   plexiglass; 29 Nov 2026): the red centre halved (`strength=50`), the
-  picture warmed to match the 18 mm better (`warmth=11`: +10 % red/blue
-  once the centre's red is gone), and half the vignetting evened out
+  picture warmed to match the 18 mm better (`warmth=30`: +30 % red/blue,
+  red x1.14 and blue x0.88, once the centre's red is gone; 11 until patch
+  0643), and half the vignetting evened out
   (`vignette=50 pivot=50`: the light falls to 57 % in the corners, so the
   centre is darkened by 0.2 EV and the corners brightened by 0.2 EV).
 

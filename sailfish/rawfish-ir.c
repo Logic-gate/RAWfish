@@ -1482,6 +1482,10 @@ static void usage(void)
             "                     (jpg_colour_fix: a red cast by distance from the centre, partly removed, a warmth,\n"
             "                     and the vignetting partly evened out about a pivot); on by default; a\n"
             "                     camera without one is not changed; docs/DEVICE-PROFILES.md)\n"
+            "         colourfix base W T | colourfix base off   (the user's warmth W and tint T for the open camera,\n"
+            "                     -50..50 %% each, replacing the profile's: our JPG, the viewfinder and the DNG's as-shot\n"
+            "                     white, whatever the setting above; off: the profile's again. At each camera open\n"
+            "                     the engine sends \"wbbase camera=ID warmth=W tint=T\", the profile's two)\n"
             "         lut file=PATH.cube [strength=0..100] [name=NAME] | lut strength=N | lut off | lut status\n"
             "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG -- not snap --\n"
             "                      just before it is compressed, at that strength (default 100); NAME (%%XX for odd\n"
@@ -2142,14 +2146,24 @@ static void lensfix_apply(char *out)
  * it, after the merge and the noise filters, before the lens correction
  * (the frame still has the sensor's geometry). The setting (rawfish-ir.conf jpgColourFix,
  * the "colourfix" command) is on by default; a camera whose profile has no
- * jpg_colour_fix is never changed. The viewfinder is drawn with the same
- * correction (the "colourfix" event, colourfix_emit), so that it shows
- * what the photo will. The camera's own JPEG and the DNG are not
- * corrected. */
+ * jpg_colour_fix is not changed by it. The viewfinder is drawn with the
+ * same correction (the "colourfix" event, colourfix_emit), so that it
+ * shows what the photo will. The camera's own JPEG is not corrected.
+ *
+ * The white of each camera: the user's warmth and tint (Settings page;
+ * "colourfix base"), else the profile's, apply whatever the setting
+ * (they are the user's choice of colour, not a fix of the lens): on our
+ * JPG and the viewfinder with the rest, and on the DNG as its as-shot
+ * white (colourfix_gains -> indraw_neutral_scale), its pixels untouched.
+ * The camera's automatic white balance keeps running: a shift in the
+ * camera itself would stop it (indraw_wb_manual freezes its gains). */
 static int g_cfix_wanted = 1;                /* the setting: on                */
-static colourfix_t g_cfix;                   /* the open camera's description  */
+static colourfix_t g_cfix;                   /* what is applied (rebuilt by colourfix_rebuild) */
+static char g_cfix_profile[1024];            /* the open camera's jpg_colour_fix ("" none) */
+static int g_cfix_prof_warmth, g_cfix_prof_tint;  /* the profile's warmth and tint */
+static int g_cfix_base_on, g_cfix_base_warmth, g_cfix_base_tint;  /* the user's, when sent */
 
-static int colourfix_active(void) { return g_cfix_wanted && g_cfix.on; }
+static int colourfix_active(void) { return g_cfix.on; }
 
 /* Tells the interface, which draws the viewfinder with the same correction
  * (it must show what the photo will): "colourfix state=on" and the
@@ -2167,33 +2181,83 @@ static void colourfix_emit(void)
     em(ev);
 }
 
-/* Reads the open camera's description from its device profile (logged). */
-static void colourfix_load(const char *id)
+/* What is applied, from its parts: the profile's description when the
+ * setting is on, then the white (the user's warmth and tint, else the
+ * profile's) -- later words replace earlier ones. The DNG's as-shot white
+ * follows (indraw_neutral_scale: the warmth and the tint alone). */
+static void colourfix_rebuild(void)
 {
-    char spec[1024] = "", err[160], msg[1400];
-    memset(&g_cfix, 0, sizeof g_cfix);
-    if (!id || !ov_string(id, "jpg_colour_fix", spec, sizeof spec)) return;
-    if (colourfix_parse(spec, &g_cfix, err, sizeof err)) {
-        snprintf(msg, sizeof msg, "device profile: jpg_colour_fix for camera %s: %s -- not corrected", id, err);
-        ov_log(msg);
-        return;
-    }
-    snprintf(msg, sizeof msg, "colour fix (device profile) for camera %s: %s%s", id, spec,
-             g_cfix_wanted ? "" : " (the setting is off)");
-    log_line("# ", msg);
+    typedef int (*neutral_scale_fn)(double, double, double);
+    neutral_scale_fn ns = g_bridge_for_vendor ? (neutral_scale_fn)a_dlsym(g_bridge_for_vendor, "indraw_neutral_scale") : NULL;
+    char spec[1200], err[160];
+    double gr, gg, gb;
+    snprintf(spec, sizeof spec, "%s warmth=%d tint=%d", g_cfix_wanted ? g_cfix_profile : "",
+             g_cfix_base_on ? g_cfix_base_warmth : g_cfix_prof_warmth, g_cfix_base_on ? g_cfix_base_tint : g_cfix_prof_tint);
+    if (colourfix_parse(spec, &g_cfix, err, sizeof err)) memset(&g_cfix, 0, sizeof g_cfix);   /* checked at load: cannot fail */
+    colourfix_gains(&g_cfix, &gr, &gg, &gb);
+    if (ns) ns(gr, gg, gb);
 }
 
-/* "colourfix on|off|status" */
+/* Reads the open camera's description from its device profile (logged),
+ * forgets the previous camera's white, and tells the interface this
+ * camera's default white ("wbbase", the profile's warmth and tint), which
+ * answers with the user's ("colourfix base") if it has one. */
+static void colourfix_load(const char *id)
+{
+    indraw_emit_fn em = g_bridge_for_vendor ? (indraw_emit_fn)a_dlsym(g_bridge_for_vendor, "indraw_emit") : NULL;
+    char spec[1024] = "", err[160], msg[1400], ev[160];
+    colourfix_t cf;
+    g_cfix_profile[0] = '\0';
+    g_cfix_prof_warmth = g_cfix_prof_tint = 0;
+    g_cfix_base_on = 0;
+    if (id && ov_string(id, "jpg_colour_fix", spec, sizeof spec)) {
+        if (colourfix_parse(spec, &cf, err, sizeof err)) {
+            snprintf(msg, sizeof msg, "device profile: jpg_colour_fix for camera %s: %s -- not corrected", id, err);
+            ov_log(msg);
+        } else {
+            snprintf(g_cfix_profile, sizeof g_cfix_profile, "%s", spec);
+            g_cfix_prof_warmth = cf.warmth; g_cfix_prof_tint = cf.tint;
+            snprintf(msg, sizeof msg, "colour fix (device profile) for camera %s: %s%s", id, spec,
+                     g_cfix_wanted ? "" : " (the setting is off: the warmth and tint only)");
+            log_line("# ", msg);
+        }
+    }
+    colourfix_rebuild();
+    if (em && id) {
+        snprintf(ev, sizeof ev, "wbbase camera=%s warmth=%d tint=%d\n", id, g_cfix_prof_warmth, g_cfix_prof_tint);
+        em(ev);
+    }
+}
+
+/* "colourfix on|off|status", "colourfix base W T", "colourfix base off" */
 static int cmd_colourfix(char **save, char *out)
 {
     char *a = strtok_r(NULL, " \t\r\n", save);
-    if (a && (!strcmp(a, "on") || !strcmp(a, "off"))) { g_cfix_wanted = !strcmp(a, "on"); colourfix_emit(); }
-    else if (a && strcmp(a, "status")) { emit("{\"ok\":false,\"error\":\"colourfix: on, off or status\"}"); return 1; }
-    snprintf(out, OUT_SIZE, "{\"ok\":true,\"colourfix\":\"%s\",\"profile\":%s,\"strength\":%d,\"warmth\":%d,"
-             "\"vignette\":%d,\"pivot\":%d}",
-             !g_cfix_wanted ? "off" : g_cfix.on ? "on" : "unavailable", g_cfix.on ? "true" : "false",
-             g_cfix.on ? g_cfix.strength : 0, g_cfix.on ? g_cfix.warmth : 0,
-             g_cfix.on && g_cfix.vig_rings > 0 ? g_cfix.vignette : 0, g_cfix.on && g_cfix.vig_rings > 0 ? g_cfix.pivot : 0);
+    const int prof = g_cfix_profile[0] != '\0';
+    if (a && (!strcmp(a, "on") || !strcmp(a, "off"))) { g_cfix_wanted = !strcmp(a, "on"); colourfix_rebuild(); colourfix_emit(); }
+    else if (a && !strcmp(a, "base")) {
+        char *w = strtok_r(NULL, " \t\r\n", save), *t = strtok_r(NULL, " \t\r\n", save), *e1 = NULL, *e2 = NULL;
+        long wv = 0, tv = 0;
+        if (w && !strcmp(w, "off") && !t) g_cfix_base_on = 0;
+        else {
+            if (w) wv = strtol(w, &e1, 10);
+            if (t) tv = strtol(t, &e2, 10);
+            if (!w || !t || *e1 || *e2 || wv < -50 || wv > 50 || tv < -50 || tv > 50) {
+                emit("{\"ok\":false,\"error\":\"colourfix base: W T (each -50..50) or off\"}");
+                return 1;
+            }
+            g_cfix_base_on = 1; g_cfix_base_warmth = (int)wv; g_cfix_base_tint = (int)tv;
+        }
+        colourfix_rebuild();
+        colourfix_emit();
+    }
+    else if (a && strcmp(a, "status")) { emit("{\"ok\":false,\"error\":\"colourfix: on, off, base or status\"}"); return 1; }
+    snprintf(out, OUT_SIZE, "{\"ok\":true,\"colourfix\":\"%s\",\"profile\":%s,\"strength\":%d,\"warmth\":%d,\"tint\":%d,"
+             "\"vignette\":%d,\"pivot\":%d,\"base\":%s,\"profile_warmth\":%d,\"profile_tint\":%d}",
+             !g_cfix_wanted ? "off" : prof ? "on" : "unavailable", prof ? "true" : "false",
+             g_cfix_wanted && prof ? g_cfix.strength : 0, g_cfix.warmth, g_cfix.tint,
+             g_cfix_wanted && g_cfix.vig_rings > 0 ? g_cfix.vignette : 0, g_cfix_wanted && g_cfix.vig_rings > 0 ? g_cfix.pivot : 0,
+             g_cfix_base_on ? "true" : "false", g_cfix_prof_warmth, g_cfix_prof_tint);
     emit(out);
     return 0;
 }

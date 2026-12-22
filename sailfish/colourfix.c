@@ -36,11 +36,18 @@ static double curve_at(const float *v, int n, double r)
 }
 static double red_at(const colourfix_t *cf, double r) { return curve_at(cf->red_pct, cf->rings, r) / 100.0; }
 
+/* The red/blue ratio's factor for a warmth W (+W: x (1 + W/100), -W: the
+ * inverse) and the green's for a tint T (+T magenta: / (1 + T/100), -T:
+ * x (1 + |T|/100)), on linear light. */
+static double warmth_ratio(int w) { return w >= 0 ? 1.0 + w / 100.0 : 1.0 / (1.0 - w / 100.0); }
+static double tint_gain(int t) { return t >= 0 ? 1.0 / (1.0 + t / 100.0) : 1.0 - t / 100.0; }
+
 /* The two tables from the values read: the red factor (the cast's share
- * removed, then the warmth) and the vignetting's factor, both by r^2. */
+ * removed, then the warmth) and the vignetting's factor, both by r^2; the
+ * blue and green factors (the warmth, the tint) are the same everywhere. */
 static void build(colourfix_t *cf)
 {
-    const double s = cf->strength / 100.0, w = 1.0 + cf->warmth / 100.0;
+    const double s = cf->strength / 100.0, w = warmth_ratio(cf->warmth);
     int i;
     for (i = 0; i < COLOURFIX_LUT; ++i) {
         const double r2 = (double)i / (COLOURFIX_LUT - 1);
@@ -50,6 +57,7 @@ static void build(colourfix_t *cf)
         cf->red_lut[i] = (float)pow(lin, 1.0 / 2.2);
     }
     cf->blue = (float)pow(1.0 / sqrt(w), 1.0 / 2.2);
+    cf->green = (float)pow(tint_gain(cf->tint), 1.0 / 2.2);
     /* The vignetting: where the light is v (fraction of the centre's), the
      * gain (v / ref)^-sv evens out the share sv of the fall, in EV. ref is
      * the light kept, vmin^pivot: pivot 0 keeps the centre (ref 1), 100 the
@@ -128,18 +136,22 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
             long v = strtol(tok + 7, &e, 10);
             if (e == tok + 7 || *e || v < -50 || v > 50) { if (err) snprintf(err, errn, "warmth=: -50..50"); memset(cf, 0, sizeof *cf); return -1; }
             cf->warmth = (int)v;
+        } else if (!strncmp(tok, "tint=", 5)) {
+            long v = strtol(tok + 5, &e, 10);
+            if (e == tok + 5 || *e || v < -50 || v > 50) { if (err) snprintf(err, errn, "tint=: -50..50"); memset(cf, 0, sizeof *cf); return -1; }
+            cf->tint = (int)v;
         } else if (!strncmp(tok, "array=", 6)) {
             if (sscanf(tok + 6, "%dx%d", &cf->aw, &cf->ah) != 2 || cf->aw < 16 || cf->ah < 16) {
                 if (err) snprintf(err, errn, "array=: WxH");
                 memset(cf, 0, sizeof *cf); return -1;
             }
         } else {
-            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, vig=, vignette=, pivot=, array=)", tok);
+            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, tint=, vig=, vignette=, pivot=, array=)", tok);
             memset(cf, 0, sizeof *cf); return -1;
         }
     }
     build(cf);
-    cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0 || (cf->vig_rings > 0 && cf->vignette > 0);
+    cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0 || cf->tint != 0 || (cf->vig_rings > 0 && cf->vignette > 0);
     return 0;
 }
 
@@ -152,6 +164,16 @@ void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb, fl
     *kr = cf->red_lut[i];
     *kb = cf->blue;
     *kl = cf->lum_lut[i];
+}
+
+void colourfix_gains(const colourfix_t *cf, double *gr, double *gg, double *gb)
+{
+    double w;
+    *gr = *gg = *gb = 1.0;
+    if (!cf || !cf->on) return;
+    w = warmth_ratio(cf->warmth);
+    *gr = sqrt(w); *gb = 1.0 / sqrt(w);
+    *gg = tint_gain(cf->tint);
 }
 
 static double poly_fit(const float *lut, double c[8]);
@@ -218,7 +240,7 @@ void colourfix_words(const colourfix_t *cf, char *out, size_t n)
             l += (size_t)snprintf(out + l, n - l, "%s%+.2f", i ? "," : "", cf->red_pct[i]);
         if (l < n) l += (size_t)snprintf(out + l, n - l, " ");
     }
-    if (l < n) l += (size_t)snprintf(out + l, n - l, "strength=%d warmth=%d", cf->strength, cf->warmth);
+    if (l < n) l += (size_t)snprintf(out + l, n - l, "strength=%d warmth=%d tint=%d", cf->strength, cf->warmth, cf->tint);
     if (cf->vig_rings > 0 && l < n) {
         l += (size_t)snprintf(out + l, n - l, " vig=");
         for (i = 0; i < cf->vig_rings && l < n; ++i)
@@ -273,7 +295,8 @@ static void *apply_job(void *arg)
             const float cr = 1.402f * v, cg = -0.344136f * u - 0.714136f * v, cb = 1.772f * u;
             float kr, kb, kl, du = 0.0f, dv = 0.0f;
             colourfix_factors(j->cf, (float)((ax * ax + ay2) * j->inv_d2), &kr, &kb, &kl);
-            kr = kr * kl - 1.0f; kb = kb * kl - 1.0f; kl -= 1.0f;   /* the changes: colour and vignetting */
+            const float kg = j->cf->green * kl - 1.0f;             /* the changes: colour and vignetting */
+            kr = kr * kl - 1.0f; kb = kb * kl - 1.0f;
             for (dy = 0; dy < 2; ++dy) {
                 uint8_t *yp = f->y + (size_t)(by * 2 + dy) * f->w + bx * 2;
                 for (dx = 0; dx < 2; ++dx) {
@@ -282,7 +305,7 @@ static void *apply_job(void *arg)
                     const float m = r > g ? (r > b ? r : b) : (g > b ? g : b);
                     /* near white, less and less: what the sensor clipped stays white */
                     const float fade = 1.0f - smoothstepf(0.85f * 255.0f, 255.0f, m);
-                    const float dr = r * kr * fade, dg = g * kl * fade, db = b * kb * fade;
+                    const float dr = r * kr * fade, dg = g * kg * fade, db = b * kb * fade;
                     const float dyv = 0.299f * dr + 0.587f * dg + 0.114f * db;
                     yp[dx] = to_byte(yv + dyv + (dyv != 0.0f ? dither((uint32_t)(bx * 2 + dx), (uint32_t)(by * 2 + dy), 0u) : 0.0f));
                     du += -0.168736f * dr - 0.331264f * dg + 0.5f * db;

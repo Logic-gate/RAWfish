@@ -44,7 +44,9 @@ int main(void)
     CHECK(colourfix_parse("red=5,x", &cf, err, sizeof err) != 0, "a bad number refused");
     CHECK(colourfix_parse("warmth=60", &cf, err, sizeof err) != 0, "warmth out of range refused");
     CHECK(colourfix_parse("strength=101", &cf, err, sizeof err) != 0, "strength out of range refused");
-    CHECK(colourfix_parse("tint=3", &cf, err, sizeof err) != 0 && strstr(err, "unknown"), "an unknown word refused");
+    CHECK(colourfix_parse("hue=3", &cf, err, sizeof err) != 0 && strstr(err, "unknown"), "an unknown word refused");
+    CHECK(colourfix_parse("tint=60", &cf, err, sizeof err) != 0, "tint out of range refused");
+    CHECK(colourfix_parse("tint=-10", &cf, err, sizeof err) == 0 && cf.on && cf.tint == -10, "a tint alone: something to do");
     CHECK(colourfix_parse("array=4096", &cf, err, sizeof err) != 0, "a bad array refused");
     CHECK(colourfix_parse("", &cf, err, sizeof err) == 0 && !cf.on, "empty: nothing to do");
     CHECK(colourfix_parse("red=10,0 strength=0", &cf, err, sizeof err) == 0 && !cf.on, "strength 0: nothing to do");
@@ -88,6 +90,34 @@ int main(void)
     colourfix_apply_yuv(&cf, NULL, &f);
     CHECK(red_minus_blue(&f, 2, 2) > 2 && red_minus_blue(&f, 32, 24) > 2, "warmer: %d %d", red_minus_blue(&f, 2, 2), red_minus_blue(&f, 32, 24));
     unframe(&f);
+
+    /* the tint: + magenta (green down), - green (green up); a later word
+     * replaces an earlier one (the user's warmth after the profile's) */
+    frame(&f, 64, 48, 120, 128, 128);
+    colourfix_parse("tint=20", &cf, err, sizeof err);
+    colourfix_apply_yuv(&cf, NULL, &f);
+    {
+        const int u = f.u[12 * 32 + 16] - 128, v = f.v[12 * 32 + 16] - 128;
+        const double g = f.y[24 * 64 + 32] - 0.344136 * u - 0.714136 * v;
+        CHECK(g < 118.0 && red_minus_blue(&f, 32, 24) == 0, "tint 20: green %.1f below 120, red = blue (%d)", g, red_minus_blue(&f, 32, 24));
+    }
+    unframe(&f);
+    CHECK(colourfix_parse("warmth=30 tint=5 warmth=-30 tint=0", &cf, err, sizeof err) == 0 && cf.warmth == -30 && cf.tint == 0,
+          "the last word wins: warmth %d tint %d", cf.warmth, cf.tint);
+    {
+        /* the DNG's gains: -30 undoes +30, the tint on green alone */
+        double r1, g1, b1, r2, g2, b2;
+        colourfix_parse("warmth=30 tint=20", &cf, err, sizeof err);
+        colourfix_gains(&cf, &r1, &g1, &b1);
+        colourfix_parse("warmth=-30 tint=-20", &cf, err, sizeof err);
+        colourfix_gains(&cf, &r2, &g2, &b2);
+        CHECK(fabs(r1 / b1 - 1.30) < 1e-9 && fabs(r1 * r2 - 1.0) < 1e-9 && fabs(b1 * b2 - 1.0) < 1e-9,
+              "warmth 30: R/B x %.4f, undone by -30 (%.4f %.4f)", r1 / b1, r1 * r2, b1 * b2);
+        CHECK(fabs(g1 - 1.0 / 1.2) < 1e-9 && fabs(g1 * g2 - 1.0) < 1e-9, "tint 20: green x %.4f, undone by -20", g1);
+        colourfix_parse("", &cf, err, sizeof err);
+        colourfix_gains(&cf, &r1, &g1, &b1);
+        CHECK(r1 == 1.0 && g1 == 1.0 && b1 == 1.0, "off: gains 1");
+    }
 
     /* the field: a frame showing the array's top-left quarter has its
      * bottom-right corner at the array's centre (the reddest place, so the

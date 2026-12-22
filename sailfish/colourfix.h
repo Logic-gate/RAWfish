@@ -10,7 +10,7 @@
  * How it is described: one line in the camera's device profile
  * (docs/DEVICE-PROFILES.md, "jpg_colour_fix"), words separated by spaces:
  *
- *   red=+14.7,+13.6,... strength=50 warmth=11 vig=100,98.6,... vignette=50
+ *   red=+14.7,+13.6,... strength=50 warmth=30 vig=100,98.6,... vignette=50
  *   pivot=50 array=4096x3072
  *
  *   red=       the red cast measured on rings (R/G, % over the median),
@@ -19,7 +19,13 @@
  *              prints them);
  *   strength=  the part of the cast removed, 0..100 (default 100);
  *   warmth=    the whole picture's red/blue ratio changed by -50..50 %
- *              (default 0);
+ *              (default 0): +W multiplies it by 1 + W/100, -W divides
+ *              it by the same, so -30 undoes +30 (red and blue each take
+ *              the square root of it);
+ *   tint=      the whole picture's green changed by -50..50 % (default
+ *              0): + is magenta (green divided by 1 + T/100), - green
+ *              (multiplied by 1 + |T|/100), the same rule as the camera's
+ *              manual tint;
  *   vig=       the light measured on the same rings, % of the centre's;
  *   vignette=  the part of its fall evened out, 0..100, in EV (default
  *              100);
@@ -38,6 +44,12 @@
  * is, a slowly growing change steps by one level along circles, visible as
  * rings on the camera's very smooth colour planes. Near white the
  * correction fades out, so that what the sensor clipped stays white.
+ *
+ * The warmth and the tint of the device profile are only its defaults:
+ * the interface sends the user's for each camera (the Settings page),
+ * which replace them ("colourfix base", rawfish-ir.c). The same two are
+ * written into the DNG's as-shot white (colourfix_gains), so that a
+ * developer opens it as warm as our JPG; its pixels are not changed.
  *
  * The viewfinder draws the same correction on the GPU (the CLI sends the
  * description in a "colourfix" event; colourfix_poly and
@@ -62,9 +74,11 @@ typedef struct {
     float red_pct[COLOURFIX_RINGS_MAX];
     int strength;                  /* 0..100                                       */
     int warmth;                    /* -50..50                                      */
+    int tint;                      /* -50..50 (+ magenta)                          */
     int aw, ah;                    /* the active array (0: the frame)              */
     float red_lut[COLOURFIX_LUT];  /* the factor on R' by r^2 (warmth included)    */
     float blue;                    /* the factor on B' (the warmth)                */
+    float green;                   /* the factor on G' (the tint)                  */
     int vig_rings;                 /* the light's fall measured (0: none)          */
     float vig_pct[COLOURFIX_RINGS_MAX];
     int vignette;                  /* 0..100                                       */
@@ -81,6 +95,11 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn);
  * array's corners), before the highlight fade. */
 void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb, float *kl);
 
+/* The warmth's and the tint's gains on LINEAR red, green and blue (the
+ * whole picture's, without the cast and the vignetting): what the DNG's
+ * as-shot white is divided by. 1, 1, 1 when off. */
+void colourfix_gains(const colourfix_t *cf, double *gr, double *gg, double *gb);
+
 /* The red factor as a polynomial for a shader (the viewfinder, which must
  * show what the photo will): kr ~ sum c[i] t^i, t = 2 r^2 - 1, fitted on
  * the table (least squares, degree 7). The largest error over the table
@@ -90,7 +109,7 @@ double colourfix_poly(const colourfix_t *cf, double c[8]);
 double colourfix_poly_lum(const colourfix_t *cf, double c[8]);
 
 /* The description's own words again (for an event: no spaces inside a
- * value): "red=...", "strength=...", "warmth=...", "vig=...",
+ * value): "red=...", "strength=...", "warmth=...", "tint=...", "vig=...",
  * "vignette=...", "pivot=..." (when vig= is given), "array=WxH" (when
  * given), separated by spaces. */
 void colourfix_words(const colourfix_t *cf, char *out, size_t n);

@@ -5521,6 +5521,13 @@ static void dng_mat_from(dng_matrix_t *m, const ACameraMetadata *meta, uint32_t 
  * `shading_gains`, if non-NULL, must hold cols*rows*4 floats already copied out
  * of the (transient) result; dng_write copies them again, so it may be freed
  * after the call. */
+/* The user's white for the open camera, as gains on linear R, G, B
+ * (indraw_neutral_scale): the DNG's as-shot neutral is divided by them.
+ * Set by the command thread, read by the capture thread: its own lock
+ * (g.lock may be held around a DNG's writing). */
+static pthread_mutex_t g_neutral_lock = PTHREAD_MUTEX_INITIALIZER;
+static double g_neutral_k[3] = { 1.0, 1.0, 1.0 };
+
 static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
                             const uint16_t *pixels, int w, int h,
                             float *shading_gains, int sh_cols, int sh_rows,
@@ -5589,6 +5596,21 @@ static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
             int i;
             p->have_neutral = 1;
             for (i = 0; i < 3; ++i) { p->neutral_num[i] = e.data.r[i].numerator; p->neutral_den[i] = e.data.r[i].denominator; }
+        }
+        /* The user's white for this camera (indraw_neutral_scale): the
+         * neutral divided by its gains (a warmer picture has more red
+         * gain, so a smaller red neutral), green kept at 1. */
+        if (p->have_neutral && p->neutral_den[0] > 0 && p->neutral_den[1] > 0 && p->neutral_den[2] > 0) {
+            double k[3], n[3];
+            int i;
+            pthread_mutex_lock(&g_neutral_lock);
+            k[0] = g_neutral_k[0]; k[1] = g_neutral_k[1]; k[2] = g_neutral_k[2];
+            pthread_mutex_unlock(&g_neutral_lock);
+            if (k[0] != 1.0 || k[1] != 1.0 || k[2] != 1.0) {
+                for (i = 0; i < 3; ++i) n[i] = (double)p->neutral_num[i] / p->neutral_den[i] / k[i];
+                if (n[1] > 0)
+                    for (i = 0; i < 3; ++i) { p->neutral_num[i] = (int32_t)lround(n[i] / n[1] * 1000000); p->neutral_den[i] = 1000000; }
+            }
         }
     }
     if (ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_NOISE_PROFILE, &e) == ACAMERA_OK &&
@@ -7938,6 +7960,20 @@ static void wb_shifted(const float base[4], int shift, int tint, float gains[4])
 IR_API int indraw_wb_manual(int shift, int tint, char *out, size_t out_size)
 {
     return wb_apply(shift, tint, out, out_size);
+}
+/* The user's white for the open camera, as gains on linear red, green and
+ * blue (the CLI's colourfix_gains: its warmth and tint), applied to our
+ * JPG by the CLI and here to the DNG: its as-shot neutral is divided by
+ * them, so that a developer opens it as warm as our JPG. The pixels are
+ * not changed, and the camera's automatic white balance keeps running.
+ * 1, 1, 1: none. (g_neutral_k, kept by dng_params_from.) */
+IR_API int indraw_neutral_scale(double gr, double gg, double gb)
+{
+    if (!(gr > 0.1 && gr < 10.0 && gg > 0.1 && gg < 10.0 && gb > 0.1 && gb < 10.0)) return IR_EARG;
+    pthread_mutex_lock(&g_neutral_lock);
+    g_neutral_k[0] = gr; g_neutral_k[1] = gg; g_neutral_k[2] = gb;
+    pthread_mutex_unlock(&g_neutral_lock);
+    return IR_OK;
 }
 /* The manual white balance from its base (the measured white when one is
  * fixed, else the AWB's last gains) and the shift / tint on top; with no

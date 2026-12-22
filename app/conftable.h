@@ -185,11 +185,12 @@ static const conf_key_t k_conf_keys[] = {
     { "shooting", "jpgColourFix", "1", "list:0,1",
         "The colour shading and vignetting fix of our JPG, where the camera's\n"
         "device profile has one (docs/DEVICE-PROFILES.md, jpg_colour_fix). On the\n"
-        "Jolla Phone 2's 26 mm: half its red centre removed, the picture warmed a\n"
-        "little to match the 18 mm, half the vignetting evened out (the centre\n"
-        "darkened as much as the corners are brightened). The viewfinder shows\n"
-        "it too. A camera without one is not changed; nor are the camera's JPEG\n"
-        "and the DNG (its own lens shading: [lens_shading]).\n"
+        "Jolla Phone 2's 26 mm: half its red centre removed, half the vignetting\n"
+        "evened out (the centre darkened as much as the corners are brightened).\n"
+        "The viewfinder shows it too. Not part of it: each camera's white (warmth\n"
+        "and tint, Settings > Apps > RAWfish-ir), which applies either way. The\n"
+        "camera's JPEG is not changed; the DNG has its own lens shading\n"
+        "([lens_shading]).\n"
         "                                              values: 0, 1            default 1\n" },
     { "shooting", "frameLatencyMs", "200", "range:0..5000",
         "Measured by the app after each stack (time the camera adds between\n"

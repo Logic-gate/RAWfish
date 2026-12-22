@@ -15,6 +15,19 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- Each camera's white, in the engine (patch 0643): a warmth and a tint
+  (-50..50 % each) on top of the camera's automatic white balance, which
+  keeps running. The device profile's `warmth=` (and the new `tint=`)
+  are the camera's default; the user's own (`colourfix base W T`, sent by
+  the app from the Settings page, patch 0645) replace them. Applied to our
+  JPG and the viewfinder whatever jpgColourFix says (the shading fix is
+  the only part it switches), and now to the DNG too, as its as-shot
+  white (AsShotNeutral divided by the gains; the pixels unchanged), so
+  that a developer opens it as warm as our JPG. A negative warmth now
+  undoes the positive one (-30 divides the red/blue ratio by 1.3). The
+  JP2's 26 mm defaults to warmth 30 (red/blue +30 %; it was 11). At each
+  camera open the engine tells the app the default ("wbbase").
+  docs/DEVICE-PROFILES.md, docs/ENGINE.md.
 - The starter override-hal.json (Settings > Apps > RAWfish-ir > "Create
   the device profile files", or rawfish-ir-cli probe) wrote the built-in
   defaults; read before the shipped device profile, they hid its measured
