@@ -175,7 +175,8 @@ cd app
 # The .desktop launcher here (more reliable than a .pro INSTALLS rule, which
 # the sailfishapp qmake integration can shadow).
 install -D -m 644 rawfish-ir.desktop %{buildroot}%{_datadir}/applications/rawfish-ir.desktop
-# The icon at every size the launcher may use (scripts/make-icon.py).
+# The icon at every size the launcher may use (scripts/launcher-icons.py,
+# from app/icons/rawfish-ir-source.png).
 for n in 86 108 128 172; do
     install -D -m 644 icons/rawfish-ir-$n.png %{buildroot}%{_datadir}/icons/hicolor/${n}x${n}/apps/rawfish-ir.png
 done

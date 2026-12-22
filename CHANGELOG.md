@@ -15,6 +15,11 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## Since 0.3.12-635 (patches 0636–)
+- A new launcher icon (patch 0651): a sushi roll seen as a lens, on a
+  green leaf in the Sailfish template's shape. Its art is kept at full
+  size (app/icons/rawfish-ir-source.png) and scripts/launcher-icons.py
+  makes the four sizes from it; scripts/make-icon.py, which drew the
+  old one, is removed.
 - Focus: changing camera always goes back to automatic focus (patch
   0649). A manual focus stayed manual, at 1 m on the new lens (its
   distance was not carried), and one left on the way through the selfie

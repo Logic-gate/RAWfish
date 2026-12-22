@@ -2,7 +2,9 @@
 # The launcher icons at 86, 108, 128 and 172 px, filling the Sailfish
 # template outline (Sailfish-Apps-icon-template, CC BY 3.0): the art of
 # SRC (any size) cropped to its shape, scaled, then cut to the outline.
-# Usage: python3 scripts/launcher-icons.py app/icons/rawfish-ir-172.png app/icons
+# The art: app/icons/rawfish-ir-source.png (655 px, already in the
+# template's shape; the four sizes are made from it).
+# Usage: python3 scripts/launcher-icons.py app/icons/rawfish-ir-source.png app/icons
 import sys
 from PIL import Image, ImageDraw
 SRC, OUT = sys.argv[1], sys.argv[2]
