@@ -27,6 +27,7 @@ Built on Android's Camera2 through libhybris.
 
 - JPG from YUV, with own noise and sharpening treatment
 - RAW (DNG), with custom shading map in the EXIF metadata
+- HDR (DNG): five short frames and one long, aligned and merged into one DNG, after Google's HDR+ with Bracketing (`docs/HDR.md`)
 - Long exposure up to 8 minutes (stacking, experimental)
 - Manual controls (focus, exposure, white balance, noise, sharpening...)
 - Histogram, spot measurement
@@ -351,6 +352,12 @@ printf 'exposure exp=0.008 iso=400\nev 2\nmeter on rate=5\nexposure auto\nmeter 
   ends with `stack_done frames=F n=N aborted=0|1 ms=...`. **SIGUSR1** to the `rawfish-ir-cli` process, or
   the end of its stdin (the app gone), aborts at the next sub-frame and writes what was added,
   with the exposure really reached. Formulas, noise and how to lower it: `docs/STACKING.md`.
+- `hdr NAME [exp=SEC iso=N]` takes the HDR photo: a metering frame 3 stops under the exposure
+  given (the viewfinder's; none: the RAW meter's), five short frames that keep the highlights,
+  one long frame at the exposure given for the shadows, aligned and merged into one DNG at the
+  short frames' scale, with `BaselineExposure` the stops between. Events: `hdr_start n= long=`,
+  `progress kind=hdr frame=i n=N`, `hdr_captured frames= ms=` (the phone may move), then
+  `written`. The method and its limits: `docs/HDR.md`.
 - `meter on|off [rate=HZ]` runs the exposure meter: every period a RAW16 frame is captured and
   measured in place (never stored), giving the UI linear sensor data for its own AE loop and
   histogram. Paused while a photo uses the RAW stream. Needs `raw=WxH`.

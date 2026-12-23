@@ -90,6 +90,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "viewfield.h"           /* what a viewfinder frame shows of its crop (16:9 on 4:3) */
 #include "rawcheck.h"            /* a RAW16 frame the HAL left partly unwritten */
 #include "focal35.h"             /* the 35 mm-equivalent focal length, by the diagonal */
+#include "hdrmerge.h"            /* the HDR photo's alignment and merge            */
 
 /* Our JPG's processing when the device profile gives no default (see
  * indraw_set_jpg_default): the app's own, the same in the CLI and the menu. */
@@ -3145,6 +3146,10 @@ static int write_dng_preview(const char *dng_path, const dng_params_t *p)
     size_t blen = strlen(base);
     int w2 = p->width / 2, h2 = p->height / 2, x, y, mr = 0, mc = 0;
     double gr = 1.0, gb = 1.0, range = (double)(p->white - p->black);
+    /* An HDR photo is at its short frames' scale, k stops darker than the
+     * viewfinder (BaselineExposure +k): brightened by as much here, the
+     * tone curve's shoulder below then folding its highlights in. */
+    const double bgain = p->have_baseline_exposure ? pow(2.0, p->baseline_exposure) : 1.0;
     /* a sensor value at or above this has clipped (99.2 % of the range, as
      * the RAW zebra's default level) */
     int wclip = p->black + (int)lround(0.992 * (p->white - p->black));
@@ -3322,7 +3327,7 @@ static int write_dng_preview(const char *dng_path, const dng_params_t *p)
                 c[0] = o[0]; c[1] = o[1]; c[2] = o[2];
             }
             for (k = 0; k < 3; ++k) {
-                double v = preview_tone(c[k]);
+                double v = preview_tone(c[k] * bgain);
                 int idx = (int)(v * 1023.0 + 0.5);
                 if (idx < 0) idx = 0;
                 if (idx > 1023) idx = 1023;
@@ -6601,6 +6606,347 @@ done:
     return rc;
 }
 
+/* ---- The HDR photo (docs/HDR.md) ----------------------------------------
+ * Google's "HDR+ with Bracketing" (2021), as far as a phone without a RAW
+ * ring buffer can follow it: five SHORT frames, the same exposure, short
+ * enough that the highlights do not clip, then one LONG frame for the
+ * shadows (Google: five short frames from the viewfinder before the press,
+ * one long after it; here all six after the press). Aligned and merged in
+ * hdrmerge.h, written as ONE DNG at the short frames' scale, with
+ * BaselineExposure saying how many stops under the viewfinder that is.
+ *
+ * The short frames' exposure: Google chooses it from about 4 500 example
+ * scenes (HDR+, 2016), which we do not have. Instead a METERING frame, 3
+ * stops under the viewfinder's exposure (HDR+ compresses the range 8
+ * times at most, i.e. 3 stops), measures the scene's brightest 0.1 %; the
+ * short frames are exposed so that it lands at 90 % of the white, between
+ * the viewfinder's exposure (nothing to protect) and 3 stops under it.
+ * Each short frame at most 100 ms (HDR+'s cap, hand-held), the lowest ISO
+ * that allows; the long frame at the viewfinder's exposure, the short
+ * frames' ISO, up to the single-exposure ceiling (1/2 s on the JP2), the
+ * ISO raised beyond. When the short frames are within a quarter stop of
+ * the viewfinder, there is nothing for a long frame to add: six short
+ * frames instead. */
+#define HDR_SHORTS 5                     /* short frames (Google's HDR+ with Bracketing) */
+#define HDR_SHORT_MAX_NS 100000000LL     /* a short frame: at most 100 ms (HDR+) */
+#define HDR_METER_STOPS 3.0              /* the metering frame: 3 stops under the viewfinder */
+#define HDR_HIGHLIGHT_TARGET 0.90        /* the brightest 0.1 % at 90 % of the white */
+#define HDR_MIN_LONG_STOPS 0.25          /* a long frame only when it adds more than this */
+
+typedef struct { int64_t tmin, tmax; int iso_min, iso_max; } hdr_ranges_t;
+
+/* The exposure and ISO a manual request may ask for (as set_exposure
+ * checks them, the device profile's corrections included). 0 / -1. */
+static int hdr_ranges(hdr_ranges_t *r)
+{
+    ACameraMetadata_const_entry e;
+    memset(r, 0, sizeof *r);
+    if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_EXPOSURE_TIME_RANGE, &e) == ACAMERA_OK && e.count == 2) {
+        r->tmin = e.data.i64[0]; r->tmax = e.data.i64[1];
+    }
+    if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_SENSITIVITY_RANGE, &e) == ACAMERA_OK && e.count == 2) {
+        r->iso_min = e.data.i32[0]; r->iso_max = e.data.i32[1];
+    }
+    if (g.override_exp_max_ns > r->tmax) r->tmax = g.override_exp_max_ns;
+    if (g.override_iso_max > r->iso_max) r->iso_max = g.override_iso_max;
+    return r->tmax > 0 && r->iso_max > 0 && r->iso_min > 0 ? 0 : -1;
+}
+
+/* A pair of exposure E (nanoseconds x ISO): the lowest ISO, the time up to
+ * tcap, the ISO raised beyond it (up to the sensor's); then the time kept
+ * within the sensor's range (the pair is then a little off E: the frame's
+ * real exposure, read back from its result, is what the merge uses). */
+static void hdr_pair(double E, const hdr_ranges_t *r, int64_t tcap, int64_t *t, int *iso)
+{
+    double tt, ii = r->iso_min;
+    tt = E / ii;
+    if (tt > (double)tcap) {
+        tt = (double)tcap;
+        ii = E / tt;
+        if (ii > r->iso_max) ii = r->iso_max;
+    }
+    if (tt < (double)r->tmin) tt = (double)r->tmin;
+    if (tt > (double)r->tmax) tt = (double)r->tmax;
+    *t = (int64_t)(tt + 0.5);
+    *iso = (int)(ii + 0.5);
+    if (*iso < r->iso_min) *iso = r->iso_min;
+    if (*iso > r->iso_max) *iso = r->iso_max;
+}
+
+/* One frame of the HDR photo, copied out of the camera's buffer. */
+typedef struct {
+    uint16_t *px;               /* w x h, no row padding          */
+    int64_t t; int iso;         /* what the camera says it applied */
+    double black[4];            /* its own black, per CFA phase    */
+    int have_noise; double ns, no;   /* its noise model (Camera2), colours averaged */
+} hdr_shot_t;
+
+/* Takes one RAW16 frame at (t, iso) into *s; *w, *h set by the first frame
+ * and checked for the next. IR_OK, or an error written into out. */
+static int hdr_take(int64_t t, int iso, int *w, int *h, hdr_shot_t *s, char *out, size_t out_size)
+{
+    AImage *img = NULL;
+    uint8_t *data = NULL;
+    int cw = 0, ch = 0, cs = 0, len = 0, y, k, rc;
+    ACameraMetadata_const_entry e;
+    memset(s, 0, sizeof *s);
+    if (set_exposure(g.raw_request, t, iso, out, out_size)) return IR_EARG;
+    rc = capture_one_raw(10000 + (int)(t / 1000000), &img, &cw, &ch, &cs, out, out_size);
+    if (rc) return rc;
+    if ((*w && (cw != *w || ch != *h)) || (cw & 1) || (ch & 1)) {
+        AImage_delete(img);
+        return fail(out, out_size, IR_ECAPTURE, "hdr", *w ? "frame size changed mid-burst" : "odd raw16 size", cw);
+    }
+    if (AImage_getPlaneData(img, 0, &data, &len) != AMEDIA_OK || !data) {
+        AImage_delete(img);
+        return fail(out, out_size, IR_ECAPTURE, "hdr", "unexpected raw16 layout", 0);
+    }
+    s->px = malloc((size_t)cw * ch * sizeof(uint16_t));
+    if (!s->px) { AImage_delete(img); return fail(out, out_size, IR_EFILE, "hdr", "out of memory", 0); }
+    for (y = 0; y < ch; ++y) memcpy(s->px + (size_t)y * cw, data + (size_t)y * cs, (size_t)cw * 2);
+    AImage_delete(img);
+    *w = cw; *h = ch;
+    s->t = g.r_exposure_ns > 0 ? g.r_exposure_ns : t;
+    s->iso = g.r_iso > 0 ? g.r_iso : iso;
+    /* its black: the HAL's per-frame measure when it gives one (as a Σ
+     * stack takes it), else the static pattern */
+    if (g.r_meta && ACameraMetadata_getConstEntry(g.r_meta, ACAMERA_SENSOR_DYNAMIC_BLACK_LEVEL, &e) == ACAMERA_OK && e.count == 4) {
+        for (k = 0; k < 4; ++k) s->black[k] = e.data.f[k];
+    } else if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_BLACK_LEVEL_PATTERN, &e) == ACAMERA_OK && e.count == 4) {
+        for (k = 0; k < 4; ++k) s->black[k] = e.data.i32[k];
+    } else {
+        for (k = 0; k < 4; ++k) s->black[k] = 64.0;
+    }
+    /* its noise: Camera2 gives (S, O) per colour channel; their order is
+     * not the same on every HAL, and they differ little: averaged */
+    if (g.r_meta && ACameraMetadata_getConstEntry(g.r_meta, ACAMERA_SENSOR_NOISE_PROFILE, &e) == ACAMERA_OK &&
+        e.type == ACAMERA_TYPE_DOUBLE && e.count >= 2) {
+        int np = (int)e.count / 2;
+        for (k = 0; k < np; ++k) { s->ns += e.data.d[2 * k]; s->no += e.data.d[2 * k + 1]; }
+        s->ns /= np; s->no /= np;
+        s->have_noise = s->ns > 0 || s->no > 0;
+    }
+    return IR_OK;
+}
+
+/* The metering frame's brightest 0.1 %: of each 2x2 quad's brightest
+ * colour (a clipped red is a clipped highlight), every other quad, in
+ * [0, 1] of the range. */
+static double hdr_p999(const hdr_shot_t *s, int w, int h, double white)
+{
+    enum { NB = 4096 };
+    uint32_t hist[NB];
+    long n = 0, acc = 0;
+    int x, y, k, i;
+    memset(hist, 0, sizeof hist);
+    for (y = 0; y + 1 < h; y += 4)
+        for (x = 0; x + 1 < w; x += 4) {
+            double m = 0;
+            for (k = 0; k < 4; ++k) {
+                const double v = (s->px[(size_t)(y + (k >> 1)) * w + x + (k & 1)] - s->black[k]) / (white - s->black[k]);
+                if (v > m) m = v;
+            }
+            i = (int)(m * (NB - 1));
+            if (i >= NB) i = NB - 1;
+            hist[i]++; ++n;
+        }
+    for (i = NB - 1; i >= 0; --i) {
+        acc += hist[i];
+        if (acc * 1000 >= n) return (double)i / (NB - 1);
+    }
+    return 0;
+}
+
+/* "1/250 s", "0.5 s": an exposure for the description. */
+static void hdr_exp_text(int64_t ns, char *b, size_t n)
+{
+    if (ns >= 300000000LL) snprintf(b, n, "%.2g s", ns / 1e9);
+    else snprintf(b, n, "1/%d s", ns > 0 ? (int)(1e9 / (double)ns + 0.5) : 0);
+}
+
+static int indraw_hdr_impl(const char *path, const char *datetime, int64_t exposure_ns, int iso,
+                           char *out, size_t out_size)
+{
+    const int64_t SAFE_SUB = g.override_shutter_max_ns > 0 ? g.override_shutter_max_ns : 500000000;
+    const double white = white_level();
+    hdr_ranges_t rg;
+    hdr_shot_t meter, sh[HDR_MAX_FRAMES];
+    hdr_in_t in;
+    hdr_report_t rep;
+    dng_params_t dp;
+    uint16_t *px16 = NULL;
+    float *sh_gains = NULL;
+    int sh_cols = 0, sh_rows = 0;
+    ACameraMetadata *first_meta = NULL;
+    int n_planned, nsh = 0, have_long = 0, long_taken = 0, w = 0, h = 0, i, k, rc = IR_OK, aborted = 0, iso_s = 0, iso_l = 0, iso_m = 0;
+    int64_t t_s = 0, t_l = 0, t_m = 0;
+    double E, Em, Es, p999 = 0, t0, t_cap = 0, baseline = 0;
+    char ev[160], sw[32], dt[24], es[24], el[24], desc[256];
+    jw_t w_;
+
+    memset(&meter, 0, sizeof meter);
+    memset(sh, 0, sizeof sh);
+    if (!path || !out || !out_size) return IR_EARG;
+    if (!g.session || !g.raw_request)
+        return fail(out, out_size, IR_ESTATE, "hdr", "camera not open with a raw16 stream", 0);
+    if (!strcmp(path, "-") || !path_is_dng(path)) return fail(out, out_size, IR_EARG, "hdr", "needs a .dng path", 0);
+    /* The viewfinder's exposure, the reference of every frame: the one the
+     * controller sent (the wheels' pair, automatic or not), else the RAW
+     * meter's latest frame. */
+    if (exposure_ns <= 0 || iso <= 0) { exposure_ns = g.meter_exposure_ns; iso = g.meter_iso; }
+    if (exposure_ns <= 0 || iso <= 0) return fail(out, out_size, IR_EARG, "hdr", "no exposure to start from (exp= iso=)", 0);
+    if (hdr_ranges(&rg)) return fail(out, out_size, IR_EARG, "hdr", "manual exposure not supported", 0);
+    E = (double)exposure_ns * iso;
+
+    /* The focus held where the live preview has it (as a Σ stack), the
+     * viewfinder paused: the RAW stream is ours until the last frame. */
+    set_focus(g.raw_request, IR_FOCUS_HOLD, 0);
+    set_variant(g.raw_request, 0);
+    g_abort = 0;
+    preview_pause();
+    t0 = now_ms();
+
+    /* 1. The metering frame, 3 stops under. */
+    hdr_pair(E / pow(2.0, HDR_METER_STOPS), &rg, HDR_SHORT_MAX_NS, &t_m, &iso_m);
+    if ((rc = hdr_take(t_m, iso_m, &w, &h, &meter, out, out_size))) goto done;
+    Em = (double)meter.t * meter.iso;
+    p999 = hdr_p999(&meter, w, h, white);
+    free(meter.px); meter.px = NULL;
+    /* 2. The short frames' exposure: the brightest 0.1 % at 90 % of the
+     * white; clipped even 3 stops under: 3 stops under (HDR+'s limit). */
+    Es = p999 >= 0.97 ? Em : Em * HDR_HIGHLIGHT_TARGET / (p999 > 1e-4 ? p999 : 1e-4);
+    if (Es > E) Es = E;
+    if (Es < E / pow(2.0, HDR_METER_STOPS)) Es = E / pow(2.0, HDR_METER_STOPS);
+    hdr_pair(Es, &rg, HDR_SHORT_MAX_NS, &t_s, &iso_s);
+    /* 3. The long frame, when it adds something: the viewfinder's exposure. */
+    have_long = log2(E / ((double)t_s * iso_s)) > HDR_MIN_LONG_STOPS;
+    if (have_long) {
+        double tl = E / iso_s;
+        iso_l = iso_s;
+        if (tl > (double)SAFE_SUB) {                     /* the single-exposure ceiling */
+            tl = (double)SAFE_SUB;
+            iso_l = (int)(E / tl + 0.5);
+            if (iso_l > rg.iso_max) iso_l = rg.iso_max;
+        }
+        if (tl > (double)rg.tmax) tl = (double)rg.tmax;
+        t_l = (int64_t)(tl + 0.5);
+    }
+    n_planned = HDR_SHORTS + 1;                          /* five short + one long, or six short */
+    snprintf(ev, sizeof ev, "hdr_start n=%d long=%d\n", n_planned, have_long);
+    emit_event(ev);
+
+    /* 4. The frames, back to back. */
+    for (i = 0; i < n_planned; ++i) {
+        const int is_long = have_long && i == n_planned - 1;
+        if (g_abort) { aborted = 1; break; }             /* keep what we have */
+        if ((rc = hdr_take(is_long ? t_l : t_s, is_long ? iso_l : iso_s, &w, &h, &sh[nsh], out, out_size))) {
+            if (nsh >= 2) { rc = IR_OK; aborted = 1; break; }   /* merge what we have */
+            goto done;
+        }
+        if (nsh == 0) {                                  /* the DNG's metadata: the first short frame's */
+            first_meta = ACameraMetadata_copy(g.r_meta);
+            sh_gains = copy_shading(g.r_meta, &sh_cols, &sh_rows);
+        }
+        if (is_long) long_taken = 1;
+        ++nsh;
+        snprintf(ev, sizeof ev, "progress kind=hdr frame=%d n=%d elapsed_ms=%.0f\n", nsh, n_planned, now_ms() - t0);
+        emit_event(ev);
+    }
+    if (nsh < 2) { rc = fail(out, out_size, IR_ECAPTURE, "hdr", "aborted before the second frame", nsh); goto done; }
+    t_cap = now_ms() - t0;
+    snprintf(ev, sizeof ev, "hdr_captured frames=%d ms=%.0f\n", nsh, t_cap);
+    emit_event(ev);                                      /* "you may move" */
+    preview_resume();                                    /* the viewfinder back while it merges */
+
+    /* 5. The merge. */
+    memset(&in, 0, sizeof in);
+    in.w = w; in.h = h; in.white = white; in.n = nsh;
+    for (i = 0; i < nsh; ++i) {
+        hdr_frame_t *f = &in.f[i];
+        f->px = sh[i].px;
+        for (k = 0; k < 4; ++k) { f->black[k] = sh[i].black[k]; f->noise_s[k] = sh[i].ns; f->noise_o[k] = sh[i].no; }
+        f->gain = ((double)sh[i].t * sh[i].iso) / ((double)sh[0].t * sh[0].iso);
+        f->iso = sh[i].iso;
+        f->have_noise = sh[i].have_noise;
+        f->is_long = long_taken && i == nsh - 1;
+    }
+    snprintf(sw, sizeof sw, "RAWfish-ir %s", IR_VERSION);
+    px16 = malloc((size_t)w * h * sizeof(uint16_t));
+    if (!px16) { rc = fail(out, out_size, IR_EFILE, "hdr", "out of memory", 0); goto done; }
+    dng_params_from(&dp, first_meta ? first_meta : g.r_meta, px16, w, h, sh_gains, sh_cols, sh_rows, sh[0].t, sh[0].iso, sw);
+    /* 16 bits for the merge's extra precision, as a Σ stack: the levels
+     * and the pixels multiplied by the largest whole factor that fits */
+    in.out_scale = dp.white > 0 ? 65535 / dp.white : 1;
+    if (in.out_scale < 1) in.out_scale = 1;
+    if (in.out_scale > 64) in.out_scale = 64;
+    for (k = 0; k < 4; ++k) in.out_black[k] = dp.have_black4 ? dp.black4[k] : dp.black;
+    if ((rc = hdr_merge(&in, px16, &rep))) {
+        rc = fail(out, out_size, rc == -2 ? IR_EFILE : IR_EARG, "hdr", rc == -2 ? "out of memory" : "cannot merge these frames", rc);
+        goto done;
+    }
+    for (i = 0; i < nsh; ++i) { free(sh[i].px); sh[i].px = NULL; }   /* the memory back before writing */
+
+    /* 6. The DNG: one exposure of the short frames, BaselineExposure the
+     * stops between them and the viewfinder. No NoiseProfile: the merge's
+     * noise changes from pixel to pixel (the long frame's shadows, the
+     * short frames' highlights, a frame left out where something moved),
+     * which the tag's one model cannot describe. */
+    dp.black *= (int)in.out_scale;
+    dp.white *= (int)in.out_scale;
+    if (dp.have_black4) for (k = 0; k < 4; ++k) dp.black4[k] *= (int)in.out_scale;
+    dp.have_noise = 0;
+    baseline = log2(E / ((double)sh[0].t * sh[0].iso));
+    if (baseline < 0) baseline = 0;
+    dp.have_baseline_exposure = baseline > 0.01;
+    dp.baseline_exposure = baseline;
+    hdr_exp_text(sh[0].t, es, sizeof es);
+    if (long_taken) {
+        hdr_exp_text(sh[nsh - 1].t, el, sizeof el);
+        snprintf(desc, sizeof desc, "RAWfish-ir HDR: %d frames of %s at ISO %d and one of %s at ISO %d, aligned and merged; %+.1f EV to the viewfinder's exposure",
+                 nsh - 1, es, sh[0].iso, el, sh[nsh - 1].iso, baseline);
+    } else {
+        snprintf(desc, sizeof desc, "RAWfish-ir HDR: %d frames of %s at ISO %d, aligned and merged; %+.1f EV to the viewfinder's exposure",
+                 nsh, es, sh[0].iso, baseline);
+    }
+    dp.description = desc;
+    if (datetime && datetime[0]) dp.datetime = datetime;
+    else { exif_datetime(dt, sizeof dt); dp.datetime = dt; }
+    rc = dng_write(path, &dp);
+    if (!rc) write_dng_preview(path, &dp);               /* best effort: a thumbnail */
+    if (rc) { rc = fail(out, out_size, IR_EFILE, "dng", rc > 0 ? strerror(rc) : "bad dng params", rc); goto done; }
+    emit_written("dng", path);
+    jw_init(&w_, out, out_size);
+    jw_add(&w_, "{\"ok\":true,\"path\":");
+    jw_str(&w_, path);
+    jw_add(&w_, ",\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
+                "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
+                "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",
+           w, h, nsh, long_taken ? "true" : "false", aborted ? "true" : "false",
+           (long long)meter.t, meter.iso, p999, (long long)sh[0].t, sh[0].iso);
+    if (long_taken) jw_add(&w_, "\"long_frame\":{\"exposure_ns\":%lld,\"iso\":%d},", (long long)sh[nsh - 1].t, sh[nsh - 1].iso);
+    jw_add(&w_, "\"baseline_ev\":%.2f,\"ref\":%d,\"used_pct\":[", baseline, rep.ref);
+    for (i = 0; i < nsh; ++i) jw_add(&w_, "%s%.0f", i ? "," : "", rep.used_pct[i]);
+    jw_add(&w_, "],\"shift\":[");
+    for (i = 0; i < nsh; ++i) jw_add(&w_, "%s[%d,%d]", i ? "," : "", rep.dx[i], rep.dy[i]);
+    jw_add(&w_, "],\"noise\":{\"s\":%.3g,\"o\":%.3g,\"measured\":%s},"
+                "\"ms\":{\"capture\":%.0f,\"align\":%.0f,\"merge\":%.0f,\"total\":%.0f}}",
+           rep.noise_s, rep.noise_o, rep.noise_measured ? "true" : "false",
+           t_cap, rep.ms_align, rep.ms_merge, now_ms() - t0);
+
+done:
+    free(meter.px);
+    for (i = 0; i < HDR_MAX_FRAMES; ++i) free(sh[i].px);
+    free(px16);
+    free(sh_gains);
+    if (first_meta) ACameraMetadata_free(first_meta);
+    if (g.af_continuous) {                       /* restore continuous AF on every path */
+        uint8_t af_cont = ACAMERA_CONTROL_AF_MODE_CONTINUOUS_PICTURE;
+        ACaptureRequest_setEntry_u8(g.raw_request, ACAMERA_CONTROL_AF_MODE, 1, &af_cont);
+    }
+    preview_resume();                            /* harmless if already running */
+    return rc;
+}
+
 /* Builds a darktable noise profile by sweeping ISO.
  *
  * darktable's denoise(profiled) module reads its noise model from a
@@ -6943,6 +7289,26 @@ IR_API int indraw_stack(const char *path, const char *datetime, int64_t film_ns,
     focus_freeze();
     lens_note("before");
     rc = indraw_stack_impl(path, datetime, film_ns, sub_ns, stk_denoise, iso, out, out_size);
+    lens_note("after");
+    focus_thaw();
+    meter_release();
+    return rc;
+}
+
+/* The HDR photo (docs/HDR.md): exposure_ns and iso are the viewfinder's
+ * exposure, the reference every frame is exposed from (0: the RAW meter's
+ * latest frame). Writes one DNG at path. Events: hdr_start, progress
+ * kind=hdr, hdr_captured (the frames are taken: the phone may move), then
+ * written. */
+IR_API int indraw_hdr(const char *path, const char *datetime, int64_t exposure_ns, int iso,
+                      char *out, size_t out_size)
+{
+    int rc;
+    meter_quiesce();
+    burst_focus_wait();                          /* the lens at its distance, a search over */
+    focus_freeze();                              /* and held there to the last frame */
+    lens_note("before");
+    rc = indraw_hdr_impl(path, datetime, exposure_ns, iso, out, out_size);
     lens_note("after");
     focus_thaw();
     meter_release();
