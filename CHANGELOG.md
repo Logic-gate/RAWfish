@@ -14,7 +14,13 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0671)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0675)
+- Each camera's white on the Settings page (patch 0675): reported as not
+  applied. The sliders now save while they move as well as when released,
+  and push the value to the disk at once; the app reads it from a freshly
+  opened settings file at each open of the camera, and logs what it read
+  and when it was last edited ("# camera white: ..."). "Back to the
+  camera's default" also moves sliders already touched.
 - Haze removal, contrast, vibrance and saturation (patch 0671): four
   adjustments first in the filters' panel, on every JPG of ours. They are
   not laid over the finished picture as the filters are: they come right

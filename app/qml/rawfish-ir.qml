@@ -1213,12 +1213,24 @@ ApplicationWindow {
             // (From the event the engine is up, even before its first frame.)
             // Not set (the Settings page's reset): the profile's default
             // ("colourfix base off"), seeded again at the camera's next open.
+            // Read through a new ConfigurationGroup each time: it opens the
+            // settings file afresh, where wbConf may keep what it read
+            // earlier if it missed the news of an edit made in Settings.
+            Component {
+                id: wbFresh
+                ConfigurationGroup { path: "/apps/rawfish-ir/wb" }
+            }
             function sendCameraWhite(id) {
                 if (id === "") return
-                if (!wbConf.value("set_" + id, false)) { viewfinder.sendCommand("colourfix base off"); return }
-                var w = Math.max(-50, Math.min(50, Number(wbConf.value("warmth_" + id, 0)) || 0))
-                var t = Math.max(-50, Math.min(50, Number(wbConf.value("tint_" + id, 0)) || 0))
-                viewfinder.sendCommand("colourfix base " + Math.round(w) + " " + Math.round(t))
+                wbConf.sync()                                  // our own writes first (the default just seeded)
+                var c = wbFresh.createObject(page)
+                var set = c.value("set_" + id, false) === true, edited = String(c.value("edited_" + id, "never"))
+                var w = Math.max(-50, Math.min(50, Number(c.value("warmth_" + id, 0)) || 0))
+                var t = Math.max(-50, Math.min(50, Number(c.value("tint_" + id, 0)) || 0))
+                c.destroy()
+                viewfinder.sendCommand("# camera white: camera " + id + (set ? ", warmth " + w + ", tint " + t : ", the profile's default")
+                                       + "; last edit in Settings: " + edited)
+                viewfinder.sendCommand("colourfix base " + (set ? Math.round(w) + " " + Math.round(t) : "off"))
             }
             Connections {
                 target: viewfinder

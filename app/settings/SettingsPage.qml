@@ -324,6 +324,25 @@ Page {
                     // each open of the camera; 0 if it never wrote one)
                     readonly property int defWarmth: Number(wb.value("default_warmth_" + camId, 0)) || 0
                     readonly property int defTint: Number(wb.value("default_tint_" + camId, 0)) || 0
+                    // An edit by a slider: shown at once, written a moment later
+                    // (a drag gives one value per step) and pushed to the
+                    // disk (sync), so that the app finds it even if Settings
+                    // is closed right after. edited_ID: when, for the app's
+                    // log (whether an edit reached it).
+                    function edit(w, t) {
+                        if (custom && w === warmth && t === tint) return
+                        warmth = w; tint = t; custom = true
+                        saveTimer.restart()
+                    }
+                    function save() {
+                        saveTimer.stop()
+                        wb.setValue("warmth_" + camId, warmth); wb.setValue("tint_" + camId, tint)
+                        wb.setValue("set_" + camId, custom)
+                        wb.setValue("edited_" + camId, Qt.formatDateTime(new Date(), "yyyy-MM-dd hh:mm:ss"))
+                        wb.sync()
+                    }
+                    Timer { id: saveTimer; interval: 300; onTriggered: camBlock.save() }
+                    Component.onDestruction: if (saveTimer.running) save()
                     function signed(v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v) + " %" }
                     BackgroundItem {
                         width: parent.width
@@ -350,23 +369,29 @@ Page {
                             rotation: camBlock.open ? 180 : 0
                         }
                     }
+                    // Both while the finger moves the handle (down) and when it
+                    // lets go: a tap on the bar only gives the second.
                     Slider {
+                        id: warmthSlider
                         visible: camBlock.open
                         width: parent.width
                         label: qsTr("Warmth (+ warmer, \u2212 cooler)")
                         minimumValue: -50; maximumValue: 50; stepSize: 2
                         value: camBlock.warmth
                         valueText: camBlock.signed(Math.round(value))
-                        onReleased: { camBlock.warmth = Math.round(value); wb.setValue("warmth_" + camBlock.camId, camBlock.warmth); wb.setValue("tint_" + camBlock.camId, camBlock.tint); wb.setValue("set_" + camBlock.camId, true); camBlock.custom = true }
+                        onValueChanged: if (down) camBlock.edit(Math.round(value), camBlock.tint)
+                        onReleased: camBlock.edit(Math.round(value), camBlock.tint)
                     }
                     Slider {
+                        id: tintSlider
                         visible: camBlock.open
                         width: parent.width
                         label: qsTr("Tint (+ magenta, \u2212 green)")
                         minimumValue: -50; maximumValue: 50; stepSize: 2
                         value: camBlock.tint
                         valueText: camBlock.signed(Math.round(value))
-                        onReleased: { camBlock.tint = Math.round(value); wb.setValue("tint_" + camBlock.camId, camBlock.tint); wb.setValue("warmth_" + camBlock.camId, camBlock.warmth); wb.setValue("set_" + camBlock.camId, true); camBlock.custom = true }
+                        onValueChanged: if (down) camBlock.edit(camBlock.warmth, Math.round(value))
+                        onReleased: camBlock.edit(camBlock.warmth, Math.round(value))
                     }
                     Button {
                         visible: camBlock.open
@@ -379,9 +404,10 @@ Page {
                         // showed 0 at first, and moving one then saved 0
                         // over the default).
                         onClicked: {
-                            wb.setValue("set_" + camBlock.camId, false)
-                            wb.setValue("warmth_" + camBlock.camId, camBlock.defWarmth); wb.setValue("tint_" + camBlock.camId, camBlock.defTint)
                             camBlock.warmth = camBlock.defWarmth; camBlock.tint = camBlock.defTint; camBlock.custom = false
+                            // (a slider once moved no longer follows its binding)
+                            warmthSlider.value = camBlock.warmth; tintSlider.value = camBlock.tint
+                            camBlock.save()
                             camBlock.open = false
                         }
                     }
