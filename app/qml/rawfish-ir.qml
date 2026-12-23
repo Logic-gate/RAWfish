@@ -242,16 +242,16 @@ ApplicationWindow {
             // this session's streams, which follow the type (sessionStreams).
             readonly property bool rawAvailable: exclusiveStreams || viewfinder.caps.rawCapW === undefined || viewfinder.caps.rawCapW > 0
                                                  || (viewfinder.caps.rawW !== undefined && viewfinder.caps.rawW > 0)
-            property string imageTypeSetAside: ""         // "raw" or "hdr" set aside by a camera without RAW
+            property string imageTypeSetAside: ""         // "raw" set aside by a camera without RAW
             onRawAvailableChanged: {
-                if (!rawAvailable && (imageType === "raw" || imageType === "hdr")) { imageTypeSetAside = imageType; imageType = "jpg" }
+                if (!rawAvailable && imageType === "raw") { imageTypeSetAside = imageType; imageType = "jpg" }
                 else if (rawAvailable && imageTypeSetAside !== "") { imageType = imageTypeSetAside; imageTypeSetAside = "" }
             }
             // UI state. Internal values are plain keys; qsTr() only on display.
-            // raw | jpg (RAWfish-ir's JPEG, from the ISP's image) | hdr (one
-            // DNG merged from several RAW frames, android/hdrmerge.h). Not kept
+            // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
             // between starts: the app always opens in jpg. (snap, a light photo
-            // for utility shots, went in 0.3.13; HDR took its place.)
+            // for utility shots, went in 0.3.13.) HDR is not a type but a
+            // switch of the menu, for either (settingsMenu.hdrOn).
             property string imageType: "jpg"
             // JPG is RAWfish-ir's own processing where the session holds the YUV
             // stream; elsewhere (exclusive streams, or a session that refused it)
@@ -301,20 +301,17 @@ ApplicationWindow {
             // manual does the same and lets the distance be adjusted.
             property string focusMode: "cont"
             // The TYPE button's value: "DNG" (RAW until 0.3.11-551: what is
-            // saved is a DNG), "jpg", "HDR"; "JPG +DNG" over two lines when
+            // saved is a DNG), "jpg"; "JPG +DNG" over two lines when
             // Settings saves a DNG with each JPG, the type then being fixed.
             // The left column's buttons (FOCAL, TYPE, FOCUS) share its height.
             readonly property int leftButtons: 1 + (typeButtonShown ? 1 : 0) + (settingsMenu.simpleHides("focus") ? 0 : 1)
             // The types TYPE cycles through, in this order: RAW where the camera
             // has it, in advanced mode, and not when a DNG already comes with
-            // each JPG; then jpg; then HDR where the camera has RAW, in simple
-            // mode too. With one choice only (a camera without RAW) the button
-            // is not shown: nothing to choose.
-            // HDR is there only with hdrMenu=1 in rawfish-ir.conf.
+            // each JPG; then jpg. With one choice only (a camera without RAW)
+            // the button is not shown: nothing to choose.
             readonly property var typeChoices: {
                 var t = ["jpg"]
                 if (rawAvailable && settingsMenu.advanced && !dngWithJpg) t.unshift("raw")
-                if (rawAvailable && settingsMenu.hdrMenu) t.push("hdr")
                 return t
             }
             readonly property bool typeButtonShown: !settingsMenu.simpleHides("type") && typeChoices.length > 1
@@ -329,7 +326,6 @@ ApplicationWindow {
             function imageTypeLabel(t) {
                 switch (t) {
                 case "raw":     return qsTr("DNG")
-                case "hdr":     return qsTr("HDR")
                 default:        return page.dngWithJpg ? qsTr("JPG\n+DNG") : qsTr("jpg")
                 }
             }
@@ -1334,8 +1330,11 @@ ApplicationWindow {
             onImageTypeChanged: {
                 viewfinder.sendCommand("# type: " + imageType)   // logged: a type that changes by itself is a bug to see
                 applyAidThresholds()
-                viewfinder.rawSession = (imageType === "raw")   // exclusive streams: the session follows the type
             }
+            // Exclusive streams: the session follows the type; an HDR photo,
+            // JPG or DNG, is made from RAW frames.
+            readonly property bool rawSessionWanted: imageType === "raw" || settingsMenu.hdrOn
+            onRawSessionWantedChanged: viewfinder.rawSession = rawSessionWanted
 
             // Build and send the capture command from the exposure state: in
             // full auto the engine's AE (with the EV wheel's compensation)
@@ -1385,17 +1384,13 @@ ApplicationWindow {
                 // as a bracket is chosen (see sessionStreams). Since 0.2.0 the
                 // bracket was sent with type=yuv, which ignores it: one photo came
                 // out instead of three.
-                // HDR: one line, the controller adds the pair shown; the engine
-                // takes the frames and merges them (android/hdrmerge.h). No bracket,
-                // no flash, no JPEG processing: one DNG.
-                if (page.imageType === "hdr") {
-                    viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix + " type=hdr bracket=off")
-                    return
-                }
-                var isRaw = (page.imageType === "raw")
-                var isYuv = (page.imageType === "jpg" && page.ownJpeg && settingsMenu.effBracket === "off")
+                // HDR (hdr=1): the engine takes RAW frames and merges them
+                // (android/hdrmerge.h); a DNG in raw, else our own JPEG developed
+                // from them (hdrrender.h), wherever the camera has RAW.
+                var isRaw = (page.imageType === "raw"), hdr = settingsMenu.hdrOn
+                var isYuv = (page.imageType === "jpg" && (page.ownJpeg || hdr) && settingsMenu.effBracket === "off")
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
-                                       + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg")
+                                       + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" : "")
                                        + " q=" + settingsMenu.effQuality
                                        + settingsMenu.photoProcessingFields()
                                        + settingsMenu.bracketFields()
@@ -1405,7 +1400,7 @@ ApplicationWindow {
                                        // A flash fires on one frame: with "on" or "auto" our JPG is
                                        // one frame, whatever the Frames column says (a merge of
                                        // flashed and unflashed frames would be a mess).
-                                       + (isYuv ? settingsMenu.yuvMergeFields(settingsMenu.flashAuto)
+                                       + (isYuv ? settingsMenu.yuvMergeFields(settingsMenu.flashAuto || hdr)
                                                 + " colour=" + settingsMenu.yuvColour
                                                   + " median=" + settingsMenu.yuvMedian + settingsMenu.yuvLumaField()
                                                   + " sharpen=" + settingsMenu.yuvSharpen
@@ -1711,6 +1706,14 @@ ApplicationWindow {
                     visible: page.noticeText !== "" && viewfinder.running
                     text: page.noticeText
                     color: "white"; font.pixelSize: Theme.fontSizeSmall
+                    style: Text.Outline; styleColor: "black"
+                }
+                // HDR on: said in the viewfinder, small, in its lower left corner.
+                Label {
+                    anchors { left: parent.left; bottom: parent.bottom; margins: Theme.paddingMedium }
+                    visible: settingsMenu.hdrOn && viewfinder.running && !page.hdrCapturing
+                    text: qsTr("HDR")
+                    color: "white"; font.pixelSize: Theme.fontSizeExtraSmall; font.bold: true
                     style: Text.Outline; styleColor: "black"
                 }
                 // HDR: its frames being taken (a second or two): hold still.
@@ -2470,14 +2473,15 @@ ApplicationWindow {
                 showScenes: menuConf.showScenes
                 processingColumns: menuConf.processingColumns
                 imageType: page.imageType
+                rawHere: page.rawAvailable
                 stackSelected: page.stackSelected      // Σ: the bracket shows "off", greyed
                 onPeakTweakChanged: page.applyAidThresholds()
                 onZebraTweakChanged: page.applyAidThresholds()
-                // Simple mode is JPG or HDR (no RAW), and has no wheels: a
+                // Simple mode is JPG (no RAW type), and has no wheels: a
                 // priority or manual exposure left over would be invisible, so
                 // back to auto.
                 onAdvancedChanged: if (!advanced) {
-                    if (page.imageType === "raw") page.imageType = "jpg"   // simple mode: no RAW (HDR stays)
+                    if (page.imageType === "raw") page.imageType = "jpg"   // simple mode: no RAW
                     if (page.focusMode !== "cont") page.focusMode = "cont"   // simple mode: auto focus
                     exposure.resetAuto()
                 }

@@ -147,7 +147,7 @@ static inline int haze_build(const float *rgb, int w, int h, const float lum[3],
     if (w < 4 || h < 4) return -1;
     m->w = w; m->h = h;
     m->a = malloc(n * sizeof(float)); m->b = malloc(n * sizeof(float));
-    buf = malloc(6 * n * sizeof(float));
+    buf = calloc(6 * n, sizeof(float));
     if (!m->a || !m->b || !buf) goto done;
     d = buf; dk = buf + n; t = buf + 2 * n; g = buf + 3 * n; gt = buf + 4 * n; gg = buf + 5 * n;
     /* A: the mean colour where the dark channel is at its brightest 0.1 % */

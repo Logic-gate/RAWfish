@@ -580,7 +580,7 @@ static int view_command(const char *line)
     return 1;
 }
 
-/* "sh name=N type=jpg|raw|yuv|hdr q=Q noise=M edge=M bracket=off|0|1|2|3 bracket_n=3|5|7 denoise_sigma=D
+/* "sh name=N type=jpg|raw|yuv hdr=0|1 q=Q noise=M edge=M bracket=off|0|1|2|3 bracket_n=3|5|7 denoise_sigma=D
  *     frames=1|2|4|8 nr=classic|tiles colour=0..5 median=0..4 luma=0..3 sharpen=0..5 dng=0|1"
  *     (frames to dng for yuv):
  * a press of the shutter (the self-timer is the interface's). The capture
@@ -594,7 +594,8 @@ static int shoot_command(const char *line)
     memset(&r, 0, sizeof r);
     r.bracket = -1; r.denoise = 1; r.quality = 95;
     if ((v = field(line, "name"))) sscanf(v, "%63s", r.name);
-    if ((v = field(line, "type"))) { r.raw = !strncmp(v, "raw", 3); r.yuv = !strncmp(v, "yuv", 3); r.hdr = !strncmp(v, "hdr", 3); }
+    if ((v = field(line, "type"))) { r.raw = !strncmp(v, "raw", 3); r.yuv = !strncmp(v, "yuv", 3); }
+    r.hdr = (v = field(line, "hdr")) && atoi(v) == 1;
     r.frames = 1; r.colour = 2; r.median = 0; r.sharpen = 0;
     if ((v = field(line, "frames"))) r.frames = atoi(v);
     r.nr_tiles = (v = field(line, "nr")) && !strncmp(v, "tiles", 5);

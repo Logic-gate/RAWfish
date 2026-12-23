@@ -91,6 +91,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "rawcheck.h"            /* a RAW16 frame the HAL left partly unwritten */
 #include "focal35.h"             /* the 35 mm-equivalent focal length, by the diagonal */
 #include "hdrmerge.h"            /* the HDR photo's alignment and merge            */
+#include "hdrrender.h"           /* and its development into a JPG's frame         */
 
 /* Our JPG's processing when the device profile gives no default (see
  * indraw_set_jpg_default): the app's own, the same in the CLI and the menu. */
@@ -3032,6 +3033,127 @@ static ACameraCaptureSession_captureCallbacks g_still_cbs = {
 /* DNG preview (a true thumbnail of the raw data)                            */
 /* ------------------------------------------------------------------------- */
 
+/* What takes a DNG's pixels to sRGB, for its thumbnail and for the HDR's JPG:
+ * the white balance (red's and blue's gains, green 1) and the matrix m, which
+ * acts on the balanced colours and takes white to white. 1; 0: no matrix, the
+ * gains alone (1 when the as-shot neutral is unknown too). */
+static int dng_colour(const dng_params_t *p, double *gr, double *gb, double m[9])
+{
+    int have = 0;
+    *gr = *gb = 1.0;
+    /* White balance from the as-shot neutral (R, G, B of a neutral grey, as
+     * the camera saw it): multiply R and B so grey comes out grey. */
+    if (p->have_neutral && p->neutral_num[0] > 0 && p->neutral_num[2] > 0 && p->neutral_num[1] > 0) {
+        double nr = (double)p->neutral_num[0] / p->neutral_den[0], ng = (double)p->neutral_num[1] / p->neutral_den[1],
+               nb = (double)p->neutral_num[2] / p->neutral_den[2];
+        if (nr > 0 && nb > 0) { *gr = ng / nr; *gb = ng / nb; }
+    }
+    /* Sensor RGB -> sRGB of a DNG's pixels: invert ColorMatrix1 (XYZ->camera)
+     * to camera->XYZ, compose with XYZ(D65)->sRGB, scale each row so the
+     * as-shot neutral comes out white, then fold the neutral in so the matrix
+     * takes WHITE-BALANCED camera RGB (the pixel loop applies gr/gb and clips
+     * before it). The fallback when the forward matrices are missing: one
+     * matrix, right only near its own illuminant (D65). */
+    /* The DNG way first (0.47.69), when the HAL gives both colour and both
+     * forward matrices: the light's temperature from the as-shot neutral
+     * through the two ColorMatrices (ct_estimate), the ForwardMatrix
+     * interpolated at it (white-balanced camera RGB -> XYZ D50), then XYZ D50
+     * -> sRGB (Bradford-adapted). The one-matrix path below used the D65
+     * matrix alone whatever the light: under a 3500 K LED the thumbnail came
+     * out yellow-green where darktable shows the scene neutral. */
+    if (p->color1.have && p->color2.have && p->forward1.have && p->forward2.have && p->have_neutral &&
+        p->neutral_num[0] > 0 && p->neutral_num[1] > 0 && p->neutral_num[2] > 0 &&
+        ct_illuminant_k(p->illuminant1) > 0 && ct_illuminant_k(p->illuminant2) > 0) {
+        static const double xyzd50_to_srgb[9] = {
+            3.1338561, -1.6168667, -0.4906146, -0.9787684, 1.9161415, 0.0334540, 0.0719453, -0.2289914, 1.4052427 };
+        double c1[9], c2[9], f1[9], f2[9], fm[9], neutral[3], wn[3];
+        double t1 = ct_illuminant_k(p->illuminant1), t2 = ct_illuminant_k(p->illuminant2), duv;
+        int i, r, cc, kk, cct = 0;
+        for (i = 0; i < 9; ++i) {
+            c1[i] = p->color1.den[i] ? (double)p->color1.num[i] / p->color1.den[i] : 0;
+            c2[i] = p->color2.den[i] ? (double)p->color2.num[i] / p->color2.den[i] : 0;
+            f1[i] = p->forward1.den[i] ? (double)p->forward1.num[i] / p->forward1.den[i] : 0;
+            f2[i] = p->forward2.den[i] ? (double)p->forward2.num[i] / p->forward2.den[i] : 0;
+        }
+        for (i = 0; i < 3; ++i) neutral[i] = (double)p->neutral_num[i] / p->neutral_den[i];
+        if (ct_estimate(c1, t1, c2, t2, neutral, &cct, &duv) == 0 && cct > 0) {
+            ct_matrix_at(f1, t1, f2, t2, (double)cct, fm);
+            for (r = 0; r < 3; ++r)
+                for (cc = 0; cc < 3; ++cc) {
+                    double a = 0;
+                    for (kk = 0; kk < 3; ++kk) a += xyzd50_to_srgb[r * 3 + kk] * fm[kk * 3 + cc];
+                    m[r * 3 + cc] = a;
+                }
+            /* white-balanced white (1,1,1) -> exactly white */
+            for (r = 0; r < 3; ++r) wn[r] = m[r * 3] + m[r * 3 + 1] + m[r * 3 + 2];
+            if (wn[0] > 1e-6 && wn[1] > 1e-6 && wn[2] > 1e-6) {
+                for (r = 0; r < 3; ++r) for (cc = 0; cc < 3; ++cc) m[r * 3 + cc] /= wn[r];
+                *gr = neutral[1] / neutral[0];        /* the white balance, applied below */
+                *gb = neutral[1] / neutral[2];
+                have = 1;
+            }
+        }
+    }
+    if (!have && p->color1.have && p->have_neutral && p->neutral_num[0] > 0 && p->neutral_num[1] > 0 && p->neutral_num[2] > 0) {
+        double cm[9], inv[9], neutral[3], wn[3];
+        int i, r, cc, kk;
+        static const double xyz2srgb[9] = {
+            3.2406, -1.5372, -0.4986, -0.9689, 1.8758, 0.0415, 0.0557, -0.2040, 1.0570 };
+        for (i = 0; i < 9; ++i) cm[i] = p->color1.den[i] ? (double)p->color1.num[i] / p->color1.den[i] : 0;
+        neutral[0] = (double)p->neutral_num[0] / p->neutral_den[0];
+        neutral[1] = (double)p->neutral_num[1] / p->neutral_den[1];
+        neutral[2] = (double)p->neutral_num[2] / p->neutral_den[2];
+        if (ct_invert3(cm, inv) == 0) {
+            for (r = 0; r < 3; ++r)
+                for (cc = 0; cc < 3; ++cc) {
+                    double a = 0;
+                    for (kk = 0; kk < 3; ++kk) a += xyz2srgb[r * 3 + kk] * inv[kk * 3 + cc];
+                    m[r * 3 + cc] = a;
+                }
+            for (r = 0; r < 3; ++r) wn[r] = m[r * 3] * neutral[0] + m[r * 3 + 1] * neutral[1] + m[r * 3 + 2] * neutral[2];
+            if (wn[0] > 1e-6 && wn[1] > 1e-6 && wn[2] > 1e-6) {
+                for (r = 0; r < 3; ++r) for (cc = 0; cc < 3; ++cc) m[r * 3 + cc] /= wn[r];
+                /* Make it act on WHITE-BALANCED camera RGB: the pixels get the
+                 * white balance first and are clipped at 1 (below), so a pixel
+                 * the sensor saturated -- all channels at white, which for the
+                 * sensor is NOT neutral (green dominates a grey) -- becomes
+                 * (1,1,1) and renders white instead of pink (0.47.49). The
+                 * white-balanced neutral (1,1,1) is the camera's (nr,1,nb). */
+                for (r = 0; r < 3; ++r) {
+                    m[r * 3 + 0] *= neutral[0];
+                    m[r * 3 + 2] *= neutral[2];
+                }
+                *gr = neutral[1] / neutral[0];        /* the white balance, applied below */
+                *gb = neutral[1] / neutral[2];
+                have = 1;
+            }
+        }
+    }
+    return have;
+}
+
+/* The full shading correction of a DNG's pixels: *mr x *mc points of 4 gains
+ * (R, Ge, Go, B), to be freed; NULL: none. */
+static float *dng_full_shading(const dng_params_t *p, int *mr, int *mc)
+{
+    float *map = NULL;
+    *mr = *mc = 0;
+    /* The shading map, UNDOSED (balance 0, strength 100): the picture shows
+     * the corrected brightness, not darkened for darktable. The measured map
+     * is recomposed here at the photo's lens position and light; the HAL's is
+     * used as it is. */
+    if (g.shade_last_measured && g.shade_have) {
+        *mr = g.shade.rows; *mc = g.shade.cols;
+        map = malloc(sizeof(float) * 4 * (size_t)(*mr * *mc));
+        if (map) shading_compose(&g.shade, g.shade_last_d, g.shade_last_k, 0, 100, g.shade_max_gain, map);
+    } else if (p->shading.have && p->shading.cols >= 2 && p->shading.rows >= 2) {
+        *mr = p->shading.rows; *mc = p->shading.cols;
+        map = malloc(sizeof(float) * 4 * (size_t)(*mr * *mc));
+        if (map) memcpy(map, p->shading.gains, sizeof(float) * 4 * (size_t)(*mr * *mc));
+    }
+    return map;
+}
+
 /* Writes "<dng path without .dng>_vf.ppm": a half-size RGB picture of the
  * DNG's own pixels (one RGB pixel per 2x2 Bayer quad: R, mean of the two
  * greens, B), black-subtracted, corrected for vignetting with the same gain
@@ -3145,7 +3267,7 @@ static int write_dng_preview(const char *dng_path, const dng_params_t *p)
     const char *base = slash ? slash + 1 : dng_path;
     size_t blen = strlen(base);
     int w2 = p->width / 2, h2 = p->height / 2, x, y, mr = 0, mc = 0;
-    double gr = 1.0, gb = 1.0, range = (double)(p->white - p->black);
+    double gr, gb, range = (double)(p->white - p->black);
     /* An HDR photo is at its short frames' scale, k stops darker than the
      * viewfinder (BaselineExposure +k): brightened by as much here, the
      * tone curve's shoulder below then folding its highlights in. */
@@ -3155,9 +3277,9 @@ static int write_dng_preview(const char *dng_path, const dng_params_t *p)
     int wclip = p->black + (int)lround(0.992 * (p->white - p->black));
     FILE *f;
     uint8_t *row;
-    float *smap = NULL;                     /* an UNDOSED shading map for the thumbnail */
+    float *smap;                            /* the full shading map            */
     double cam2srgb[9];
-    int have_c2s = 0;
+    int have_c2s;
     if (n < 4 || blen < 4 || range <= 0 || w2 < 1 || h2 < 1 || n + 20 >= sizeof path) return EINVAL;
     /* Into "<folder>/.previews/": a hidden folder the system's indexer skips,
      * so the preview never shows up as a photo of its own in the Jolla
@@ -3182,111 +3304,12 @@ static int write_dng_preview(const char *dng_path, const dng_params_t *p)
         memcpy(part, path, dlen + 10 + blen - 4 + 7);
         memcpy(part + dlen + 10 + blen - 4 + 7, ".part", 6);
     }
-    /* White balance from the as-shot neutral (R, G, B of a neutral grey, as
-     * the camera saw it): multiply R and B so grey comes out grey. */
-    if (p->have_neutral && p->neutral_num[0] > 0 && p->neutral_num[2] > 0 && p->neutral_num[1] > 0) {
-        double nr = (double)p->neutral_num[0] / p->neutral_den[0], ng = (double)p->neutral_num[1] / p->neutral_den[1],
-               nb = (double)p->neutral_num[2] / p->neutral_den[2];
-        if (nr > 0 && nb > 0) { gr = ng / nr; gb = ng / nb; }
-    }
-    /* The shading map, UNDOSED (balance 0, strength 100): the thumbnail shows
-     * the corrected brightness, not darkened for darktable. The measured map
-     * is recomposed here at the photo's lens position and light; the HAL's is
-     * used as it is. */
-    if (g.shade_last_measured && g.shade_have) {
-        mr = g.shade.rows; mc = g.shade.cols;
-        smap = malloc(sizeof(float) * 4 * (size_t)(mr * mc));
-        if (smap) shading_compose(&g.shade, g.shade_last_d, g.shade_last_k, 0, 100, g.shade_max_gain, smap);
-    } else if (p->shading.have && p->shading.cols >= 2 && p->shading.rows >= 2) {
-        mr = p->shading.rows; mc = p->shading.cols;
-        smap = malloc(sizeof(float) * 4 * (size_t)(mr * mc));
-        if (smap) memcpy(smap, p->shading.gains, sizeof(float) * 4 * (size_t)(mr * mc));
-    }
-    /* Sensor RGB -> sRGB for the thumbnail: invert ColorMatrix1 (XYZ->camera)
-     * to camera->XYZ, compose with XYZ(D65)->sRGB, scale each row so the
-     * as-shot neutral comes out white, then fold the neutral in so the matrix
-     * takes WHITE-BALANCED camera RGB (the pixel loop applies gr/gb and clips
-     * before it). The fallback when the forward matrices are missing: one
-     * matrix, right only near its own illuminant (D65). */
-    /* The DNG way first (0.47.69), when the HAL gives both colour and both
-     * forward matrices: the light's temperature from the as-shot neutral
-     * through the two ColorMatrices (ct_estimate), the ForwardMatrix
-     * interpolated at it (white-balanced camera RGB -> XYZ D50), then XYZ D50
-     * -> sRGB (Bradford-adapted). The one-matrix path below used the D65
-     * matrix alone whatever the light: under a 3500 K LED the thumbnail came
-     * out yellow-green where darktable shows the scene neutral. */
-    if (p->color1.have && p->color2.have && p->forward1.have && p->forward2.have && p->have_neutral &&
-        p->neutral_num[0] > 0 && p->neutral_num[1] > 0 && p->neutral_num[2] > 0 &&
-        ct_illuminant_k(p->illuminant1) > 0 && ct_illuminant_k(p->illuminant2) > 0) {
-        static const double xyzd50_to_srgb[9] = {
-            3.1338561, -1.6168667, -0.4906146, -0.9787684, 1.9161415, 0.0334540, 0.0719453, -0.2289914, 1.4052427 };
-        double c1[9], c2[9], f1[9], f2[9], fm[9], neutral[3], wn[3];
-        double t1 = ct_illuminant_k(p->illuminant1), t2 = ct_illuminant_k(p->illuminant2), duv;
-        int i, r, cc, kk, cct = 0;
-        for (i = 0; i < 9; ++i) {
-            c1[i] = p->color1.den[i] ? (double)p->color1.num[i] / p->color1.den[i] : 0;
-            c2[i] = p->color2.den[i] ? (double)p->color2.num[i] / p->color2.den[i] : 0;
-            f1[i] = p->forward1.den[i] ? (double)p->forward1.num[i] / p->forward1.den[i] : 0;
-            f2[i] = p->forward2.den[i] ? (double)p->forward2.num[i] / p->forward2.den[i] : 0;
-        }
-        for (i = 0; i < 3; ++i) neutral[i] = (double)p->neutral_num[i] / p->neutral_den[i];
-        if (ct_estimate(c1, t1, c2, t2, neutral, &cct, &duv) == 0 && cct > 0) {
-            ct_matrix_at(f1, t1, f2, t2, (double)cct, fm);
-            for (r = 0; r < 3; ++r)
-                for (cc = 0; cc < 3; ++cc) {
-                    double a = 0;
-                    for (kk = 0; kk < 3; ++kk) a += xyzd50_to_srgb[r * 3 + kk] * fm[kk * 3 + cc];
-                    cam2srgb[r * 3 + cc] = a;
-                }
-            /* white-balanced white (1,1,1) -> exactly white */
-            for (r = 0; r < 3; ++r) wn[r] = cam2srgb[r * 3] + cam2srgb[r * 3 + 1] + cam2srgb[r * 3 + 2];
-            if (wn[0] > 1e-6 && wn[1] > 1e-6 && wn[2] > 1e-6) {
-                for (r = 0; r < 3; ++r) for (cc = 0; cc < 3; ++cc) cam2srgb[r * 3 + cc] /= wn[r];
-                gr = neutral[1] / neutral[0];        /* the white balance, applied below */
-                gb = neutral[1] / neutral[2];
-                have_c2s = 1;
-            }
-        }
-    }
-    if (!have_c2s && p->color1.have && p->have_neutral && p->neutral_num[0] > 0 && p->neutral_num[1] > 0 && p->neutral_num[2] > 0) {
-        double cm[9], inv[9], neutral[3], wn[3];
-        int i, r, cc, kk;
-        static const double xyz2srgb[9] = {
-            3.2406, -1.5372, -0.4986, -0.9689, 1.8758, 0.0415, 0.0557, -0.2040, 1.0570 };
-        for (i = 0; i < 9; ++i) cm[i] = p->color1.den[i] ? (double)p->color1.num[i] / p->color1.den[i] : 0;
-        neutral[0] = (double)p->neutral_num[0] / p->neutral_den[0];
-        neutral[1] = (double)p->neutral_num[1] / p->neutral_den[1];
-        neutral[2] = (double)p->neutral_num[2] / p->neutral_den[2];
-        if (ct_invert3(cm, inv) == 0) {
-            for (r = 0; r < 3; ++r)
-                for (cc = 0; cc < 3; ++cc) {
-                    double a = 0;
-                    for (kk = 0; kk < 3; ++kk) a += xyz2srgb[r * 3 + kk] * inv[kk * 3 + cc];
-                    cam2srgb[r * 3 + cc] = a;
-                }
-            for (r = 0; r < 3; ++r) wn[r] = cam2srgb[r * 3] * neutral[0] + cam2srgb[r * 3 + 1] * neutral[1] + cam2srgb[r * 3 + 2] * neutral[2];
-            if (wn[0] > 1e-6 && wn[1] > 1e-6 && wn[2] > 1e-6) {
-                for (r = 0; r < 3; ++r) for (cc = 0; cc < 3; ++cc) cam2srgb[r * 3 + cc] /= wn[r];
-                /* Make it act on WHITE-BALANCED camera RGB: the pixels get the
-                 * white balance first and are clipped at 1 (below), so a pixel
-                 * the sensor saturated -- all channels at white, which for the
-                 * sensor is NOT neutral (green dominates a grey) -- becomes
-                 * (1,1,1) and renders white instead of pink (0.47.49). The
-                 * white-balanced neutral (1,1,1) is the camera's (nr,1,nb). */
-                for (r = 0; r < 3; ++r) {
-                    cam2srgb[r * 3 + 0] *= neutral[0];
-                    cam2srgb[r * 3 + 2] *= neutral[2];
-                }
-                gr = neutral[1] / neutral[0];        /* the white balance, applied below */
-                gb = neutral[1] / neutral[2];
-                have_c2s = 1;
-            }
-        }
-    }
+    have_c2s = dng_colour(p, &gr, &gb, cam2srgb);
+    smap = dng_full_shading(p, &mr, &mc);
     row = malloc((size_t)w2 * 3);
     if (!row) { free(smap); return ENOMEM; }
     f = fopen(part, "wb");
-    if (!f) { free(row); return errno ? errno : EIO; }
+    if (!f) { int e = errno ? errno : EIO; free(row); free(smap); return e; }
     fprintf(f, "P6\n%d %d\n255\n", w2, h2);
     for (y = 0; y < h2; ++y) {
         const uint16_t *r0 = p->pixels + (size_t)(2 * y) * p->width, *r1 = r0 + p->width;
@@ -3334,7 +3357,7 @@ static int write_dng_preview(const char *dng_path, const dng_params_t *p)
                 row[3 * x + k] = k_gamma[idx];
             }
         }
-        if (fwrite(row, 1, (size_t)w2 * 3, f) != (size_t)w2 * 3) { int e = errno ? errno : EIO; fclose(f); unlink(part); free(row); return e; }
+        if (fwrite(row, 1, (size_t)w2 * 3, f) != (size_t)w2 * 3) { int e = errno ? errno : EIO; fclose(f); unlink(part); free(row); free(smap); return e; }
     }
     free(row); free(smap);
     if (fclose(f) != 0 || rename(part, path) != 0) { int e = errno ? errno : EIO; unlink(part); return e; }
@@ -6764,8 +6787,89 @@ static void hdr_exp_text(int64_t ns, char *b, size_t n)
     else snprintf(b, n, "1/%d s", ns > 0 ? (int)(1e9 / (double)ns + 0.5) : 0);
 }
 
+static void photo_field(int w, int h, int32_t out[4]);
+
+/* The frame's lens and phone, for the Exif. */
+static void yuv_frame_maker(ir_yuv_t *f)
+{
+    ACameraMetadata_const_entry fe;
+    if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_LENS_INFO_AVAILABLE_FOCAL_LENGTHS, &fe) == ACAMERA_OK && fe.count)
+        f->focal_mm = fe.data.f[0];
+    if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_LENS_INFO_AVAILABLE_APERTURES, &fe) == ACAMERA_OK && fe.count)
+        f->f_number = fe.data.f[0];
+    if (f->focal_mm > 0 && ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_PHYSICAL_SIZE, &fe) == ACAMERA_OK &&
+        fe.count >= 2 && fe.data.f[0] > 0)
+        f->focal_eq_mm = (int)(focal_35mm(f->focal_mm, fe.data.f[0], fe.data.f[1]) + 0.5f);
+    snprintf(f->make, sizeof f->make, "%s", g.make);
+    snprintf(f->model, sizeof f->model, "%s", g.model);
+}
+
+/* The HDR photo's JPG: the merged mosaic dp describes, `stops` under the
+ * viewfinder, developed (hdrrender.h) into the frame f, which the CLI then
+ * finishes and compresses as any photo of ours. The part shown is the
+ * photo's: the zoom, and the shape of the format chosen (this session's photo
+ * stream). Its size is that part's own in the RAW: nothing is enlarged. */
+static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj, ir_yuv_t *f, hdrr_report_t *rr)
+{
+    const int w = dp->width, h = dp->height;
+    hdrr_in_t in;
+    ACameraMetadata_const_entry e;
+    int32_t fld[4], ax, ay, aw, ah;
+    double sx = 1, sy = 1, ox = 0, oy = 0;
+    float *shade;
+    int k, rc;
+    memset(&in, 0, sizeof in);
+    in.px = dp->pixels; in.w = w; in.h = h; in.white = dp->white; in.cfa = dp->cfa; in.stops = stops;
+    for (k = 0; k < 4; ++k) in.black[k] = dp->have_black4 ? dp->black4[k] : dp->black;
+    if (!dng_colour(dp, &in.wb_r, &in.wb_b, in.m)) { memset(in.m, 0, sizeof in.m); in.m[0] = in.m[4] = in.m[8] = 1; }
+    if (adj) in.adj = *adj;
+    in.cw = w; in.ch = h;
+    /* Which pixels of the RAW: the photo's field is in pixels of the active
+     * array. A RAW of nearly its size holds it with its borders, the array
+     * starting at its offset (the XA2: at 8, 8); another size is the array's
+     * read by groups (binning): the same field, scaled. */
+    photo_field(g.yuv_w > 0 ? g.yuv_w : g.jpeg_w, g.yuv_w > 0 ? g.yuv_h : g.jpeg_h, fld);
+    if (fld[2] > 0 && fld[3] > 0 && active_array(&ax, &ay, &aw, &ah, NULL) == 0) {
+        if (w >= aw && h >= ah && w <= aw * 1.05 && h <= ah * 1.05) {
+            if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE, &e) == ACAMERA_OK && e.count >= 4) {
+                ox = e.data.i32[0]; oy = e.data.i32[1];
+                if (ox + aw > w) ox = 0;
+                if (oy + ah > h) oy = 0;
+            }
+        } else { sx = (double)w / aw; sy = (double)h / ah; }
+        in.cx = (int)(fld[0] * sx + ox) & ~1; in.cy = (int)(fld[1] * sy + oy) & ~1;
+        in.cw = (int)lround(fld[2] * sx) & ~1; in.ch = (int)lround(fld[3] * sy) & ~1;
+        if (in.cx + in.cw > w) in.cw = (w - in.cx) & ~1;
+        if (in.cy + in.ch > h) in.ch = (h - in.cy) & ~1;
+        if (in.cx < 0 || in.cy < 0 || in.cw < 32 || in.ch < 32) { in.cx = in.cy = 0; in.cw = w; in.ch = h; memset(fld, 0, sizeof fld); }
+        else {                                   /* the field really shown, for the lens correction */
+            fld[0] = (int32_t)lround((in.cx - ox) / sx); fld[1] = (int32_t)lround((in.cy - oy) / sy);
+            fld[2] = (int32_t)lround(in.cw / sx); fld[3] = (int32_t)lround(in.ch / sy);
+        }
+    } else memset(fld, 0, sizeof fld);
+    memset(f, 0, sizeof *f);
+    f->w = in.cw; f->h = in.ch;
+    f->y = malloc((size_t)f->w * f->h);
+    f->u = malloc((size_t)(f->w / 2) * (f->h / 2));
+    f->v = malloc((size_t)(f->w / 2) * (f->h / 2));
+    if (!f->y || !f->u || !f->v) { indraw_yuv_free(f); return -2; }
+    shade = dng_full_shading(dp, &in.sr, &in.sc);
+    in.shade = shade;
+    rc = hdrr_render(&in, f->y, f->u, f->v, rr);
+    free(shade);
+    if (rc) { indraw_yuv_free(f); return rc; }
+    memcpy(f->field, fld, sizeof fld);
+    f->orientation_deg = photo_orientation_deg();
+    f->wb_manual = g.wb_fixed || g.wb_offset_on || g.wb_shift || g.wb_tint;
+    f->digital_zoom = g.zoom > 1.01f ? g.zoom : 0;
+    yuv_frame_maker(f);
+    return 0;
+}
+
+/* path: the DNG to write; f: the frame of the JPG to make, with the user's
+ * adjustments adj. Either may be NULL, not both. */
 static int indraw_hdr_impl(const char *path, const char *datetime, int64_t exposure_ns, int iso,
-                           char *out, size_t out_size)
+                           const adjust_t *adj, ir_yuv_t *f, char *out, size_t out_size)
 {
     const int64_t SAFE_SUB = g.override_shutter_max_ns > 0 ? g.override_shutter_max_ns : 500000000;
     const double white = white_level();
@@ -6782,14 +6886,17 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     int64_t t_s = 0, t_l = 0, t_m = 0;
     double E, Em, Es, p999 = 0, t0, t_cap = 0, baseline = 0;
     char ev[160], sw[32], dt[24], es[24], el[24], desc[256];
+    hdrr_report_t rr;
     jw_t w_;
 
     memset(&meter, 0, sizeof meter);
     memset(sh, 0, sizeof sh);
-    if (!path || !out || !out_size) return IR_EARG;
+    if ((!path && !f) || !out || !out_size) return IR_EARG;
+    if (f) memset(f, 0, sizeof *f);
+    memset(&rr, 0, sizeof rr);
     if (!g.session || !g.raw_request)
         return fail(out, out_size, IR_ESTATE, "hdr", "camera not open with a raw16 stream", 0);
-    if (!strcmp(path, "-") || !path_is_dng(path)) return fail(out, out_size, IR_EARG, "hdr", "needs a .dng path", 0);
+    if (path && (!strcmp(path, "-") || !path_is_dng(path))) return fail(out, out_size, IR_EARG, "hdr", "needs a .dng path", 0);
     /* The viewfinder's exposure, the reference of every frame: the one the
      * controller sent (the wheels' pair, automatic or not), else the RAW
      * meter's latest frame. */
@@ -6911,17 +7018,32 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     dp.description = desc;
     if (datetime && datetime[0]) dp.datetime = datetime;
     else { exif_datetime(dt, sizeof dt); dp.datetime = dt; }
-    rc = dng_write(path, &dp);
-    if (!rc) write_dng_preview(path, &dp);               /* best effort: a thumbnail */
-    if (rc) { rc = fail(out, out_size, IR_EFILE, "dng", rc > 0 ? strerror(rc) : "bad dng params", rc); goto done; }
-    emit_written("dng", path);
+    if (path) {
+        rc = dng_write(path, &dp);
+        if (!rc) write_dng_preview(path, &dp);           /* best effort: a thumbnail */
+        if (rc) { rc = fail(out, out_size, IR_EFILE, "dng", rc > 0 ? strerror(rc) : "bad dng params", rc); goto done; }
+        emit_written("dng", path);
+    }
+    /* 7. The JPG's frame. Its exposure in the Exif is the viewfinder's: the
+     * one the picture has the brightness of (the frames' own ones are in
+     * the reply, and in the DNG). */
+    if (f) {
+        if ((rc = hdr_develop(&dp, baseline, adj, f, &rr))) {
+            rc = fail(out, out_size, rc == -2 ? IR_EFILE : IR_EARG, "hdr", rc == -2 ? "out of memory (development)" : "cannot develop this frame", rc);
+            goto done;
+        }
+        f->exposure_ns = exposure_ns; f->iso = iso;
+    }
     jw_init(&w_, out, out_size);
-    jw_add(&w_, "{\"ok\":true,\"path\":");
-    jw_str(&w_, path);
-    jw_add(&w_, ",\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
+    jw_add(&w_, "{\"ok\":true,");
+    if (path && !f) { jw_add(&w_, "\"path\":"); jw_str(&w_, path); jw_add(&w_, ","); }
+    else if (path) { jw_add(&w_, "\"dng\":{\"path\":"); jw_str(&w_, path); jw_add(&w_, ",\"state\":\"ok\"},"); }   /* "path" will be the JPG's */
+    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
+                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, rr.ms_maps, rr.ms_render);
+    jw_add(&w_, "\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
                 "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
                 "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",
-           w, h, nsh, long_taken ? "true" : "false", aborted ? "true" : "false",
+           f ? f->w : w, f ? f->h : h, nsh, long_taken ? "true" : "false", aborted ? "true" : "false",
            (long long)meter.t, meter.iso, p999, (long long)sh[0].t, sh[0].iso);
     if (long_taken) jw_add(&w_, "\"long_frame\":{\"exposure_ns\":%lld,\"iso\":%d},", (long long)sh[nsh - 1].t, sh[nsh - 1].iso);
     jw_add(&w_, "\"baseline_ev\":%.2f,\"ref\":%d,\"used_pct\":[", baseline, rep.ref);
@@ -7297,22 +7419,36 @@ IR_API int indraw_stack(const char *path, const char *datetime, int64_t film_ns,
 
 /* The HDR photo (android/hdrmerge.h): exposure_ns and iso are the viewfinder's
  * exposure, the reference every frame is exposed from (0: the RAW meter's
- * latest frame). Writes one DNG at path. Events: hdr_start, progress
+ * latest frame). Writes one DNG at path (indraw_hdr), or gives the frame of a
+ * JPG (indraw_hdr_yuv). Events: hdr_start, progress
  * kind=hdr, hdr_captured (the frames are taken: the phone may move), then
  * written. */
-IR_API int indraw_hdr(const char *path, const char *datetime, int64_t exposure_ns, int iso,
-                      char *out, size_t out_size)
+static int hdr_photo(const char *path, const char *datetime, int64_t exposure_ns, int iso,
+                     const adjust_t *adj, ir_yuv_t *f, char *out, size_t out_size)
 {
     int rc;
     meter_quiesce();
     burst_focus_wait();                          /* the lens at its distance, a search over */
     focus_freeze();                              /* and held there to the last frame */
     lens_note("before");
-    rc = indraw_hdr_impl(path, datetime, exposure_ns, iso, out, out_size);
+    rc = indraw_hdr_impl(path, datetime, exposure_ns, iso, adj, f, out, out_size);
     lens_note("after");
     focus_thaw();
     meter_release();
     return rc;
+}
+IR_API int indraw_hdr(const char *path, const char *datetime, int64_t exposure_ns, int iso,
+                      char *out, size_t out_size)
+{
+    return hdr_photo(path, datetime, exposure_ns, iso, NULL, NULL, out, out_size);
+}
+/* The same as a JPG: its frame in f (freed with indraw_yuv_free), developed
+ * with the adjustments adj; dng not NULL: the merged DNG written too. */
+IR_API int indraw_hdr_yuv(const char *dng, const char *datetime, int64_t exposure_ns, int iso,
+                          const adjust_t *adj, ir_yuv_t *f, char *out, size_t out_size)
+{
+    if (!f) return IR_EARG;
+    return hdr_photo(dng, datetime, exposure_ns, iso, adj, f, out, out_size);
 }
 
 IR_API int indraw_noiseprofile(const char *path, int64_t sub_ns, char *out, size_t out_size)
@@ -9412,18 +9548,7 @@ static int indraw_yuv_impl(int focus_mode, float focus_diopters, int64_t exposur
     pthread_mutex_unlock(&g.lock);
     photo_field(f->w, f->h, f->field);                 /* for the lens correction */
     f->exposure_manual = exposure_ns > 0;
-    {
-        ACameraMetadata_const_entry fe;
-        if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_LENS_INFO_AVAILABLE_FOCAL_LENGTHS, &fe) == ACAMERA_OK && fe.count)
-            f->focal_mm = fe.data.f[0];
-        if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_LENS_INFO_AVAILABLE_APERTURES, &fe) == ACAMERA_OK && fe.count)
-            f->f_number = fe.data.f[0];
-        if (f->focal_mm > 0 && ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_PHYSICAL_SIZE, &fe) == ACAMERA_OK &&
-            fe.count >= 2 && fe.data.f[0] > 0)
-            f->focal_eq_mm = (int)(focal_35mm(f->focal_mm, fe.data.f[0], fe.data.f[1]) + 0.5f);
-    }
-    snprintf(f->make, sizeof f->make, "%s", g.make);
-    snprintf(f->model, sizeof f->model, "%s", g.model);
+    yuv_frame_maker(f);
     jw_init(&jw, out, out_size);
     jw_add(&jw, "{\"ok\":true,\"size\":[%d,%d],\"exposure_ns\":%lld,\"iso\":%d,\"ms\":{\"image\":%.1f,\"copied\":%.1f}",
            w, h, (long long)f->exposure_ns, f->iso, t_image - t0, t_copied - t0);

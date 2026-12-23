@@ -2829,6 +2829,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     typedef int (*yuv_fn)(int, float, int64_t, int, int, ir_yuv_t *, char *, size_t);
     typedef int (*yuvburst_fn)(int, const float *, int64_t, int, int, ir_yuv_t *, int64_t *, char *, size_t);
     typedef void (*yuvfree_fn)(ir_yuv_t *);
+    typedef int (*hdryuv_fn)(const char *, const char *, int64_t, int, const adjust_t *, ir_yuv_t *, char *, size_t);
     yuv_fn yf = (yuv_fn)a_dlsym(bridge, "indraw_yuv");
     yuvburst_fn yb = (yuvburst_fn)a_dlsym(bridge, "indraw_yuv_burst");
     yuvfree_fn yfree = (yuvfree_fn)a_dlsym(bridge, "indraw_yuv_free");
@@ -2836,6 +2837,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     char file[1200];
     static char cap[OUT_SIZE];
     int quality = 95, iso = 0, focus_mode = F_KEEP, rc, n = 1, nev = 0, do_save = 0, k, saved = 0, denoise = 0, sharpen = 0, colour = -1, median = 0, want_dng = 0;
+    int hdr = 0;                               /* hdr=1: the frame is the merged HDR photo (android/hdrrender.h) */
     int luma = g_luma_default;                 /* our luminance filter, 0..3 (luma=; else the device profile's) */
     float luma_sigma_seen = 0.0f;              /* the noise it measured after the merge (0: not run) */
     double luma_ms = 0.0;
@@ -2885,6 +2887,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             if (*q) { emit("{\"ok\":false,\"error\":\"yuv: ev= takes 8 values at most\"}"); return 1; }
         }
         else if (!strcmp(tok, "save=yuv")) do_save = 1;
+        else if (!strcmp(tok, "hdr=1")) hdr = 1;
         else if (!strcmp(tok, "dng=1")) want_dng = 1;     /* a DNG of the same instant, same name */
         else if (!strcmp(tok, "dng=0")) want_dng = 0;
         else if (!strcmp(tok, "denoise=on")) denoise = 1;
@@ -2896,7 +2899,21 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     }
     if (quality < 1 || quality > 100) { emit("{\"ok\":false,\"error\":\"yuv: bad quality\"}"); return 1; }
     if (nev > 0) { if (nev != n) { emit("{\"ok\":false,\"error\":\"yuv: ev= needs one value per frame (n=)\"}"); return 1; } }
-    if (want_dng) {
+    if (hdr && (n != 1 || nev)) { emit("{\"ok\":false,\"error\":\"yuv: hdr=1 takes its own frames (no n=, no ev=)\"}"); return 1; }
+    if (hdr) {
+        /* The HDR photo: the engine takes its RAW frames, merges and develops
+         * them into one frame like the camera's, with the adjustments in it;
+         * the rest of this function finishes it as any other. dng=1: the
+         * merged DNG too, under the same name. */
+        hdryuv_fn hf = (hdryuv_fn)a_dlsym(bridge, "indraw_hdr_yuv");
+        char hdt[24];
+        if (!hf) { emit("{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr_yuv\"}"); return 1; }
+        exif_from_ts(&now, hdt, sizeof hdt);
+        if (want_dng && build_output_path(prefix, "dng", &now, dngfile, sizeof dngfile)) { emit("{\"ok\":false,\"error\":\"yuv: cannot build output path\"}"); return 1; }
+        if (hf(want_dng ? dngfile : NULL, hdt, exposure_ns, iso, &g_adjust, &f, out, OUT_SIZE)) { emit(out); return 1; }
+        adjusted = adjust_active(&g_adjust);
+    }
+    if (want_dng && !hdr) {
         /* JPG + DNG from one exposure: the burst path (one frame is a burst of
          * one), its last frame also read as RAW16 and written as the DNG. */
         typedef int (*dngnext_fn)(const char *, const char *);
@@ -2909,7 +2926,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             dngfile[0] = '\0';
         } else if (n == 1 && nev == 0) { nev = 1; ev[0] = 0.0f; }
     }
-    {
+    if (!hdr) {
         int failed;
         if (n == 1 && nev == 0)
             failed = yf(focus_mode, focus_diopters, exposure_ns, iso, timeout_for(exposure_ns), &f, out, OUT_SIZE);
@@ -2959,7 +2976,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
      * frame while it still has the sensor's geometry (before the lens
      * correction resamples it): the cast is round about the sensor's middle
      * (f.field: where the frame's pixels were on it). */
-    if (colourfix_active()) {
+    if (!hdr && colourfix_active()) {            /* HDR: from the RAW, its shading already evened out */
         double tc = mono_ms();
         if (colourfix_apply_yuv(&g_cfix, f.field, denoise ? &dn : &f) == 0) colourfixed = 1;
         else log_line("# colourfix: ", "the frame cannot take the correction: not corrected");
@@ -2969,7 +2986,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
      * noise filters (haze removal amplifies the noise left) and after the
      * colour shading fix (saturation would amplify the cast it removes);
      * before the sharpening, the table and the effects. */
-    if (adjust_active(&g_adjust)) {
+    if (!hdr && adjust_active(&g_adjust)) {      /* HDR: already in, before the 8 bits (hdrrender.h) */
         double ta = mono_ms();
         if (adjust_apply_yuv(&g_adjust, denoise ? &dn : &f, &haze_seen) == 0) adjusted = 1;
         else log_line("# adjust: ", "the frame cannot take the adjustments: not applied");
@@ -3048,14 +3065,15 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         strftime(dt, sizeof dt, "%Y:%m:%d %H:%M:%S", &tm);
         char sw[240], desc[1100], et[24], evs[64] = "", lutd[520] = "";
         int nm = (n == 1 && nev == 0) ? 1 : n;          /* the frames merged */
+        if (hdr) { const char *q = strstr(cap, "\"frames\":"); nm = q ? atoi(q + 9) : 1; }   /* the engine's */
         ex.make = f.make[0] ? f.make : NULL;
         ex.model = f.model[0] ? f.model : NULL;
         /* Software says which JPEG this is and how it was made, so that a HAL
          * JPEG ("RAWfish-ir x.y.z (HAL JPEG)") and ours tell apart in any
          * viewer's Exif panel: frames merged, colour filter, false-colour
          * median and sharpening levels. */
-        snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s from YUV: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s%s)",
-                 "JPG", (n == 1 && nev == 0) ? 1 : n, method == YUV_MERGE_TILES ? " tiles" : "",
+        snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s%s)",
+                 hdr ? "JPG from RAW, HDR" : "JPG from YUV", nm, method == YUV_MERGE_TILES ? " tiles" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
                  colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied ? ", filter" : "");
         /* the filter, by its name and strength, and its effects
@@ -3085,9 +3103,10 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             for (k = 0; k < nm && el + 8 < sizeof evs; ++k)
                 el += (size_t)snprintf(evs + el, sizeof evs - el, "%s%+g", k ? "," : " at EV ", ev[k]);
         }
-        snprintf(desc, sizeof desc, "RAWfish-ir %s from YUV: %d frame%s of %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s%s",
-                 "JPG", nm, nm > 1 ? "s" : "", et, f.iso, evs,
-                 nm > 1 ? (method == YUV_MERGE_TILES ? ", merged by tiles" : ", merged whole") : "",
+        snprintf(desc, sizeof desc, "RAWfish-ir %s: %d frame%s %s %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s%s",
+                 hdr ? "HDR JPG from RAW" : "JPG from YUV", nm, nm > 1 ? "s" : "",
+                 hdr ? "merged and brought to the viewfinder's" : "of", et, f.iso, evs,
+                 nm > 1 && !hdr ? (method == YUV_MERGE_TILES ? ", merged by tiles" : ", merged whole") : "",
                  nm > 1 && nev > 0 ? " (the first frame's exposure)" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
                  colourfixed ? "; colour shading fixed" : "",
@@ -3100,7 +3119,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         ex.orientation = o == 90 ? 6 : o == 180 ? 3 : o == 270 ? 8 : 1;   /* our pixels are as read */
         /* ExposureMode: manual when the pair was ours (exp=), auto otherwise --
          * a burst sets each frame's pair itself, which is not a manual choice */
-        ex.wb_manual = f.wb_manual; ex.exposure_manual = exposure_ns > 0;
+        ex.wb_manual = f.wb_manual; ex.exposure_manual = exposure_ns > 0 && !hdr;   /* HDR: the pair always comes along, automatic or not */
         ex.flash = f.flash; ex.digital_zoom = f.digital_zoom;
         /* Detailed log ("checks on"): the settings in the file name too, the
          * only free text the Sailfish gallery shows (its "File path") --
@@ -3115,7 +3134,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             else if (f.exposure_ns > 0) snprintf(es, sizeof es, "1-%ds", (int)(1e9 / (double)f.exposure_ns + 0.5));
             else snprintf(es, sizeof es, "exp0");
             char kind[24];
-            if (nm == 1) snprintf(kind, sizeof kind, "single");
+            if (hdr) snprintf(kind, sizeof kind, "hdr%d", nm);
+            else if (nm == 1) snprintf(kind, sizeof kind, "single");
             else snprintf(kind, sizeof kind, "%s%d", nev > 0 ? "ev" : method == YUV_MERGE_TILES ? "tiles" : "classic", nm);
             /* "_luma<N>" only when the filter ran: the names of before stay as they were */
             /* "_lut-<name>" when the filter's table was applied (the name's

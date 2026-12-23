@@ -87,6 +87,15 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
      * the viewfinder shows goes along whether automatic or not: it is the
      * exposure the frames are measured from (none known: the engine's RAW
      * meter). No focus= : the lens is held where the viewfinder has it. */
+    if (req->hdr && req->yuv) {                  /* as a JPG: our JPEG's line, its frame from the merged RAW (dng: the DNG too) */
+        char lu[12] = "";
+        if (req->luma_set && req->luma >= 0 && req->luma <= 3) snprintf(lu, sizeof lu, " luma=%d", req->luma);
+        if (!put(lines[0], &len, "yuv %s hdr=1 colour=%d median=%d%s sharpen=%d q=%d%s", req->name,
+                 req->colour, req->median, lu, req->sharpen, req->quality > 0 ? req->quality : 95, req->dng ? " dng=1" : ""))
+            return 0;
+        if (ns > 0 && iso > 0 && !put(lines[0], &len, " exp=%.7f iso=%d", ns / 1e9, iso)) return 0;
+        return 1;
+    }
     if (req->hdr) {
         if (!put(lines[0], &len, "hdr %s", req->name)) return 0;
         if (ns > 0 && iso > 0 && !put(lines[0], &len, " exp=%.7f iso=%d", ns / 1e9, iso)) return 0;

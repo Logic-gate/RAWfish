@@ -20,8 +20,9 @@
  *   then the same series in raw;
  * - JPEG lines carry the quality and the photo's processing modes; raw lines
  *   carry neither;
- * - HDR (type hdr): one "hdr" line with the pair the viewfinder shows (the
- *   exposure every frame of it is measured from; android/hdrmerge.h), never a
+ * - HDR (hdr=1): one line with the pair the viewfinder shows (the exposure
+ *   every frame of it is measured from; android/hdrmerge.h): "hdr" for a DNG
+ *   (type raw), "yuv ... hdr=1" for our JPEG (type yuv), never a
  *   bracket, never a stack (the interface takes a Σ speed to RAW).
  */
 #ifndef INDRAW_CTL_SHOOT_H
@@ -33,7 +34,7 @@
 typedef struct {
     char name[64];              /* the file name prefix */
     int raw;                    /* 1 raw, 0 jpeg */
-    int hdr;                    /* 1: the HDR photo (one DNG from several RAW frames) */
+    int hdr;                    /* 1: the HDR photo, from several RAW frames: a DNG (raw), a JPEG of ours (yuv) */
     int yuv;                    /* 1: our JPEG from the YUV stream (frames, colour, median, sharpen) */
     int frames, colour, median, sharpen;
     int luma_set, luma;         /* yuv: luma_set 1 = luma (0..3) sent; 0 = none sent, the device profile's default applies */

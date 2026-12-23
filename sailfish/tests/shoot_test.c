@@ -77,6 +77,15 @@ int main(void)
     r.hdr = 1; r.bracket = 1;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
     CHECK(n == 1 && !strncmp(lines[0], "hdr photo exp=", 14) && strstr(lines[0], " iso=") && !strstr(lines[0], "q="), "hdr: one hdr line with the pair");
+    /*     as a JPG: our JPEG's line, with its filters and quality, the pair
+     *     always, no frame count; the DNG when asked. */
+    {
+        ctl_shoot_req_t h = r;
+        h.raw = 0; h.yuv = 1; h.colour = 2; h.median = 1; h.sharpen = 3; h.quality = 90; h.frames = 4; h.luma_set = 1; h.luma = 1; h.dng = 1;
+        n = ctl_shoot_lines(&h, &xs, 5e8, 1e6, &fs, lines);
+        CHECK(n == 1 && !strcmp(lines[0], "yuv photo hdr=1 colour=2 median=1 luma=1 sharpen=3 q=90 dng=1 exp=0.0166667 iso=400"),
+              "hdr as a JPG: one yuv line with hdr=1 and the pair");
+    }
     r.hdr = 0; r.bracket = -1;
     /* 4. a stacked shutter with a pair: a stack with the denoise factor. */
     xs.shutter_ns = 2e9; r.denoise = 2;

@@ -267,6 +267,16 @@ gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=thread \
 out=$(/tmp/indraw-hdrmerge-tsan 2>&1) || { printf '%s\n' "$out"; echo "FAILED: hdrmerge under TSan" >&2; exit 1; }
 if printf '%s\n' "$out" | grep -q "ThreadSanitizer"; then printf '%s\n' "$out"; echo "FAILED: hdrmerge: a data race (TSan)" >&2; exit 1; fi
 echo "hdrmerge: no data race (TSan)"
+# Its development into the JPG's frame (android/hdrrender.h, demosaic.h):
+# colours, tone mapping, crop, tiles, threads; the same two ways.
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I "$root/android" -o /tmp/indraw-hdrrender-test "$root/android/tests/hdrrender_test.c" -lpthread -lm
+run_test /tmp/indraw-hdrrender-test
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=thread \
+    -I "$root/android" -o /tmp/indraw-hdrrender-tsan "$root/android/tests/hdrrender_test.c" -lpthread -lm
+out=$(/tmp/indraw-hdrrender-tsan 2>&1) || { printf '%s\n' "$out"; echo "FAILED: hdrrender under TSan" >&2; exit 1; }
+if printf '%s\n' "$out" | grep -q "ThreadSanitizer"; then printf '%s\n' "$out"; echo "FAILED: hdrrender: a data race (TSan)" >&2; exit 1; fi
+echo "hdrrender: no data race (TSan)"
 # The 35 mm-equivalent focal length by the diagonal (android/focal35.h),
 # against the Xperia 10 III's four cameras.
 gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-focal35-test "$root/android/tests/focal35_test.c" -lm

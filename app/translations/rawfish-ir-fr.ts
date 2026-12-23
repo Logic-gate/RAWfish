@@ -586,11 +586,6 @@
         <translation>Avancé : molettes, RAW, tous les réglages</translation>
     </message>
     <message>
-        <location line="+0" />
-        <source>Simple: JPG or HDR, automatic</source>
-        <translation>Simple : JPG ou HDR, automatique</translation>
-    </message>
-    <message>
         <location line="+1" />
         <source>adv</source>
         <translation>avancé</translation>
@@ -927,20 +922,32 @@
         <translation>HDR : pas de flash</translation>
     </message>
     <message>
-        <source>HDR has one size and one format: the sensor&apos;s</source>
-        <translation>Le HDR n&apos;a qu&apos;une taille et un format : ceux du capteur</translation>
-    </message>
-    <message>
-        <source>HDR: no JPEG quality</source>
-        <translation>HDR : pas de qualité JPEG</translation>
-    </message>
-    <message>
         <source>HDR: one photo from its own frames, no bracketing</source>
         <translation>HDR : une photo faite de ses propres images, pas de bracketing</translation>
     </message>
     <message>
         <source>Simple: JPEG, automatic</source>
         <translation>Simple : JPEG, automatique</translation>
+    </message>
+    <message>
+        <source>Σ: one long exposure, no HDR</source>
+        <translation>Σ : une seule pose longue, pas de HDR</translation>
+    </message>
+    <message>
+        <source>HDR on: six RAW frames merged</source>
+        <translation>HDR activé : six images RAW fusionnées</translation>
+    </message>
+    <message>
+        <source>HDR off</source>
+        <translation>HDR désactivé</translation>
+    </message>
+    <message>
+        <source>HDR has one size: the RAW&apos;s</source>
+        <translation>Le HDR a une seule taille : celle du RAW</translation>
+    </message>
+    <message>
+        <source>HDR: its own frames, merged on the RAW</source>
+        <translation>HDR : ses propres images, fusionnées en RAW</translation>
     </message>
 </context>
 <context>
