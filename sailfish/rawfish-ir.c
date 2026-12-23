@@ -37,6 +37,7 @@
 #include "yuvproc.h"
 #include "lensfix.h"   /* the lens distortion correction of the photos */
 #include "lut3d.h"     /* the filter's colour table (LUT), on our JPG */
+#include "adjust.h"    /* haze removal, contrast, vibrance, saturation (patch 0671) */
 #include "looks.h"     /* the filter's effects in one pass: LUT, bleach bypass, vignette, ... */
 #include "colourfix.h" /* the colour shading fix of our JPG (the device profile's jpg_colour_fix) */
 #include "../android/exifwrite.h"  /* the Exif of our JPG                   */
@@ -1495,7 +1496,10 @@ static void usage(void)
             "         fx [bleach=0..100] [vignette=0..100] [grain=0..100] [grainsize=100|400|1600|3200] [soft=0..100]\n"
             "            [super8=0..100] [leaks=0..100] [tone=0..100] [toner=sepia|selenium|blue|copper|green|platinum]\n"
             "            [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta] [super8on=0|1]\n"
+            "            [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100]\n"
             "            | fx off | fx status\n"
+            "                     (haze, contrast, vibrance, saturation: applied early, on the merged frame, before the\n"
+            "                      sharpening, the table and the effects; haze: haze removal, 0 off)\n"
             "                     (super8on=1: the Super 8 film on even at 0: its gate's frame drawn; grainsize: the\n"
             "                      grain's size, as a film's speed, default 400)\n"
             "                     (the filter's toning and split toning (right after the table), bleach bypass,\n"
@@ -2581,6 +2585,9 @@ static char g_lut_name[80];                   /* its name, for the photo        
  * bypass, the vignette, the film grain and the soft focus, 0..100 % each
  * (0: off), applied with the table (looks.h), on our JPG only, as the table. */
 static int g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft;
+/* The adjustments (adjust.h; patch 0671): set by the same command, but
+ * applied early, on the merged frame, not with the effects above. */
+static adjust_t g_adjust;
 static int g_fx_super8;                       /* the Super 8 effect (patch 0584), 0..100 */
 static int g_fx_super8_on;                    /* the film on even at 0: its gate (super8on=1, patch 0590) */
 #define FX_SUPER8 (g_fx_super8 > 0 || g_fx_super8_on)
@@ -2685,13 +2692,16 @@ static int cmd_lut(char **save, char *out)
 
 /* "fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100]
  * [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME]
- * [split=0..100] [pair=NAME]" | "fx off" | "fx status" |
+ * [split=0..100] [pair=NAME] [haze=0..100] [contrast=-100..100]
+ * [vibrance=-100..100] [saturation=-100..100]" | "fx off" | "fx status" |
  * "fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]" (patch 0588) */
 static int cmd_fx(char **save, char *out)
 {
-    char *tok, msg[300];
+    char *tok, msg[400];
     int bleach = -1, vignette = -1, grain = -1, soft = -1, super8 = -1, leaks = -1, off = 0;
     int tone = -1, split = -1, toner = -1, pair = -1, super8on = -1, gsize = -1;
+    adjust_t adj = g_adjust;                     /* the adjustments: taken only if the whole line is right */
+    int adj_set = 0;
     tok = strtok_r(NULL, " \t\r\n", save);
     if (tok && !strcmp(tok, "moment")) {         /* fx moment [s8=SEED:STEPS] [lk=SEED:STEPS] */
         g_moment_s8 = g_moment_lk = 0;
@@ -2740,6 +2750,20 @@ moment_bad:
             if (t) toner = k; else pair = k;
             continue;
         }
+        {   /* the adjustments: 0..100 for the haze, -100..100 for the others */
+            int *ad = !strncmp(tok, "haze=", 5) ? &adj.haze : !strncmp(tok, "contrast=", 9) ? &adj.contrast
+                    : !strncmp(tok, "vibrance=", 9) ? &adj.vibrance : !strncmp(tok, "saturation=", 11) ? &adj.saturation : NULL;
+            if (ad) {
+                char *e, *q = strchr(tok, '=') + 1;
+                const long v = strtol(q, &e, 10);
+                if (e == q || *e || v < (ad == &adj.haze ? 0 : -100) || v > 100) {
+                    emit("{\"ok\":false,\"error\":\"fx: haze= takes 0..100; contrast=, vibrance= and saturation= take -100..100\"}");
+                    return 1;
+                }
+                *ad = (int)v; adj_set = 1;
+                continue;
+            }
+        }
         if (dst) {
             char *e;
             long v = strtol(strchr(tok, '=') + 1, &e, 10);
@@ -2747,11 +2771,13 @@ moment_bad:
             *dst = (int)v;
             continue;
         }
-        emit("{\"ok\":false,\"error\":\"fx: [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME] [split=0..100] [pair=NAME], off, status or moment\"}");
+        emit("{\"ok\":false,\"error\":\"fx: [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME] [split=0..100] [pair=NAME] [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100], off, status or moment\"}");
         return 1;
     }
     if (super8on > 1) { emit("{\"ok\":false,\"error\":\"fx: super8on= takes 0 or 1\"}"); return 1; }
     if (off) g_fx_bleach = g_fx_vignette = g_fx_grain = g_fx_soft = g_fx_super8 = g_fx_super8_on = g_fx_leaks = g_fx_tone = g_fx_split = 0;
+    if (off) { adjust_t z = { 0, 0, 0, 0 }; if (!adj_set) adj = z; }
+    g_adjust = adj;
     if (bleach >= 0) g_fx_bleach = bleach;
     if (vignette >= 0) g_fx_vignette = vignette;
     if (grain >= 0) g_fx_grain = grain;
@@ -2764,18 +2790,21 @@ moment_bad:
     if (split >= 0) g_fx_split = split;
     if (toner >= 0) g_fx_toner = toner;
     if (pair >= 0) g_fx_pair = pair;
-    if (off || bleach >= 0 || vignette >= 0 || grain >= 0 || soft >= 0 || super8 >= 0 || leaks >= 0
+    if (off || adj_set || bleach >= 0 || vignette >= 0 || grain >= 0 || soft >= 0 || super8 >= 0 || leaks >= 0
         || gsize >= 0 || tone >= 0 || split >= 0 || toner >= 0 || pair >= 0 || super8on >= 0) {
         snprintf(msg, sizeof msg, "bleach bypass %d %%, vignette %d %%, grain %d %% (%s), soft focus %d %%, Super 8 %d %%%s, light leaks %d %%, "
-                 "toning %s %d %%, split toning %s %d %%",
+                 "toning %s %d %%, split toning %s %d %%; haze removal %d %%, contrast %+d, vibrance %+d, saturation %+d",
                  g_fx_bleach, g_fx_vignette, g_fx_grain, grain_size_name(g_fx_grain_size), g_fx_soft, g_fx_super8, g_fx_super8_on ? " (on)" : "", g_fx_leaks,
-                 tones_name(g_fx_toner), g_fx_tone, splits_name(g_fx_pair), g_fx_split);
+                 tones_name(g_fx_toner), g_fx_tone, splits_name(g_fx_pair), g_fx_split,
+                 g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation);
         log_line("# fx: ", msg);
     }
     snprintf(out, OUT_SIZE, "{\"ok\":true,\"bleach\":%d,\"vignette\":%d,\"grain\":%d,\"soft\":%d,\"super8\":%d,\"super8on\":%d,\"leaks\":%d,"
-             "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\"}",
+             "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\","
+             "\"haze\":%d,\"contrast\":%d,\"vibrance\":%d,\"saturation\":%d}",
              g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, g_fx_super8, g_fx_super8_on, g_fx_leaks,
-             grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair));
+             grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair),
+             g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation);
     emit(out);
     return 0;
 }
@@ -2818,6 +2847,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     double lens_ms = 0;
     int colourfixed = 0;                         /* the colour shading fix applied */
     double cfix_ms = 0;
+    int adjusted = 0;                            /* the adjustments applied (adjust.h) */
+    float haze_seen = 1.0f; double adj_ms = 0;   /* the light the haze let through, on average */
     int lut_applied = 0;                         /* the filter's table applied (lut) */
     int fx_applied = 0;                          /* the filter's effects applied (looks: table, bleach, vignette) */
     double lut_ms = 0;
@@ -2934,6 +2965,16 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         else log_line("# colourfix: ", "the frame cannot take the correction: not corrected");
         cfix_ms = mono_ms() - tc;
     }
+    /* The adjustments (adjust.h): as early as the picture allows. After the
+     * noise filters (haze removal amplifies the noise left) and after the
+     * colour shading fix (saturation would amplify the cast it removes);
+     * before the sharpening, the table and the effects. */
+    if (adjust_active(&g_adjust)) {
+        double ta = mono_ms();
+        if (adjust_apply_yuv(&g_adjust, denoise ? &dn : &f, &haze_seen) == 0) adjusted = 1;
+        else log_line("# adjust: ", "the frame cannot take the adjustments: not applied");
+        adj_ms = mono_ms() - ta;
+    }
     /* The lens correction after the merge and the noise filters, BEFORE the
      * sharpening: the resampling softens a little, the sharpening then works
      * on the final geometry (the noise it must exceed was measured above,
@@ -3005,7 +3046,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         memset(&ex, 0, sizeof ex);
         localtime_r(&now.tv_sec, &tm);
         strftime(dt, sizeof dt, "%Y:%m:%d %H:%M:%S", &tm);
-        char sw[240], desc[900], et[24], evs[64] = "", lutd[420] = "";
+        char sw[240], desc[1100], et[24], evs[64] = "", lutd[520] = "";
         int nm = (n == 1 && nev == 0) ? 1 : n;          /* the frames merged */
         ex.make = f.make[0] ? f.make : NULL;
         ex.model = f.model[0] ? f.model : NULL;
@@ -3028,6 +3069,12 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (fx_applied && g_fx_leaks > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; light leaks %d %%", g_fx_leaks);
         if (fx_applied && g_fx_tone > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; toning %s %d %%", tones_name(g_fx_toner), g_fx_tone);
         if (fx_applied && g_fx_split > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; split toning %s %d %%", splits_name(g_fx_pair), g_fx_split);
+        if (adjusted) {                          /* the adjustments, those in use */
+            if (g_adjust.haze) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; haze removal %d %%", g_adjust.haze);
+            if (g_adjust.contrast) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; contrast %+d", g_adjust.contrast);
+            if (g_adjust.vibrance) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; vibrance %+d", g_adjust.vibrance);
+            if (g_adjust.saturation) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; saturation %+d", g_adjust.saturation);
+        }
         ex.software = sw;
         /* The description: the same in words, with the exposure of each frame
          * (ImageDescription, UserComment and XMP: what desktop viewers show;
@@ -3145,6 +3192,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (luma > 0) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"luma\":{\"level\":%d,\"sigma\":%.2f,\"ms\":%.0f}", luma, luma_sigma_seen, luma_ms);
         if (sharpen) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"sharpen\":{\"level\":%d,\"ms\":%.0f}", sharpen, rep.ms_sharpen);
         if (colourfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"colourfix\":{\"ms\":%.0f}", cfix_ms);
+        if (adjusted) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"adjust\":{\"haze\":%d,\"contrast\":%d,\"vibrance\":%d,\"saturation\":%d,\"haze_t\":%.2f,\"ms\":%.0f}",
+                               g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation, haze_seen, adj_ms);
         if (lensfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"lensfix\":{\"ms\":%.0f}", lens_ms);
         if (lut_applied) {
             snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"lut\":{\"name\":");

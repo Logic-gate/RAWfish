@@ -16,6 +16,7 @@ in main since patch 0603; this page says what exists.
 | toning (sepia among its toners since 0611), split toning | 0589 |
 | the film grain as a film's, its size chosen | 0611 |
 | example tables shipped | 0601 |
+| the adjustments: haze removal, contrast, vibrance, saturation | 0671 |
 
 What a filter touches: **our JPG only** (type jpg, the frames from the
 camera's YUV stream). Not the camera's own JPEG (brackets, the camera's
@@ -86,7 +87,8 @@ back).
 
 It has two positions (patch 0580):
 - **open**: at its left the strength slider, then the effects as small
-  squares -- **Colour**, **Toning**, **Split**, **Bleach**,
+  squares -- the adjustments **Haze**, **Contrast**, **Vibrance**,
+  **Saturation**, then **Colour**, **Toning**, **Split**, **Bleach**,
   **Vignette**, **Grain**, **Soft**, **Super 8**, **Leaks**, a dot on those
   that are on -- and the chosen effect's choices: for Colour, "none" and the
   files of the folder, read again each time it opens; for Toning, the
@@ -114,7 +116,8 @@ choosing a table turns Colour on, "none" off. The dot marks the effects that are
 Each start of the app begins with **every effect off**, their levels kept
 (the table chosen, the strengths: `rawfish-ir.conf`); the on/off state is
 not kept. The slider: up and down set the strength, 0 to
-100 % by 5 (a tap sets it where it touches); the viewfinder follows as it
+100 % by 5 (a tap sets it where it touches); for Contrast, Vibrance and
+Saturation, −100 to +100, a notch marking 0 in the middle; the viewfinder follows as it
 moves, the photo's is sent when the finger lifts. A line says when the type
 in force is not our JPG (raw, a bracket): the filter then does
 nothing. Kept in `rawfish-ir.conf`, `[filters]`: `filterLut` (the file's
@@ -130,7 +133,7 @@ said in the viewfinder and in the log.
 
 **The effects shown** (patch 0613): `[filters]` `filterShown` lists the
 squares the panel shows, by key, comma-separated, in any order (the panel
-keeps its own): `lut` (Colour), `tone`, `split`, `bleach`, `vignette`,
+keeps its own): `haze`, `contrast`, `vibrance`, `saturation`, `lut` (Colour), `tone`, `split`, `bleach`, `vignette`,
 `grain`, `soft`, `super8`, `leaks`; all by default. One left out is not
 shown and stays off (whatever its level), so that effects one does not
 use are out of the way. Read at the app's start.
@@ -156,6 +159,45 @@ so that a filter left on is not forgotten. Only when the filters apply
   `; filter "NAME" at 100 %`, the Exif Software tag with `, filter`. With the
   detailed log, the file name carries `_lut-NAME` (letters, digits and
   dashes) after the other settings.
+
+## Haze removal, contrast, vibrance, saturation (patch 0671)
+
+Four adjustments of the picture itself, chosen in the panel like the
+effects (on and off by a tap, their levels kept in `rawfish-ir.conf`
+`[filters]`: `filterHaze`, `filterContrast`, `filterVibrance`,
+`filterSaturation`), but **not laid over the finished picture**: they are
+applied as early as our JPG allows, on the merged and denoised frame, right
+after the colour shading fix and before the lens fix, the sharpening, the
+colour table and the effects (`android/adjust.h`, `sailfish/adjust.c`).
+Earlier would do harm: haze removal and contrast amplify the noise that is
+still there, saturation the colour cast not yet corrected.
+
+- **Haze** (0 to 100 %): removes the veil of mist, distance or a window. The
+  method is He, Sun and Tang's "dark channel" (CVPR 2009): in a clear
+  picture nearly every small area holds something dark in some colour; where
+  nothing is dark, the lightness that remains is haze, and it is taken away,
+  following the edges of the picture (guided filter). A clear picture hardly
+  changes. A strong setting darkens the picture a little and makes the noise
+  of a far, dim background show more.
+- **Contrast** (−100 to +100): an S curve on the brightness only; black,
+  middle grey and white stay where they are, the colours keep their strength.
+- **Vibrance** (−100 to +100): makes the pale colours stronger (or weaker),
+  the strong ones much less, and skin half as much.
+- **Saturation** (−100 to +100): all the colours alike; −100 is black and
+  white, +100 doubles them.
+
+Vibrance and saturation stop where a colour would leave the picture's range,
+so that a bright flower keeps its hue and its detail.
+
+**The viewfinder** draws contrast, vibrance and saturation as the photo has
+them (checked on a PC: about 1 level of 255 apart). Its **haze removal is
+approximate**: the photo works out the veil over the whole picture, the
+viewfinder only around each point. It shows the right direction and about
+the right strength; the photo is cleaner, without the slight halos.
+
+In the photo's description: `; haze removal 40 %; contrast +20; vibrance +30`.
+The reply of the `yuv` command carries `"adjust":{...}`, with `haze_t`, the
+share of the light the haze let through (1: no haze).
 
 ## Bleach bypass and vignette (patch 0581)
 
@@ -406,6 +448,7 @@ fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100
 fx super8on=0|1   the Super 8 film on even at 0 %: its gate's frame (patch 0590)
 fx [tone=0..100] [toner=sepia|selenium|blue|copper|green|platinum] [grainsize=100|400|1600|3200]
    [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta]   (patches 0589, 0611; with the others on one line)
+fx [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100]   the adjustments (patch 0671)
 fx off | fx status
 fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]   the next press's photos take the viewfinder's frame (patch 0588)
 lut file=PATH.cube [strength=0..100] [name=NAME]   the table, kept until changed

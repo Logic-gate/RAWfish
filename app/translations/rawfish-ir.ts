@@ -233,6 +233,42 @@
         <source>Put .cube or Hald .png files in %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Haze</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Haze removal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clears the veil of mist or distance. Approximate in the viewfinder; exact in the photo.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Harder upwards, softer downwards; 0 in the middle.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vibrance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Livens the pale colours, spares the strong ones and skin; muted downwards.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All the colours alike: doubled at the top, black and white at the bottom.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsMenu</name>

@@ -232,6 +232,42 @@
         <source>Put .cube or Hald .png files in %1</source>
         <translation>Mettez des fichiers .cube ou Hald .png dans %1</translation>
     </message>
+    <message>
+        <source>Haze</source>
+        <translation>Voile</translation>
+    </message>
+    <message>
+        <source>Haze removal</source>
+        <translation>Dé-voilage</translation>
+    </message>
+    <message>
+        <source>Clears the veil of mist or distance. Approximate in the viewfinder; exact in the photo.</source>
+        <translation>Retire le voile de la brume ou du lointain. Approché dans le viseur, exact dans la photo.</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Contraste</translation>
+    </message>
+    <message>
+        <source>Harder upwards, softer downwards; 0 in the middle.</source>
+        <translation>Plus dur vers le haut, plus doux vers le bas ; 0 au milieu.</translation>
+    </message>
+    <message>
+        <source>Vibrance</source>
+        <translation>Vibrance</translation>
+    </message>
+    <message>
+        <source>Livens the pale colours, spares the strong ones and skin; muted downwards.</source>
+        <translation>Ravive les couleurs pâles, ménage les vives et la peau ; atténue vers le bas.</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturation</translation>
+    </message>
+    <message>
+        <source>All the colours alike: doubled at the top, black and white at the bottom.</source>
+        <translation>Toutes les couleurs pareil : doublées en haut, noir et blanc en bas.</translation>
+    </message>
 </context>
 <context>
     <name>SettingsMenu</name>

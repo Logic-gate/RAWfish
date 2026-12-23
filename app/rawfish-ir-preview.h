@@ -19,6 +19,7 @@
 #include "../sailfish/leaks.h"   /* leaks_state_t: the filter's light leaks */
 #include "../android/lensdist.h"   /* the lens distortion fix: the viewfinder drawn corrected */
 #include "../sailfish/colourfix.h"   /* the colour shading fix, drawn in the viewfinder too */
+#include <QVector4D>
 #include <QImage>
 #include <QAtomicInteger>
 #include <QProcess>
@@ -417,6 +418,10 @@ public:
     /* The filter's sepia, toning and split toning in the viewfinder, 0..100 %
      * each; the toner and the pair by name (tones.h; patch 0589). */
     Q_INVOKABLE void setViewTone(int tone, const QString &toner, int split, const QString &pair);
+    /* The adjustments in the viewfinder (android/adjust.h): haze 0..100,
+     * contrast, vibrance and saturation -100..100. The haze removal is
+     * approximate there: the veil read around each pixel, not mapped. */
+    Q_INVOKABLE void setViewAdjust(int haze, int contrast, int vibrance, int saturation);
     /* The film grain's size, "100" .. "3200" (grain.h; patch 0611). */
     Q_INVOKABLE void setViewGrainSize(const QString &size);
     /* The moving effects (grain, Super 8, leaks) animated, or frozen on the
@@ -653,6 +658,7 @@ private:
     qreal m_viewLutStrength = 1.0;
     qreal m_viewBleach = 0.0, m_viewVignette = 0.0;   /* setViewLook, 0..1 */
     qreal m_viewGrain = 0.0, m_viewSoft = 0.0;
+    QVector4D m_viewAdjust;                 /* setViewAdjust: haze, contrast, vibrance, saturation, -1..1 */
     quint32 m_grainFrame = 0;               /* the grain's seed: a new one each frame when animated */
     bool m_grainReseed = true;              /* the grain turned on: a new pattern (patch 0599) */
     bool m_viewAnimate = false;             /* setViewAnimate: false, the moving effects frozen */

@@ -72,6 +72,19 @@ Item {
     property bool leaksOn: false
     property bool toneOn: false
     property bool splitOn: false
+    // patch 0671: the adjustments, on or off together with their levels
+    // (filterHaze 0..100; filterContrast, filterVibrance, filterSaturation
+    // -100..100), by key: applied by the CLI on the merged frame, before the
+    // sharpening, the table and the effects. An object, replaced whole at
+    // each change so that what reads it follows.
+    readonly property var adjustKeys: ["haze", "contrast", "vibrance", "saturation"]
+    property var adjustOn: ({ haze: false, contrast: false, vibrance: false, saturation: false })
+    property var adjustLevel: ({ haze: 0, contrast: 0, vibrance: 0, saturation: 0 })
+    function isAdjust(key) { return adjustKeys.indexOf(key) >= 0 }
+    function adjustWith(o, key, v) { var n = {}; for (var k in o) n[k] = o[k]; n[key] = v; return n }
+    function adjustConfKey(key) { return "filter" + key.charAt(0).toUpperCase() + key.slice(1) }
+    // the slider's lowest value: the haze removal has no negative side
+    function effectMin(key) { return isAdjust(key) && key !== "haze" ? -100 : 0 }
     // A table that cannot be used: said by the camera page (a line in the
     // viewfinder), the panel being where it was chosen.
     signal lutProblem(string why)
@@ -170,6 +183,8 @@ Item {
                + " soft=" + effectNow("soft") + " super8=" + effectNow("super8") + " leaks=" + effectNow("leaks")
                + " grainsize=" + filterGrainSize + " tone=" + effectNow("tone") + " toner=" + filterToner
                + " split=" + effectNow("split") + " pair=" + filterPair
+               + " haze=" + effectNow("haze") + " contrast=" + effectNow("contrast")
+               + " vibrance=" + effectNow("vibrance") + " saturation=" + effectNow("saturation")
                + " super8on=" + (effectOn("super8") ? 1 : 0)       // its gate even at 0 % (patch 0590)
     }
     // the viewfinder's effects: o, an effect being chosen ({key: value}),
@@ -178,6 +193,7 @@ Item {
         o = o || {}
         function v(k) { return yuvColumnsOff ? 0 : (o[k] !== undefined ? o[k] : effectNow(k)) }
         viewfinder.setViewLook(v("bleach"), v("vignette"), v("grain"), v("soft"), v("super8"), v("leaks"), effectOn("super8") && !yuvColumnsOff)
+        viewfinder.setViewAdjust(v("haze"), v("contrast"), v("vibrance"), v("saturation"))
         viewfinder.setViewTone(v("tone"), filterToner, v("split"), filterPair)
         viewfinder.setViewGrainSize(filterGrainSize)
         viewfinder.setViewAnimate(filterAnimate)
@@ -187,17 +203,19 @@ Item {
     // strength, whether it does anything, a strength chosen (kept and sent)
     // or being chosen (the viewfinder only, while the slider moves).
     function effectStrength(key) {
+        if (isAdjust(key)) return adjustLevel[key]
         return key === "lut" ? filterLutStrength : key === "bleach" ? filterBleach : key === "vignette" ? filterVignette
              : key === "grain" ? filterGrain : key === "soft" ? filterSoft : key === "super8" ? filterSuper8
              : key === "tone" ? filterTone : key === "split" ? filterSplit : filterLeaks
     }
     // [filters] filterShown (patch 0613): the effects the panel shows, by
     // key, comma-separated; one left out is not shown and stays off
-    readonly property var allFilters: ["lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"]
+    readonly property var allFilters: ["haze", "contrast", "vibrance", "saturation", "lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"]
     property var filterShown: allFilters
     function filterIsShown(key) { return filterShown.indexOf(key) >= 0 }
     function effectOn(key) {
         if (!filterIsShown(key)) return false
+        if (isAdjust(key)) return adjustOn[key]
         return key === "lut" ? lutOn : key === "bleach" ? bleachOn : key === "vignette" ? vignetteOn
              : key === "grain" ? grainOn : key === "soft" ? softOn : key === "super8" ? super8On
              : key === "tone" ? toneOn : key === "split" ? splitOn : leaksOn
@@ -206,8 +224,8 @@ Item {
     // Some effect of the filter applied now (our JPG, an effect on with a
     // level, or a table chosen): the viewfinder's dot (patch 0601)
     readonly property bool filtersActive: !yuvColumnsOff
-        && ["lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"].some(effectActive)
-    function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) > 0) }   // the film: its gate even at 0 %
+        && allFilters.some(effectActive)
+    function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) !== 0) }   // the film: its gate even at 0 %
     // The Super 8 film turned on brings the rest of a Super 8 frame's look
     // with it (patch 0621): the grain at "3200" 60 %, the light leaks 100 %,
     // the soft focus 50 %, the vignette 80 % -- each can be changed or
@@ -236,7 +254,8 @@ Item {
             if (viewfinder.running) viewfinder.sendCommand(c)
             return
         }
-        if (key === "bleach") bleachOn = on
+        if (isAdjust(key)) adjustOn = adjustWith(adjustOn, key, on)
+        else if (key === "bleach") bleachOn = on
         else if (key === "vignette") vignetteOn = on
         else if (key === "grain") grainOn = on
         else if (key === "soft") softOn = on
@@ -250,7 +269,8 @@ Item {
     // A level chosen on the slider: kept, and the effect on.
     function setEffectStrength(key, v) {
         if (key === "lut") { setLutStrength(v); return }
-        if (key === "bleach") { filterBleach = v; save("filterBleach", v); bleachOn = true }
+        if (isAdjust(key)) { adjustLevel = adjustWith(adjustLevel, key, v); save(adjustConfKey(key), v); adjustOn = adjustWith(adjustOn, key, true) }
+        else if (key === "bleach") { filterBleach = v; save("filterBleach", v); bleachOn = true }
         else if (key === "vignette") { filterVignette = v; save("filterVignette", v); vignetteOn = true }
         else if (key === "grain") { filterGrain = v; save("filterGrain", v); grainOn = true }
         else if (key === "soft") { filterSoft = v; save("filterSoft", v); softOn = true }
@@ -637,6 +657,8 @@ Item {
         filtersDiscovered = num("filtersDiscovered", 0, 0, 1) === 1
         filterLut = String(viewfinder.setting("filterLut", "")).trim()
         filterLutStrength = num("filterLutStrength", 100, 0, 100)
+        adjustLevel = { haze: num("filterHaze", 0, 0, 100), contrast: num("filterContrast", 0, -100, 100),
+                        vibrance: num("filterVibrance", 0, -100, 100), saturation: num("filterSaturation", 0, -100, 100) }
         filterBleach = num("filterBleach", 0, 0, 100)
         filterVignette = num("filterVignette", 0, 0, 100)
         filterGrain = num("filterGrain", 0, 0, 100)

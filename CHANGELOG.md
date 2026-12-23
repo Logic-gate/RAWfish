@@ -14,7 +14,21 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level (patches 0636–0669)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0671)
+- Haze removal, contrast, vibrance and saturation (patch 0671): four
+  adjustments first in the filters' panel, on every JPG of ours. They are
+  not laid over the finished picture as the filters are: they come right
+  after the noise filters and the colour shading fix, before the lens fix,
+  the sharpening, the table and the effects. Haze removal (0..100) by the
+  dark channel method (He et al., 2009) and a guided filter; contrast
+  (-100..100) on the brightness alone; vibrance and saturation (-100..100)
+  stop where a colour would leave the picture's range. The slider of these
+  three has 0 in the middle. The viewfinder shows them, the haze removal
+  approximately (said in its note). Conf: [filters] filterHaze,
+  filterContrast, filterVibrance, filterSaturation; `fx haze= contrast=
+  vibrance= saturation=`; android/adjust.h, sailfish/adjust.c, tested by
+  sailfish/tests/adjust_test.c. filterShown goes back to its default (all)
+  at the first start of 0.3.13, since the list of before would hide them.
 - A JPG size larger than the RAW (the JP2's 50 MP, which the RAW stream
   cannot give) is no longer replaced by 12.5 MP after a visit to RAW
   (patch 0665): RAW runs at the RAW's size meanwhile and jpg comes back

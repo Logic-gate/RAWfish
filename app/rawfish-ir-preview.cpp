@@ -1168,6 +1168,17 @@ void IndrawPreview::setViewTone(int tone, const QString &toner, int split, const
     update();
 }
 
+/* The adjustments (android/adjust.h) in the viewfinder, in hundredths.
+ * GUI thread. */
+void IndrawPreview::setViewAdjust(int haze, int contrast, int vibrance, int saturation)
+{
+    const QVector4D a(qBound(0, haze, 100) / 100.0f, qBound(-100, contrast, 100) / 100.0f,
+                      qBound(-100, vibrance, 100) / 100.0f, qBound(-100, saturation, 100) / 100.0f);
+    if (a == m_viewAdjust) return;
+    m_viewAdjust = a;
+    update();
+}
+
 /* The film grain's size by name ("100" .. "3200", grain.h; patch 0611).
  * GUI thread. */
 void IndrawPreview::setViewGrainSize(const QString &size)
@@ -2833,6 +2844,7 @@ struct LutDraw {
     QSharedPointer<LutTexture> tex;
     LutGeom geom;
     float strength = 1.0f;
+    QVector4D adjust;                  /* haze, contrast, vibrance, saturation (adjust.h) */
     float bleach = 0.0f, vignette = 0.0f;
     float grain = 0.0f, soft = 0.0f;   /* patch 0583 */
     float seed = 0.0f;                 /* the grain's pattern: another at each frame */
@@ -3083,9 +3095,41 @@ static const char kLutGlsl[] =
         "    mediump float fade = 1.0 - smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)));\n"
         "    return c + c * (vec3(kr * kl, cfGreen * kl, cfBlue * kl) - 1.0) * fade;\n"
         "}\n"
+        /* the adjustments (android/adjust.h), the same formulas; fxAdjust:
+         * haze, contrast, vibrance, saturation. Only the haze removal differs:
+         * the photo maps the veil over the whole picture, here it is read
+         * around the pixel (hazeVeil, after each shader's frameAt), under a
+         * light taken as nearly white. */
+        "uniform mediump vec4 fxAdjust;\n"
+        "mediump float hazeVeil(highp vec2 t);\n"
+        "mediump vec3 adjustApply(mediump vec3 c, highp vec2 t) {\n"
+        "    c = clamp(c, 0.0, 1.0);\n"
+        "    if (fxAdjust.x > 0.0) c = clamp((c - 0.92) / max(1.0 - 0.95 * fxAdjust.x * hazeVeil(t), 0.25) + 0.92, 0.0, 1.0);\n"
+        "    mediump float y = dot(c, vec3(0.299, 0.587, 0.114));\n"
+        "    if (fxAdjust.y != 0.0) {\n"
+        "        mediump float y2 = y + fxAdjust.y * (y * y * (3.0 - 2.0 * y) - y);\n"
+        "        c = clamp(c + (y2 - y), 0.0, 1.0);\n"
+        "        y = y2;\n"
+        "    }\n"
+        "    if (fxAdjust.z != 0.0 || fxAdjust.w != 0.0) {\n"
+        "        mediump float mx = max(c.r, max(c.g, c.b));\n"
+        "        mediump float mn = min(c.r, min(c.g, c.b));\n"
+        "        mediump float skin = c.r > c.g && c.g > c.b ? clamp(1.0 - abs((c.g - c.b) / (c.r - c.b) - 0.45) / 0.35, 0.0, 1.0) : 0.0;\n"
+        "        mediump float k = (1.0 + fxAdjust.z * (1.0 - clamp((mx - mn) / (mx + 0.05), 0.0, 1.0)) * (1.0 - 0.5 * skin)) * (1.0 + fxAdjust.w);\n"
+        "        if (k > 1.0) {\n"
+        "            mediump float lim = 8.0;\n"
+        "            if (mx > y + 0.002) lim = min(lim, (1.0 - y) / (mx - y));\n"
+        "            if (mn < y - 0.002) lim = min(lim, y / (y - mn));\n"
+        "            k = min(k, max(lim, 1.0));\n"
+        "        }\n"
+        "        c = y + (c - y) * max(k, 0.0);\n"
+        "    }\n"
+        "    return c;\n"
+        "}\n"
         "mediump vec3 lookApply(mediump vec3 c, LUTP vec2 t) {\n"
         "    LUTP vec2 f = (t - frameSub.xy) / frameSub.zw;\n"
         "    if (cfOn > 0.0) c = colourFix(c, f);\n"
+        "    if (fxAdjust != vec4(0.0)) c = adjustApply(c, t);\n"
         "    mediump vec3 o = lutStrength > 0.0 ? lutApply(c) : clamp(c, 0.0, 1.0);\n"
         "    if (tnTone.a > 0.0) o = duotone(o, tnTone);\n"
         "    if (spShadow.a > 0.0) o = splitApply(o);\n"
@@ -3113,6 +3157,27 @@ static const char kLutGlsl[] =
  * blurs the photo with two box blurs of radius width / 250: the same
  * softness, near enough for a viewfinder). */
 static const char kSoftGlsl[] =
+        /* the haze's veil around t, for adjustApply: how light the darkest
+         * colour of the neighbourhood is (0 none .. 1). Nine samples about
+         * 2 % of the picture apart, their least value and their mean, 0.4 of
+         * each: set on a PC so that three test pictures come out nearest to
+         * the photo's (4 levels of 255 apart at 50 %, 12 at 100 %). */
+        "mediump float hazeDark(highp vec2 t) { mediump vec3 c = frameAt(t); return min(c.r, min(c.g, c.b)); }\n"
+        "mediump float hazeVeil(highp vec2 t) {\n"
+        "    highp vec2 r = vec2(0.02, 0.02 * frameAspect) * frameSub.zw;\n"
+        "    highp vec2 q = r * 0.5;\n"
+        "    mediump float d = hazeDark(t);\n"
+        "    mediump float m = d; mediump float s = d;\n"
+        "    d = hazeDark(t + vec2(r.x, 0.0)); m = min(m, d); s += d;\n"
+        "    d = hazeDark(t - vec2(r.x, 0.0)); m = min(m, d); s += d;\n"
+        "    d = hazeDark(t + vec2(0.0, r.y)); m = min(m, d); s += d;\n"
+        "    d = hazeDark(t - vec2(0.0, r.y)); m = min(m, d); s += d;\n"
+        "    d = hazeDark(t + q); m = min(m, d); s += d;\n"
+        "    d = hazeDark(t - q); m = min(m, d); s += d;\n"
+        "    d = hazeDark(t + vec2(q.x, -q.y)); m = min(m, d); s += d;\n"
+        "    d = hazeDark(t + vec2(-q.x, q.y)); m = min(m, d); s += d;\n"
+        "    return clamp(0.4 * m + s / 22.5, 0.0, 1.0);\n"
+        "}\n"
         "uniform lowp float fxSoft;\n"
         "uniform LUTP float grSoft;\n"
         /* the mean of nine samples: t and eight around it at r (x, y) */
@@ -3141,7 +3206,7 @@ static const char kSoftGlsl[] =
         "}\n";
 
 /* The uniforms' places in a LUT shader (lutLocate after its link). */
-struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = -1, sub = -1,
+struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = -1, adjust = -1, sub = -1,
                  grain = -1, soft = -1, seed = -1, aspect = -1,
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
@@ -3154,6 +3219,7 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.geo = prog->uniformLocation("lutGeo");
     l.strength = prog->uniformLocation("lutStrength");
     l.bleach = prog->uniformLocation("fxBleach");
+    l.adjust = prog->uniformLocation("fxAdjust");
     l.vignette = prog->uniformLocation("fxVignette");
     l.sub = prog->uniformLocation("frameSub");
     l.grain = prog->uniformLocation("fxGrain");
@@ -3205,6 +3271,7 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
                                          : QVector4D(2, 1, 2, 2));
     prog->setUniformValue(loc.strength, table ? d.strength : 0.0f);
     prog->setUniformValue(loc.bleach, d.bleach);
+    prog->setUniformValue(loc.adjust, d.adjust);
     prog->setUniformValue(loc.vignette, d.vignette);
     prog->setUniformValue(loc.sub, QVector4D(d.sub.x(), d.sub.y(), d.sub.width(), d.sub.height()));
     prog->setUniformValue(loc.grain, d.grain);
@@ -3667,6 +3734,7 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     } else lutDraw.strength = 0.0f;
     /* the bleach bypass and the vignette (setViewLook, patch 0581) */
     lutDraw.bleach = float(m_viewBleach);
+    lutDraw.adjust = m_viewAdjust;
     lutDraw.vignette = float(m_viewVignette);
     lutDraw.grain = float(m_viewGrain);
     lutDraw.soft = float(m_viewSoft);
@@ -3766,7 +3834,7 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
      * table, an effect, or the colour shading fix */
     const bool lutDrawn = lutDraw.strength > 0.0f || lutDraw.bleach > 0.0f || lutDraw.vignette > 0.0f
                           || lutDraw.grain > 0.0f || lutDraw.soft > 0.0f || lutDraw.super8On || lutDraw.leaks > 0.0f
-                          || lutDraw.tone > 0.0f || lutDraw.split > 0.0f || lutDraw.cfix;
+                          || lutDraw.tone > 0.0f || lutDraw.split > 0.0f || lutDraw.cfix || !lutDraw.adjust.isNull();
     if (oesTex) {
         QSGGeometryNode *frame = new QSGGeometryNode;
         QSGGeometry *geo = frameGeometry(drawRect, sourceRect, frameSize, lens);

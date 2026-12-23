@@ -30,7 +30,9 @@
  * bypass), Vignette (patch 0581), Grain and Soft (patch 0583), Super 8
  * (patch 0584), Leaks (0586), Toning and Split (0589: Toning and
  * Split show their toners and pairs as choices, under what they do), each square
- * marked when its effect is on; those of the next steps join them. The slider is the chosen effect's strength.
+ * marked when its effect is on. Before them, the adjustments (patch 0671):
+ * Haze, Contrast, Vibrance, Saturation, the last three -100..100 with 0 in
+ * the middle of the slider. The slider is the chosen effect's strength.
  *
  * The settings are the menu's (SettingsMenu: filterLut, filterLutStrength,
  * kept in rawfish-ir.conf [filters]); the panel only shows and changes them.
@@ -62,6 +64,14 @@ Item {
     // The effects, as squares: key, the word in the square, the long name,
     // what it does (the effects without choices show it under the squares).
     readonly property var allEffects: [
+        { key: "haze", word: qsTr("Haze"), name: qsTr("Haze removal"),
+          what: qsTr("Clears the veil of mist or distance. Approximate in the viewfinder; exact in the photo.") },
+        { key: "contrast", word: qsTr("Contrast"), name: qsTr("Contrast"),
+          what: qsTr("Harder upwards, softer downwards; 0 in the middle.") },
+        { key: "vibrance", word: qsTr("Vibrance"), name: qsTr("Vibrance"),
+          what: qsTr("Livens the pale colours, spares the strong ones and skin; muted downwards.") },
+        { key: "saturation", word: qsTr("Saturation"), name: qsTr("Saturation"),
+          what: qsTr("All the colours alike: doubled at the top, black and white at the bottom.") },
         { key: "lut", word: qsTr("Colour"), name: qsTr("Colour table (LUT)"), what: "" },
         { key: "tone", word: qsTr("Toning"), name: qsTr("Toning"),
           what: qsTr("Black and white, toned as an old print:") },
@@ -379,6 +389,8 @@ Item {
             readonly property bool on: fp.menu && fp.menu.effectOn(fp.effect)
             // the strength shown: the chosen effect's setting, or the
             // finger's while it moves
+            // the slider's lowest value: 0, or -100 for a two-sided adjustment
+            readonly property int low: fp.menu ? fp.menu.effectMin(fp.effect) : 0
             property int value: fp.menu ? fp.menu.effectStrength(fp.effect) : 100
             property bool moving: false
             Binding on value { when: !strip.moving; value: fp.menu ? fp.menu.effectStrength(fp.effect) : 100 }
@@ -387,7 +399,7 @@ Item {
             Label {                                  // the value, small, outlined
                 id: readout
                 anchors { top: parent.top; topMargin: Theme.paddingMedium; horizontalCenter: parent.horizontalCenter }
-                text: strip.value + "%"
+                text: strip.low < 0 ? (strip.value > 0 ? "+" : strip.value < 0 ? "−" : "") + Math.abs(strip.value) : strip.value + "%"
                 color: "white"; font { pixelSize: Theme.fontSizeExtraSmall; bold: true }
                 style: Text.Outline; styleColor: "black"
             }
@@ -398,7 +410,7 @@ Item {
                 width: parent.width
                 readonly property real knob: Theme.paddingLarge
                 readonly property real usableH: height - knob
-                function valueAt(y) { return Math.round(Math.max(0, Math.min(100, (1 - (y - knob / 2) / usableH) * 100)) / 5) * 5 }
+                function valueAt(y) { return Math.round(Math.max(strip.low, Math.min(100, 100 - (y - knob / 2) / usableH * (100 - strip.low))) / 5) * 5 }
                 Rectangle {                          // the line, thin, with a dark edge
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; bottom: parent.bottom
                               topMargin: rail.knob / 2; bottomMargin: rail.knob / 2 }
@@ -406,10 +418,16 @@ Item {
                     color: "white"; opacity: 0.7
                     border { width: 1; color: Qt.rgba(0, 0, 0, 0.5) }
                 }
+                Rectangle {                          // a two-sided one: a notch at 0
+                    visible: strip.low < 0
+                    anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter }
+                    width: rail.knob; height: Math.max(2, Math.round(Theme.pixelRatio * 2))
+                    color: "white"; opacity: 0.7
+                }
                 Rectangle {                          // the knob
                     width: rail.knob; height: width; radius: width / 2
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: (1 - strip.value / 100) * rail.usableH
+                    y: (100 - strip.value) / (100 - strip.low) * rail.usableH
                     color: Theme.highlightColor
                     border { width: Math.max(1, Math.round(Theme.pixelRatio)); color: Qt.rgba(0, 0, 0, 0.6) }
                 }
