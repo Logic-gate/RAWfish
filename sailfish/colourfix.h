@@ -39,15 +39,21 @@
  * How it is applied. The rings are joined by a smooth curve (Catmull-Rom,
  * flat at the centre): straight segments would bend at each ring, and a
  * bend shows as a ring on a smooth wall. The factors are gains on linear
- * light, applied to the gamma-encoded R', G', B' as gain^(1/2.2). The
+ * light, kept in the tables as gain^(1/2.2) and applied to the
+ * gamma-encoded R', G', B' with the strength each level calls for
+ * (tone_dose, ../android/photowhite.h: more in the shadows, less in the
+ * light tones, none at white, so that what the sensor clipped stays white).
+ * Until patch 0677 the factor was the same at every level up to 85 %: a
+ * veil in the light tones, too little in the shadows. The
  * change is dithered by under a level before it is rounded: rounded as it
  * is, a slowly growing change steps by one level along circles, visible as
- * rings on the camera's very smooth colour planes. Near white the
- * correction fades out, so that what the sensor clipped stays white.
+ * rings on the camera's very smooth colour planes.
  *
  * The warmth and the tint of the device profile are only its defaults:
  * the interface sends the user's for each camera (the Settings page),
- * which replace them ("colourfix base", rawfish-ir.c). The same two are
+ * which replace them ("colourfix base", rawfish-ir.c). For a photo they
+ * are first asked of the camera itself (../android/photowhite.h); a frame
+ * that has them gets the rest only here (colourfix_split). The same two are
  * written into the DNG's as-shot white (colourfix_gains), so that a
  * developer opens it as warm as our JPG; its pixels are not changed.
  *
@@ -60,6 +66,7 @@
 
 #include <stddef.h>
 #include "../android/yuvframe.h"
+#include "../android/photowhite.h"  /* tone_dose */
 
 #define COLOURFIX_RINGS_MAX 32
 #define COLOURFIX_LUT 256          /* the factors by r^2, 0 (centre) .. 1 (corner) */
@@ -92,13 +99,17 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn);
 
 /* The factors on R' and B' (gamma-encoded; the colour) and on all three
  * (kl, the vignetting) at a distance r2 = r^2 from the centre (r: 1 at the
- * array's corners), before the highlight fade. */
+ * array's corners), before each level's dose. */
 void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb, float *kl);
 
 /* The warmth's and the tint's gains on LINEAR red, green and blue (the
  * whole picture's, without the cast and the vignetting): what the DNG's
  * as-shot white is divided by. 1, 1, 1 when off. */
 void colourfix_gains(const colourfix_t *cf, double *gr, double *gg, double *gb);
+
+/* cf in two: the white alone (the warmth and the tint) and the rest (the
+ * red cast and the vignetting); one after the other they are cf. */
+void colourfix_split(const colourfix_t *cf, colourfix_t *white, colourfix_t *rest);
 
 /* The red factor as a polynomial for a shader (the viewfinder, which must
  * show what the photo will): kr ~ sum c[i] t^i, t = 2 r^2 - 1, fitted on

@@ -468,6 +468,7 @@ static const ov_field_t k_ov_fields[] = {
     { "focus_max_diopters",      1, 100 },                      /* the lens' real closest stop (HAL units), below the declared one */
     { "focus_step_percent",      1, 49 },                       /* manual steps above 1 D as a % of the value */
     { "lens_fix_default",        0, 1 },                        /* the lens fix on by default on this camera (0.3.11-563) */
+    { "photo_white_in_camera",   0, 1 },                        /* 1: our JPG's white asked of the camera itself (android/photowhite.h) */
     /* our JPG's processing by default on this camera (jpg_default_csv;
      * jpg_method is a word, below; luma_nr is jpg_luma_nr's name until 0.3.11-550) */
     { "jpg_frames",              1, 8 },                        /* 1, 2, 4, 8 */
@@ -1486,9 +1487,11 @@ static void usage(void)
             "                     and the vignetting partly evened out about a pivot); on by default; a\n"
             "                     camera without one is not changed; docs/DEVICE-PROFILES.md)\n"
             "         colourfix base W T | colourfix base off   (the user's warmth W and tint T for the open camera,\n"
-            "                     -50..50 %% each, replacing the profile's: our JPG, the viewfinder and the DNG's as-shot\n"
-            "                     white, whatever the setting above; off: the profile's again. At each camera open\n"
-            "                     the engine sends \"wbbase camera=ID warmth=W tint=T\", the profile's two)\n"
+            "                     -50..50 %% each, replacing the profile's: our JPG (by the camera itself where the\n"
+            "                     device profile allows it and it follows: \"white_by\" in the yuv reply),\n"
+            "                     the viewfinder and the DNG's as-shot white, whatever the setting above;\n"
+            "                     off: the profile's again. At each camera open the engine sends\n"
+            "                     \"wbbase camera=ID warmth=W tint=T\", the profile's two)\n"
             "         lut file=PATH.cube [strength=0..100] [name=NAME] | lut strength=N | lut off | lut status\n"
             "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG\n"
             "                      just before it is compressed, at that strength (default 100); NAME (%%XX for odd\n"
@@ -2189,7 +2192,9 @@ static void lensfix_apply(char *out)
  * The white of each camera: the user's warmth and tint (Settings page;
  * "colourfix base"), else the profile's, apply whatever the setting
  * (they are the user's choice of colour, not a fix of the lens): on our
- * JPG and the viewfinder with the rest, and on the DNG as its as-shot
+ * JPG by the camera itself where the device profile allows it
+ * (photo_white_in_camera; android/photowhite.h), else here with the
+ * rest; on the viewfinder with the rest; and on the DNG as its as-shot
  * white (colourfix_gains -> indraw_neutral_scale), its pixels untouched.
  * The camera's automatic white balance keeps running: a shift in the
  * camera itself would stop it (indraw_wb_manual freezes its gains). */
@@ -2251,9 +2256,13 @@ static void colourfix_emit_default(void)
 
 /* Reads the open camera's description from its device profile (logged),
  * forgets the previous camera's white, and tells the interface this
- * camera's default white (colourfix_emit_default). */
+ * camera's default white (colourfix_emit_default). Tells the engine whether
+ * this camera's profile lets our JPG's white be asked of the camera. */
 static void colourfix_load(const char *id)
 {
+    typedef void (*photo_white_fn)(int);
+    photo_white_fn pw = g_bridge_for_vendor ? (photo_white_fn)a_dlsym(g_bridge_for_vendor, "indraw_set_photo_white") : NULL;
+    int in_camera = 0;
     char spec[1024] = "", err[160], msg[1400];
     colourfix_t cf;
     snprintf(g_cfix_cam, sizeof g_cfix_cam, "%s", id ? id : "");
@@ -2272,6 +2281,8 @@ static void colourfix_load(const char *id)
             log_line("# ", msg);
         }
     }
+    if (id) ov_int(id, "photo_white_in_camera", &in_camera);
+    if (pw) pw(in_camera == 1);
     colourfix_rebuild();
     colourfix_emit_default();
 }
@@ -2849,6 +2860,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     double lens_ms = 0;
     int colourfixed = 0;                         /* the colour shading fix applied */
     double cfix_ms = 0;
+    colourfix_t cfix;                            /* the part of it left to do here ... */
+    const char *white_by = "none";               /* ... and who did the user's white (the log) */
     int adjusted = 0;                            /* the adjustments applied (adjust.h) */
     float haze_seen = 1.0f; double adj_ms = 0;   /* the light the haze let through, on average */
     int lut_applied = 0;                         /* the filter's table applied (lut) */
@@ -2940,6 +2953,25 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             if (yuv_save_frame(prefix, k, &now, n == 1 && nev == 0 ? &f : &frames[k], ts[k], nev ? ev[k] : 0.0f) == 0) saved++;
     }
     memcpy(cap, out, OUT_SIZE);                          /* the engine's report      */
+    /* The user's white: in the frames when the camera took it (white_done,
+     * android/photowhite.h). A frame of the same photo without it gets it
+     * here, so that all are alike before the merge; the rest of the fix
+     * (the red centre, the vignetting) then comes after it as usual. With no
+     * frame having it, the whole fix comes there. */
+    cfix = g_cfix;
+    if (!hdr && colourfix_active()) {
+        const int nf = (n == 1 && nev == 0) ? 1 : n;
+        ir_yuv_t *all = (n == 1 && nev == 0) ? &f : frames;
+        int with = 0;
+        for (k = 0; k < nf; ++k) with += all[k].white_done;
+        if (with) {
+            colourfix_t white, rest;
+            colourfix_split(&g_cfix, &white, &rest);
+            for (k = 0; k < nf; ++k) if (!all[k].white_done) colourfix_apply_yuv(&white, all[k].field, &all[k]);
+            cfix = rest;
+        }
+        white_by = !(g_cfix.warmth || g_cfix.tint) ? "none" : !with ? "afterwards" : with < nf ? "camera, some frames afterwards" : "camera";
+    }
     cap[OUT_SIZE - 1] = '\0';
     if (colour < 0) colour = denoise ? 2 : 0;                /* denoise=on alone: the normal colour filter */
     {   /* The filters' scale: 2 for a photo enlarged twice from the sensor's
@@ -2976,9 +3008,9 @@ static int cmd_yuv(void *bridge, char **save, char *out)
      * frame while it still has the sensor's geometry (before the lens
      * correction resamples it): the cast is round about the sensor's middle
      * (f.field: where the frame's pixels were on it). */
-    if (!hdr && colourfix_active()) {            /* HDR: from the RAW, its shading already evened out */
+    if (!hdr && cfix.on) {                       /* HDR: from the RAW, its shading already evened out */
         double tc = mono_ms();
-        if (colourfix_apply_yuv(&g_cfix, f.field, denoise ? &dn : &f) == 0) colourfixed = 1;
+        if (colourfix_apply_yuv(&cfix, f.field, denoise ? &dn : &f) == 0) colourfixed = 1;
         else log_line("# colourfix: ", "the frame cannot take the correction: not corrected");
         cfix_ms = mono_ms() - tc;
     }
@@ -3212,6 +3244,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (luma > 0) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"luma\":{\"level\":%d,\"sigma\":%.2f,\"ms\":%.0f}", luma, luma_sigma_seen, luma_ms);
         if (sharpen) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"sharpen\":{\"level\":%d,\"ms\":%.0f}", sharpen, rep.ms_sharpen);
         if (colourfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"colourfix\":{\"ms\":%.0f}", cfix_ms);
+        if (!hdr) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"white_by\":\"%s\"", white_by);
         if (adjusted) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"adjust\":{\"haze\":%d,\"contrast\":%d,\"vibrance\":%d,\"saturation\":%d,\"haze_t\":%.2f,\"ms\":%.0f}",
                                g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation, haze_seen, adj_ms);
         if (lensfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"lensfix\":{\"ms\":%.0f}", lens_ms);

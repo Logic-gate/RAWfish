@@ -78,6 +78,13 @@ static void build(colourfix_t *cf)
     }
 }
 
+/* The tables, and whether there is anything to do. */
+static void finish(colourfix_t *cf)
+{
+    build(cf);
+    cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0 || cf->tint != 0 || (cf->vig_rings > 0 && cf->vignette > 0);
+}
+
 int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
 {
     char buf[1024], *save = NULL, *tok;
@@ -150,8 +157,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
             memset(cf, 0, sizeof *cf); return -1;
         }
     }
-    build(cf);
-    cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0 || cf->tint != 0 || (cf->vig_rings > 0 && cf->vignette > 0);
+    finish(cf);
     return 0;
 }
 
@@ -174,6 +180,14 @@ void colourfix_gains(const colourfix_t *cf, double *gr, double *gg, double *gb)
     w = warmth_ratio(cf->warmth);
     *gr = sqrt(w); *gb = 1.0 / sqrt(w);
     *gg = tint_gain(cf->tint);
+}
+
+void colourfix_split(const colourfix_t *cf, colourfix_t *white, colourfix_t *rest)
+{
+    *white = *rest = *cf;
+    white->rings = white->vig_rings = 0;
+    rest->warmth = rest->tint = 0;
+    finish(white); finish(rest);
 }
 
 static double poly_fit(const float *lut, double c[8]);
@@ -258,12 +272,14 @@ typedef struct {
     double inv_d2;                            /* 1 / half-diagonal^2 of the array */
 } job_t;
 
-static float smoothstepf(float e0, float e1, float x)
-{
-    float t = (x - e0) / (e1 - e0);
-    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
-    return t * t * (3.0f - 2.0f * t);
-}
+/* tone_dose (../android/photowhite.h) by level, times 2.2: the exponent
+ * that turns a factor of the tables (gain^(1/2.2)) into the gain's effect
+ * at that level. */
+static float g_dose[256];
+static pthread_once_t g_dose_once = PTHREAD_ONCE_INIT;
+static void dose_make(void) { int i; for (i = 0; i < 256; ++i) g_dose[i] = 2.2f * tone_dose(i / 255.0f); }
+/* exp(x) - 1 for the small x here (|x| < 0.7: 0.0002 off at most). */
+static float expm1_small(float x) { return x * (1.0f + x * (0.5f + x * (1.0f / 6 + x * (1.0f / 24 + x * (1.0f / 120))))); }
 static uint8_t to_byte(float v) { return v <= 0.0f ? 0 : v >= 255.0f ? 255 : (uint8_t)(v + 0.5f); }
 /* A dither in -0.5 .. 0.5 for pixel (x, y) of plane p, the same at every
  * run (a hash). Added to a change before rounding, never to a pixel left
@@ -295,17 +311,15 @@ static void *apply_job(void *arg)
             const float cr = 1.402f * v, cg = -0.344136f * u - 0.714136f * v, cb = 1.772f * u;
             float kr, kb, kl, du = 0.0f, dv = 0.0f;
             colourfix_factors(j->cf, (float)((ax * ax + ay2) * j->inv_d2), &kr, &kb, &kl);
-            const float kg = j->cf->green * kl - 1.0f;             /* the changes: colour and vignetting */
-            kr = kr * kl - 1.0f; kb = kb * kl - 1.0f;
+            const float lr = logf(kr * kl), lg = logf(j->cf->green * kl), lb = logf(kb * kl);   /* colour and vignetting */
             for (dy = 0; dy < 2; ++dy) {
                 uint8_t *yp = f->y + (size_t)(by * 2 + dy) * f->w + bx * 2;
                 for (dx = 0; dx < 2; ++dx) {
                     const float yv = yp[dx];
                     const float r = clamp255(yv + cr), g = clamp255(yv + cg), b = clamp255(yv + cb);
-                    const float m = r > g ? (r > b ? r : b) : (g > b ? g : b);
-                    /* near white, less and less: what the sensor clipped stays white */
-                    const float fade = 1.0f - smoothstepf(0.85f * 255.0f, 255.0f, m);
-                    const float dr = r * kr * fade, dg = g * kg * fade, db = b * kb * fade;
+                    /* each at its level's dose: none at white, what the sensor clipped stays white */
+                    const float dr = r * expm1_small(lr * g_dose[(int)(r + 0.5f)]), dg = g * expm1_small(lg * g_dose[(int)(g + 0.5f)]);
+                    const float db = b * expm1_small(lb * g_dose[(int)(b + 0.5f)]);
                     const float dyv = 0.299f * dr + 0.587f * dg + 0.114f * db;
                     yp[dx] = to_byte(yv + dyv + (dyv != 0.0f ? dither((uint32_t)(bx * 2 + dx), (uint32_t)(by * 2 + dy), 0u) : 0.0f));
                     du += -0.168736f * dr - 0.331264f * dg + 0.5f * db;
@@ -345,6 +359,7 @@ int colourfix_apply_yuv(const colourfix_t *cf, const int32_t field[4], ir_yuv_t 
         ox = -aw / 2.0; oy = -ah / 2.0;
     }
     ch = f->h / 2;
+    pthread_once(&g_dose_once, dose_make);
     for (k = 0; k < n; ++k) {
         jobs[k].cf = cf; jobs[k].f = f;
         jobs[k].ox = ox; jobs[k].oy = oy; jobs[k].sx = sx; jobs[k].sy = sy;

@@ -3077,7 +3077,8 @@ static const char kLutGlsl[] =
          * t = 2 d.d - 1), the blue and green factors (cfBlue, the warmth;
          * cfGreen, the tint) and the
          * vignetting's factor on all three (cfL, patch 0627), on the
-         * gamma-encoded colour, faded out near white */
+         * gamma-encoded colour, each level with its dose (cfDose: the
+         * formula of tone_dose, android/photowhite.h, times 2.2) */
         "uniform lowp float cfOn;\n"
         "uniform LUTP vec4 cfMap;\n"
         "uniform LUTP vec4 cfP0;\n"
@@ -3086,14 +3087,18 @@ static const char kLutGlsl[] =
         "uniform mediump float cfGreen;\n"
         "uniform LUTP vec4 cfL0;\n"
         "uniform LUTP vec4 cfL1;\n"
+        "mediump vec3 cfDose(mediump vec3 v) {\n"
+        "    mediump vec3 a = min((v + 0.055) / (2.4 * max(v, 0.02)), 1.0);\n"
+        "    mediump vec3 w = min((1.0 - v) / 0.2986, 1.0);\n"
+        "    return 2.2 * a * w * (1.9985 + w * (-1.9472 + w * 0.9487));\n"
+        "}\n"
         "mediump vec3 colourFix(mediump vec3 c, LUTP vec2 f) {\n"
         "    LUTP vec2 d = f * cfMap.xy + cfMap.zw;\n"
         "    LUTP float t = clamp(2.0 * dot(d, d) - 1.0, -1.0, 1.0);\n"
         "    LUTP float kr = ((((((cfP1.w * t + cfP1.z) * t + cfP1.y) * t + cfP1.x) * t + cfP0.w) * t + cfP0.z) * t + cfP0.y) * t + cfP0.x;\n"
         "    LUTP float kl = ((((((cfL1.w * t + cfL1.z) * t + cfL1.y) * t + cfL1.x) * t + cfL0.w) * t + cfL0.z) * t + cfL0.y) * t + cfL0.x;\n"
         "    c = clamp(c, 0.0, 1.0);\n"
-        "    mediump float fade = 1.0 - smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)));\n"
-        "    return c + c * (vec3(kr * kl, cfGreen * kl, cfBlue * kl) - 1.0) * fade;\n"
+        "    return c * exp2(cfDose(c) * log2(vec3(kr * kl, cfGreen * kl, cfBlue * kl)));\n"
         "}\n"
         /* the adjustments (android/adjust.h), the same formulas; fxAdjust:
          * haze, contrast, vibrance, saturation. Only the haze removal differs:

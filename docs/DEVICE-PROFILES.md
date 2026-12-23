@@ -338,6 +338,12 @@ cause can be looked for and a shipped profile written.
   (1) or off (0, also when absent) on this camera while the user has not
   chosen for it (`lensFix=default` in its `[camera_N]`;
   `docs/LENS-DISTORTION.md`). 1 on the JP2's 18 mm.
+- `"photo_white_in_camera": 0 | 1` (patch 0677): 1, our JPG's white (the
+  user's warmth and tint, below) is asked of the camera itself; 0 or
+  absent, the finished picture is corrected and the camera's requests are
+  not touched. 1 on the Jolla Phone 2's three cameras only: it has not
+  been tried on another phone. To try it, put it in your own
+  `override-hal.json` and read `white_by` in the log.
 - `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
   (0.3.11, patches 0617-0629): the colour shading and vignetting fix of
   our JPG on this camera, applied while `jpgColourFix=1` in
@@ -367,9 +373,12 @@ cause can be looked for and a shipped profile written.
 
   The rings are joined by a smooth curve (straight segments bend at each
   ring, and a bend shows as a ring on a smooth wall); the factors are
-  gains on linear light; the change is dithered by under a level before
-  it is rounded (rounded as it is, it steps along circles); near white the
-  correction fades out, so that clipped highlights stay white. Applied
+  gains on linear light, given to each level of the finished picture with
+  the strength the tone curve calls for (patch 0677, `tone_dose` in
+  `android/photowhite.h`: more in the shadows, less in the light tones,
+  none at white, so that clipped highlights stay white); the change is
+  dithered by under a level before it is rounded (rounded as it is, it
+  steps along circles). Applied
   after the merge and the noise filters, before the lens fix. The
   viewfinder is drawn with the same correction (the CLI's `colourfix`
   event), so that it shows what the photo will; the camera's JPEG is not
@@ -383,8 +392,27 @@ cause can be looked for and a shipped profile written.
   also on a camera without a `jpg_colour_fix`; it goes into the DNG too,
   as its as-shot white (`AsShotNeutral` divided by its gains on linear
   light; the pixels unchanged), so that a developer opens the DNG as warm
-  as our JPG. The camera's automatic white balance keeps running: a shift
-  inside the camera would stop it.
+  as our JPG.
+
+  Where the white is applied (patch 0677). With
+  `photo_white_in_camera`, for the photo, by the camera
+  itself, before its tone curve, where a white balance belongs: the
+  photo's own requests carry the automatic white's last gains and matrix,
+  the gains times the user's (and times the warmth and tint buttons' or a
+  measured white's, when one is in force). Gains under 1 are not asked
+  for (clipped lights would turn magenta): all are raised together and the
+  photo is exposed that much less. The viewfinder's requests do not have
+  it, so its automatic white keeps following the light; it is shown there
+  by the interface. A camera may not follow a request's own white, or only
+  from some frame on: each frame is compared with the viewfinder's last
+  image, and one without the white gets it from the correction above
+  instead. The same when nothing was asked of the camera: a flash set to
+  on or automatic (its light is not the viewfinder's), no automatic white
+  settled yet, no manual white offered, or two photos in a row that did
+  not take it. The `yuv` reply tells which: `white_by` (`camera`,
+  `camera, some frames afterwards`, `afterwards`, `none`) and, from the
+  engine, `white` with the gains `asked` and the share of the white seen
+  in each frame (`taken`: about 1 taken, about 0 not, `null` cannot tell).
 
   The JP2's 26 mm has one, measured on four flat fields taken without the
   fix (a grey diffuser in daylight and in lamplight, a white wall, an opal

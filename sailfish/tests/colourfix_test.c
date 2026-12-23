@@ -2,6 +2,7 @@
  * reading the description, the factors, and the correction of a frame.
  * Host-only (check-host.sh). */
 #include "colourfix.h"
+#include "../../android/hdrrender.h"   /* hdrr_tone: the curve the doses stand for */
 
 #include <math.h>
 #include <stdio.h>
@@ -90,6 +91,39 @@ int main(void)
     colourfix_apply_yuv(&cf, NULL, &f);
     CHECK(red_minus_blue(&f, 2, 2) > 2 && red_minus_blue(&f, 32, 24) > 2, "warmer: %d %d", red_minus_blue(&f, 2, 2), red_minus_blue(&f, 32, 24));
     unframe(&f);
+
+    /* each level its dose (patch 0677): against the light itself warmed
+     * before the curve (hdrr_tone), at six levels; and in two halves
+     * (colourfix_split) as in one */
+    {
+        static const int lev[6] = { 12, 30, 80, 160, 205, 235 };
+        int i;
+        for (i = 0; i < 6; ++i) {
+            colourfix_t white, rest;
+            const double x = hdrr_untone(lev[i] / 255.0), k = pow(1.3, 0.25) * pow(1.3, 0.25);
+            const int want = (int)lround(255 * (hdrr_tone(x * k) - hdrr_tone(x / k)));
+            int got, got2;
+            frame(&f, 64, 48, lev[i], 128, 128);
+            colourfix_parse("warmth=30", &cf, err, sizeof err);
+            colourfix_apply_yuv(&cf, NULL, &f);
+            got = red_minus_blue(&f, 32, 24);
+            unframe(&f);
+            CHECK(abs(got - want) <= 2, "warmth 30 at level %d: red - blue %d, %d before the curve", lev[i], got, want);
+            frame(&f, 64, 48, lev[i], 128, 128);
+            colourfix_parse("red=5,0 warmth=30 vig=100,60", &cf, err, sizeof err);
+            colourfix_split(&cf, &white, &rest);
+            CHECK(white.on && rest.on && white.warmth == 30 && !white.rings && !white.vig_rings && !rest.warmth && rest.rings == 2, "split");
+            colourfix_apply_yuv(&white, NULL, &f); colourfix_apply_yuv(&rest, NULL, &f);
+            got = f.y[24 * 64 + 32]; got2 = red_minus_blue(&f, 32, 24);
+            unframe(&f);
+            frame(&f, 64, 48, lev[i], 128, 128);
+            colourfix_apply_yuv(&cf, NULL, &f);
+            CHECK(abs(got - f.y[24 * 64 + 32]) <= 2 && abs(got2 - red_minus_blue(&f, 32, 24)) <= 4, "level %d: split %d %d, whole %d %d", lev[i], got, got2, f.y[24 * 64 + 32], red_minus_blue(&f, 32, 24));
+            unframe(&f);
+        }
+        colourfix_parse("warmth=30", &cf, err, sizeof err);
+        { colourfix_t white, rest; colourfix_split(&cf, &white, &rest); CHECK(white.on && !rest.on, "a white alone: nothing else left"); }
+    }
 
     /* the tint: + magenta (green down), - green (green up); a later word
      * replaces an earlier one (the user's warmth after the profile's) */

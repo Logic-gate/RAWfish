@@ -16,6 +16,8 @@
     {
       "camera_id": "0",
       "overrides": {
+        "_photo_white_note": "The user's white (Settings) asked of the camera itself for our JPG, before its tone curve (docs/DEVICE-PROFILES.md). Each photo is checked; one without it is corrected afterwards.",
+        "photo_white_in_camera": 1,
         "_jpg_note": "Our JPG's defaults on the 26 mm (the user's choice, judged on the phone, 26 Nov 2026): 2 frames merged by tiles, colour NR 3, no moire filter, the luminance filter at 2, sharpening 2.",
         "jpg_method": "tiles",
         "jpg_tile_frames": 2,
@@ -63,6 +65,8 @@
     {
       "camera_id": "1",
       "overrides": {
+        "_photo_white_note": "The user's white (Settings) asked of the camera itself for our JPG, before its tone curve (docs/DEVICE-PROFILES.md). Each photo is checked; one without it is corrected afterwards.",
+        "photo_white_in_camera": 1,
         "_note": "Tested on a JP2 (November 2026): a manual exposure is taken up to ISO 16000 and 0.5 s, beyond the declared range; the camera's own automatic exposure goes to ISO 15537.",
         "observed_iso_max": 16000,
         "observed_exposure_max_ns": 500000000
@@ -71,6 +75,8 @@
     {
       "camera_id": "2",
       "overrides": {
+        "_photo_white_note": "The user's white (Settings) asked of the camera itself for our JPG, before its tone curve (docs/DEVICE-PROFILES.md). Each photo is checked; one without it is corrected afterwards.",
+        "photo_white_in_camera": 1,
         "_note": "The 18 mm. Tested on a JP2 (November 2026): a manual exposure is taken up to ISO 16000 and 0.5 s, beyond the declared 2400 and 0.1 s; the camera's own automatic exposure goes to ISO 15537.",
         "observed_iso_max": 16000,
         "observed_exposure_max_ns": 500000000,

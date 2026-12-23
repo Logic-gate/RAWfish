@@ -91,6 +91,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "rawcheck.h"            /* a RAW16 frame the HAL left partly unwritten */
 #include "focal35.h"             /* the 35 mm-equivalent focal length, by the diagonal */
 #include "hdrmerge.h"            /* the HDR photo's alignment and merge            */
+#include "photowhite.h"          /* the user's white asked of the camera for our JPG */
 #include "hdrrender.h"           /* and its development into a JPG's frame         */
 
 /* Our JPG's processing when the device profile gives no default (see
@@ -783,6 +784,10 @@ static struct {
     int burst_on;                           /* JPEG callback queues instead of replacing */
     AImage *jpeg_q[8];                      /* the burst's images, in arrival order */
     int jpeg_qn;
+    int awb_here;                           /* awb_gains read since THIS camera was opened (awb_seen outlives a change of camera) */
+    int awb_hold;                           /* results still to skip before the AWB's neutral is read again (after a photo with the user's white) */
+    double photo_dim;                       /* the photo's exposure x this (pw_gains; 1 or 0: unchanged) */
+    int photo_white_ok;                     /* this camera takes a photo's own white: 1 yes, 0 not seen yet, -N: the last N did not */
     int flash_mode;                         /* 0 off, 1 auto, 2 on, 3 torch (indraw_flash) */
     int ae_lock;                            /* automatic exposure held (indraw_ae_lock)    */
     struct {
@@ -2894,6 +2899,8 @@ static void on_preview_result(void *ctx, ACameraCaptureSession *s,
          * again at once uses the same base as before. */
         if (g.wb_shift || g.wb_tint || g.wb_fixed || g.wb_offset_on) {
             g.awb_auto_results = 0;                     /* manual: the AWB will have to settle again */
+        } else if (g.awb_hold > 0) {
+            g.awb_hold--;                               /* a photo has just been taken with gains of ours */
         } else if (ACameraMetadata_getConstEntry(res, ACAMERA_CONTROL_AWB_MODE, &me) == ACAMERA_OK && me.count &&
                    me.data.u8[0] != ACAMERA_CONTROL_AWB_MODE_OFF &&
                    ACameraMetadata_getConstEntry(res, ACAMERA_COLOR_CORRECTION_GAINS, &ge) == ACAMERA_OK && ge.count == 4 &&
@@ -2907,7 +2914,7 @@ static void on_preview_result(void *ctx, ACameraCaptureSession *s,
             if (settled) {
                 for (k = 0; k < 4; ++k) g.awb_gains[k] = ge.data.f[k];
                 for (k = 0; k < 9; ++k) g.awb_transform[k] = te.data.r[k];
-                g.awb_seen = 1;
+                g.awb_seen = 1; g.awb_here = 1;
             }
         }
         {   /* the watched vendor keys, as this result reports them (g.lock held) */
@@ -4074,6 +4081,7 @@ IR_API int indraw_open(const char *id, int jw, int jh, int pw, int ph, int rw, i
     g.wb_fixed = 0; g.wb_offset_on = 0; g.wb_shift = 0; g.wb_tint = 0; g.wbpick_pending = 0; g.wb_base_frozen = 0; g.ae_region_on = 0; g.ae_whole_on = 0;
     g.last_scan_wait_ms = -1; g.af_scan_wait_ms = 1000;   /* the app sends rawfish-ir.conf's value at each start */
     g.awb_auto_results = 0;
+    g.awb_here = 0; g.awb_hold = 0; g.photo_dim = 1; g.photo_white_ok = 0;
     g.vw_n = 0;
     g.af_tapped = 0; g.af_zoom_on = 0; g.scene_mode = 0;   /* a new session starts with no scene */
     if (!g.shade_balance && !g.shade_strength) { g.shade_balance = 50; g.shade_strength = 100; g.shade_max_gain = 5; }
@@ -5550,6 +5558,7 @@ static void dng_mat_from(dng_matrix_t *m, const ACameraMetadata *meta, uint32_t 
  * (g.lock may be held around a DNG's writing). */
 static pthread_mutex_t g_neutral_lock = PTHREAD_MUTEX_INITIALIZER;
 static double g_neutral_k[3] = { 1.0, 1.0, 1.0 };
+static int g_neutral_in_gains;    /* 1: the photo being taken has them in its own gains (photo_white_arm) */
 
 static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
                             const uint16_t *pixels, int w, int h,
@@ -5628,6 +5637,7 @@ static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
             int i;
             pthread_mutex_lock(&g_neutral_lock);
             k[0] = g_neutral_k[0]; k[1] = g_neutral_k[1]; k[2] = g_neutral_k[2];
+            if (g_neutral_in_gains && from_gains) k[0] = k[1] = k[2] = 1.0;   /* there already: not twice */
             pthread_mutex_unlock(&g_neutral_lock);
             if (k[0] != 1.0 || k[1] != 1.0 || k[2] != 1.0) {
                 for (i = 0; i < 3; ++i) n[i] = (double)p->neutral_num[i] / p->neutral_den[i] / k[i];
@@ -9472,6 +9482,150 @@ static void yuv_check_json(jw_t *w, const ir_yuv_t *f0)
     jw_add(w, "}");
 }
 
+/* ---- The user's white in the photo itself (photowhite.h) -------------------
+ *
+ * photo_white_arm writes it into our JPG's requests just before a capture:
+ * AWB off and, as for a manual white (wb_apply), the automatic white's last
+ * gains and matrix, the gains times the user's; on top of a manual white
+ * (the warmth and tint buttons, a measured white) when one is in force.
+ * photo_white_disarm puts the requests back. The viewfinder's request is not
+ * touched: its automatic white goes on following the light.
+ *
+ * Only on a camera whose device profile says so (photo_white_in_camera,
+ * indraw_set_photo_white), so that a phone nobody tried it on keeps the
+ * requests it has always had.
+ *
+ * Not done, and left to the CLI as before: no white set; a flash that may
+ * fire (its light is not the one the viewfinder's white is for); no
+ * automatic white settled yet; an exposure the camera chooses (exp_auto) that
+ * the white would ask to lower (pw_gains); a camera seen not to follow. */
+static struct {
+    int on, manual;                         /* armed; over a manual white        */
+    int no_preview;                         /* the photo's frame kept off the viewfinder */
+    double k[3];                            /* the user's gains                  */
+    float base[4], gains[4];                /* the white under it; what was asked */
+} g_pw;                                     /* the capture thread's only         */
+
+static int g_photo_white_on;                /* the open camera's profile allows it   */
+IR_API void indraw_set_photo_white(int on) { g_photo_white_on = on ? 1 : 0; }
+
+static void photo_white_write(ACaptureRequest **reqs, int n, const float gains[4], const ACameraMetadata_rational *tr, uint8_t awb, uint8_t cc)
+{
+    int i;
+    for (i = 0; i < n; ++i) {
+        if (!reqs[i]) continue;
+        ACaptureRequest_setEntry_u8(reqs[i], ACAMERA_CONTROL_AWB_MODE, 1, &awb);
+        ACaptureRequest_setEntry_u8(reqs[i], ACAMERA_COLOR_CORRECTION_MODE, 1, &cc);
+        if (tr) ACaptureRequest_setEntry_rational(reqs[i], ACAMERA_COLOR_CORRECTION_TRANSFORM, 9, tr);
+        if (gains) ACaptureRequest_setEntry_float(reqs[i], ACAMERA_COLOR_CORRECTION_GAINS, 4, gains);
+    }
+}
+static void photo_white_arm(ACaptureRequest **reqs, int n, int exp_auto)
+{
+    ACameraMetadata_rational tr[9];
+    double dim = 1.0;
+    int ready;
+    memset(&g_pw, 0, sizeof g_pw);
+    g.photo_dim = 1.0;
+    pthread_mutex_lock(&g_neutral_lock);
+    memcpy(g_pw.k, g_neutral_k, sizeof g_pw.k);
+    pthread_mutex_unlock(&g_neutral_lock);
+    if (!g_photo_white_on || !g.session || n < 1 || !reqs[0] || (g_pw.k[0] == 1.0 && g_pw.k[1] == 1.0 && g_pw.k[2] == 1.0)) return;
+    if (!u8_list_has(g.chars, ACAMERA_CONTROL_AWB_AVAILABLE_MODES, ACAMERA_CONTROL_AWB_MODE_OFF)) return;
+    if (g.photo_white_ok <= -2 || g.flash_mode == 1 || g.flash_mode == 2) return;
+    pthread_mutex_lock(&g.lock);
+    g_pw.manual = g.wb_fixed || g.wb_offset_on || g.wb_shift || g.wb_tint;
+    ready = g_pw.manual ? g.wb_base_frozen : g.awb_seen && g.awb_here;
+    memcpy(g_pw.base, g.awb_gains, sizeof g_pw.base);
+    memcpy(tr, g_pw.manual ? g.wb_base_transform : g.awb_transform, sizeof tr);
+    pthread_mutex_unlock(&g.lock);
+    if (g_pw.manual) {                       /* the gains in force are in the request itself (wb_apply) */
+        ACameraMetadata_const_entry e;
+        if (ACaptureRequest_getConstEntry(reqs[0], ACAMERA_COLOR_CORRECTION_GAINS, &e) == ACAMERA_OK && e.count == 4) memcpy(g_pw.base, e.data.f, sizeof g_pw.base);
+        else ready = 0;
+    }
+    if (!ready || !(g_pw.base[0] > 0 && g_pw.base[1] > 0 && g_pw.base[2] > 0 && g_pw.base[3] > 0)) return;
+    pw_gains(g_pw.base, g_pw.k, g_pw.gains, &dim);
+    if (dim < 0.995 && exp_auto) return;
+    photo_white_write(reqs, n, g_pw.gains, tr, ACAMERA_CONTROL_AWB_MODE_OFF, ACAMERA_COLOR_CORRECTION_MODE_TRANSFORM_MATRIX);
+    /* A single photo's frame goes to the viewfinder too, which adds the
+     * white itself: it would flash twice as warm. Not shown (a burst's
+     * frames never are). */
+    if (reqs[0] == g.yuv_request) g_pw.no_preview = ACaptureRequest_removeTarget(g.yuv_request, g.preview_target) == ACAMERA_OK;
+    g.photo_dim = dim;
+    g_pw.on = 1;
+    pthread_mutex_lock(&g_neutral_lock); g_neutral_in_gains = 1; pthread_mutex_unlock(&g_neutral_lock);
+    pthread_mutex_lock(&g.lock); g.awb_hold = 12; pthread_mutex_unlock(&g.lock);
+}
+static void photo_white_disarm(ACaptureRequest **reqs, int n)
+{
+    if (!g_pw.on) return;
+    if (g_pw.manual) photo_white_write(reqs, n, g_pw.base, NULL, ACAMERA_CONTROL_AWB_MODE_OFF, ACAMERA_COLOR_CORRECTION_MODE_TRANSFORM_MATRIX);
+    else photo_white_write(reqs, n, NULL, NULL, g.awb_mode > 0 ? (uint8_t)g.awb_mode : ACAMERA_CONTROL_AWB_MODE_AUTO, ACAMERA_COLOR_CORRECTION_MODE_FAST);
+    if (g_pw.no_preview) ACaptureRequest_addTarget(g.yuv_request, g.preview_target);
+    g.photo_dim = 1.0;
+    pthread_mutex_lock(&g_neutral_lock); g_neutral_in_gains = 0; pthread_mutex_unlock(&g_neutral_lock);
+    pthread_mutex_lock(&g.lock); g.awb_hold = 12; pthread_mutex_unlock(&g.lock);
+}
+/* The pair of a photo whose gains were raised (pw_gains): the ISO lowered
+ * first (the time may be the one a lamp's flicker asks for), then the time. */
+static void photo_dim_pair(int64_t *exposure_ns, int *iso)
+{
+    ACameraMetadata_const_entry e;
+    int lo = 0, was = *iso, to;
+    if (!(g.photo_dim > 0 && g.photo_dim < 0.995) || *exposure_ns <= 0 || was <= 0) return;
+    if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_SENSITIVITY_RANGE, &e) == ACAMERA_OK && e.count >= 2) lo = e.data.i32[0];
+    to = (int)lround(was * g.photo_dim);
+    if (to < lo) to = lo;
+    if (to > was || to < 1) to = was;
+    *exposure_ns = (int64_t)(*exposure_ns * (was * g.photo_dim / to));
+    if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_EXPOSURE_TIME_RANGE, &e) == ACAMERA_OK && e.count >= 2 && *exposure_ns < e.data.i64[0]) *exposure_ns = e.data.i64[0];
+    *iso = to;
+}
+/* After the capture: whether each frame has the white asked (compared with
+ * vf, the viewfinder's histogram taken before it), for the CLI (white_done)
+ * and in the reply out, whose closing brace is reopened. Too small a white to
+ * tell: what this camera did with the earlier ones, else trusted. */
+static void photo_white_check(const long vf[3][64], ir_yuv_t *frames, int n, char *out, size_t out_size)
+{
+    size_t len = strlen(out);
+    char shares[120] = "";
+    int i, taken = 0, seen = 0;
+    if (!g_pw.on) return;
+    for (i = 0; i < n; ++i) {
+        const ir_yuv_t *f = &frames[i];
+        long ph[3][64] = {{0}};
+        double share = 0;
+        int x, y, c;
+        if (!f->y) continue;
+        for (y = 0; y + 1 < f->h; y += 8) for (x = 0; x + 1 < f->w; x += 8) {
+            const int Y = f->y[(size_t)y * f->w + x], U = f->u[(size_t)(y / 2) * (f->w / 2) + x / 2] - 128, V = f->v[(size_t)(y / 2) * (f->w / 2) + x / 2] - 128;
+            const int p[3] = { Y + ((91881 * V) >> 16), Y - ((22554 * U + 46802 * V) >> 16), Y + ((116130 * U) >> 16) };
+            for (c = 0; c < 3; ++c) ph[c][(p[c] < 0 ? 0 : p[c] > 255 ? 255 : p[c]) >> 2]++;
+        }
+        if (pw_share(vf, (const long (*)[64])ph, g_pw.k, &share)) {
+            frames[i].white_done = g.photo_white_ok >= 0;
+            snprintf(shares + strlen(shares), sizeof shares - strlen(shares), "%snull", i ? "," : "");
+        } else {
+            seen++;
+            frames[i].white_done = share >= 0.5;
+            taken += frames[i].white_done;
+            snprintf(shares + strlen(shares), sizeof shares - strlen(shares), "%s%.2f", i ? "," : "", share);
+        }
+    }
+    /* Two photos in a row without it: this camera does not follow, not
+     * asked again until it is reopened. */
+    if (seen) g.photo_white_ok = taken ? 1 : g.photo_white_ok > 0 ? -1 : g.photo_white_ok - 1;
+    if (len > 1 && out[len - 1] == '}')
+        snprintf(out + len - 1, out_size - len + 1, ",\"white\":{\"user\":[%.3f,%.3f,%.3f],\"base\":[%.3f,%.3f,%.3f,%.3f],\"asked\":[%.3f,%.3f,%.3f,%.3f],\"dim\":%.3f,\"over_manual\":%s,\"taken\":[%s]}}",
+                 g_pw.k[0], g_pw.k[1], g_pw.k[2], g_pw.base[0], g_pw.base[1], g_pw.base[2], g_pw.base[3],
+                 g_pw.gains[0], g_pw.gains[1], g_pw.gains[2], g_pw.gains[3], g.photo_dim > 0 ? g.photo_dim : 1.0, g_pw.manual ? "true" : "false", shares);
+}
+static void photo_white_vf(long vf[3][64])
+{
+    pthread_mutex_lock(&g.lock); memcpy(vf, g.vf_last_hist, sizeof g.vf_last_hist); pthread_mutex_unlock(&g.lock);
+}
+
 static int indraw_yuv_impl(int focus_mode, float focus_diopters, int64_t exposure_ns, int iso, int timeout_ms,
                            ir_yuv_t *f, char *out, size_t out_size)
 {
@@ -9487,6 +9641,7 @@ static int indraw_yuv_impl(int focus_mode, float focus_diopters, int64_t exposur
     memset(f, 0, sizeof *f);
     if (!g.session) return fail(out, out_size, IR_ESTATE, "yuv", "camera not open", 0);
     if (!g.yuv_request) return fail(out, out_size, IR_ESTATE, "yuv", "no yuv stream (open with yuv=WxH|max)", 0);
+    photo_dim_pair(&exposure_ns, &iso);
     if (set_exposure(g.yuv_request, exposure_ns, iso, out, out_size)) return IR_EARG;
     /* The flash, as for the camera's JPEG and the RAW (0.3.8: since our JPG
      * replaced the camera's, "jpg" never fired it). In automatic
@@ -9567,7 +9722,13 @@ static int indraw_yuv_impl(int focus_mode, float focus_diopters, int64_t exposur
 IR_API int indraw_yuv(int focus_mode, float focus_diopters, int64_t exposure_ns, int iso, int timeout_ms,
                       ir_yuv_t *f, char *out, size_t out_size)
 {
-    int rc = indraw_yuv_impl(focus_mode, focus_diopters, exposure_ns, iso, timeout_ms, f, out, out_size);
+    long vf[3][64];
+    int rc;
+    photo_white_vf(vf);
+    photo_white_arm(&g.yuv_request, 1, exposure_ns <= 0);
+    rc = indraw_yuv_impl(focus_mode, focus_diopters, exposure_ns, iso, timeout_ms, f, out, out_size);
+    if (rc == IR_OK) photo_white_check((const long (*)[64])vf, f, 1, out, out_size);
+    photo_white_disarm(&g.yuv_request, 1);
     focus_thaw();
     return rc;
 }
@@ -9679,6 +9840,7 @@ static int indraw_yuv_burst_impl(int n, const float *ev, int64_t exposure_ns, in
         pthread_mutex_unlock(&g.lock);
         if (exposure_ns <= 0 || iso <= 0) return fail(out, out_size, IR_ESTATE, "yuv", "no live exposure yet", 0);
     }
+    photo_dim_pair(&exposure_ns, &iso);
     if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_EXPOSURE_TIME_RANGE, &e) == ACAMERA_OK && e.count >= 2) { exp_min = e.data.i64[0]; exp_max = e.data.i64[1]; }
     if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_SENSITIVITY_RANGE, &e) == ACAMERA_OK && e.count >= 2) { iso_min = e.data.i32[0]; iso_max = e.data.i32[1]; }
     if (exp_max > 0 && g.override_exp_max_ns > exp_max) exp_max = g.override_exp_max_ns;
@@ -9822,11 +9984,16 @@ static int indraw_yuv_burst_impl(int n, const float *ev, int64_t exposure_ns, in
 IR_API int indraw_yuv_burst(int n, const float *ev, int64_t exposure_ns, int iso, int timeout_ms,
                             ir_yuv_t *frames, int64_t *timestamps, char *out, size_t out_size)
 {
+    long vf[3][64];
     int rc;
     burst_focus_wait();                          /* the lens at its distance, a search over (0553) */
     focus_freeze();
     lens_note("before");
+    photo_white_vf(vf);
+    photo_white_arm(g.yuv_burst_req, n > 0 && n <= YUV_BURST_MAX ? n : 0, 0);
     rc = indraw_yuv_burst_impl(n, ev, exposure_ns, iso, timeout_ms, frames, timestamps, out, out_size);
+    if (rc == IR_OK) photo_white_check((const long (*)[64])vf, frames, n, out, out_size);
+    photo_white_disarm(g.yuv_burst_req, n > 0 && n <= YUV_BURST_MAX ? n : 0);
     /* the DNG asked for this burst (indraw_yuv_dng_next) is used once: cleared
      * here too, for the returns before the capture (no live exposure, a pair
      * refused), which left it for the next burst until patch 0549 */

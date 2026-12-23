@@ -328,8 +328,12 @@ run_test /tmp/indraw-grain-test
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
     -o /tmp/indraw-adjust-test "$root/sailfish/tests/adjust_test.c" "$root/sailfish/adjust.c" -lpthread -lm
 run_test /tmp/indraw-adjust-test
+# The user's white asked of the camera for our JPG (android/photowhite.h).
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I "$root/android" \
+    -o /tmp/indraw-photowhite-test "$root/android/tests/photowhite_test.c" -lpthread -lm
+run_test /tmp/indraw-photowhite-test
 # The colour shading fix of our JPG: the description, the factors, a frame (colourfix.c; patch 0617).
-gcc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -I "$root/sailfish" \
+gcc -std=c11 -D_GNU_SOURCE -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -I "$root/sailfish" \
     -o /tmp/indraw-colourfix-test "$root/sailfish/tests/colourfix_test.c" "$root/sailfish/colourfix.c" -lpthread -lm
 run_test /tmp/indraw-colourfix-test
 for san in address,undefined thread; do

@@ -14,7 +14,22 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0675)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0677)
+- On the Jolla Phone 2, each camera's white (Settings page) is now applied by
+  the camera itself on our JPG (patch 0677). It was put on the finished
+  picture, one factor per colour at every level: a coloured veil in the
+  light tones, too little correction in the shadows. The photo's own
+  requests now carry the automatic white's gains times the user's, before
+  the tone curve, as a raw developer does; the warmth and tint buttons and a
+  measured white multiply with it. The viewfinder's automatic white keeps running. Each frame is
+  checked against the viewfinder's image: a camera that does not follow (or
+  a photo with the flash) gets the white afterwards as before, but each
+  level with the strength the tone curve calls for. The red centre, the
+  vignetting and the viewfinder use the same better-dosed correction. The
+  `yuv` reply says who did it (`white_by`, `white`). To be confirmed on the
+  phone: whether its cameras follow. On the other phones, where it has not
+  been tried, the camera is asked for nothing (the device profile's
+  `photo_white_in_camera`) and only the better-dosed correction is new.
 - Each camera's white on the Settings page (patch 0675): reported as not
   applied. The sliders now save while they move as well as when released,
   and push the value to the disk at once; the app reads it from a freshly
