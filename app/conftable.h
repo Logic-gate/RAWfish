@@ -166,6 +166,9 @@ static const conf_key_t k_conf_keys[] = {
     { "menu", "stackDenoise", "1", "list:1,2,4",
         "Σ stacks: 1 = the stack's own frames; 2 or 4 = that many times more frames,\n"
         "divided out (less noise, 2x or 4x the time).  values: 1, 2, 4         default 1\n" },
+    { "menu", "hdrMenu", "0", "list:0,1",
+        "Experimental, unfinished: 1 adds HDR to the TYPE button, on the cameras with\n"
+        "RAW. Read at the start of the app.            values: 0, 1            default 0\n" },
     /* [shooting] */
     { "shooting", "focusScanWait", "1000", "range:0..3000",
         "Continuous autofocus caught searching at the release (after a reframing):\n"

@@ -67,8 +67,6 @@ seconds (`0.008`, `0.5`, `4`).
 | | `stk_denoise=1\|2\|4` extra frames divided out | 1 |
 | | `iso=N` | the sensor's range |
 | | | frames = film/sub x denoise, at most 4096; see `STACKING.md` |
-| `hdr NAME` | `exp=SEC iso=N` the viewfinder's exposure, which every frame is measured from | default: the RAW meter's latest frame |
-| | | the HDR photo, one DNG: a metering frame 3 stops under, five short frames that keep the highlights (at most 100 ms each), one long at the exposure given (at most the single-exposure ceiling), aligned and merged; `BaselineExposure` = the stops between the short frames and the exposure given; see `HDR.md` |
 | `burst NAME` | `n=N` frames | 2..8, default 3 |
 | | `q=Q`, noise and edge modes | as for `jpeg` |
 | | `exp=SEC iso=N` | default: the live automatic pair, frozen for the burst |
@@ -80,7 +78,6 @@ during the shot), `fps=low` (lowest AE frame-rate range), `control=off`.
 
 A running `stack` stops at its next sub-frame on **SIGUSR1** or when stdin
 closes, and writes the frames added so far with the exposure really reached.
-A running `hdr` likewise merges the frames taken so far (two at least).
 
 ### Focus
 
@@ -191,10 +188,6 @@ a 64-bin RGB histogram of the frame just sent, at most every 100 ms),
 `captured`, `written` (with the lens fix on, a camera JPEG's only once the
 CLI has corrected it), `lensfix state=... any= default=` (the lens fix,
 `LENS-DISTORTION.md`), `stack_start n=` (a stack began), `progress`, `stack_done`,
-`hdr_start n= long=` (an HDR photo began: n frames, the last one long when
-long=1), `progress kind=hdr frame= n=`, `hdr_captured frames= ms=` (its
-frames are taken: the phone may move; the merge follows, the viewfinder
-running again),
 with the detailed log (`checks on`) `vfpace fps= lat_ms= ours_ms=` (every
 2 s: frames per second, a frame's age when received, our time per frame) --
 written to the log by the controller, not passed on --, and `fcrop
@@ -253,7 +246,7 @@ as events.
 | `vw tap U V` | a tap at a display-window point: the controller maps it to the viewfinder frame and runs the focus sequence (as `fc ref`) |
 | `vw clear` / `vw state` | the reference point forgotten / the state once |
 
-| `sh name=N type=jpg\|raw\|hdr q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 denoise_sigma=D [dng=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, one `hdr` line for `type=hdr` (with the pair shown), a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw), run as if typed; the self-timer is the interface's |
+| `sh name=N type=jpg\|raw q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 denoise_sigma=D [dng=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw), run as if typed; the self-timer is the interface's |
 
 Event: `vwstate zoom= loupe= view=x,y,w,h ref=has,u,v` -- the view window to
 show (array-normalised) and the reference point in display-window

@@ -21,7 +21,7 @@
  * - JPEG lines carry the quality and the photo's processing modes; raw lines
  *   carry neither;
  * - HDR (type hdr): one "hdr" line with the pair the viewfinder shows (the
- *   exposure every frame of it is measured from; docs/HDR.md), never a
+ *   exposure every frame of it is measured from; android/hdrmerge.h), never a
  *   bracket, never a stack (the interface takes a Σ speed to RAW).
  */
 #ifndef INDRAW_CTL_SHOOT_H

@@ -903,6 +903,10 @@
         <source>HDR: one photo from its own frames, no bracketing</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Simple: JPEG, automatic</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ShadingAssistant</name>

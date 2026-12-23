@@ -484,7 +484,7 @@ signals:
     void stackProgress(int frame, int n, int elapsedMs);
     /* A stack ended: frames added of n, aborted, total ms (SF2M "stack_done"). */
     void stackDone(int frames, int n, bool aborted, int ms);
-    /* The HDR photo (docs/HDR.md): its frames began (n of them), each one
+    /* The HDR photo (android/hdrmerge.h): its frames began (n of them), each one
      * taken (frame of n), and all taken (the phone may move: the merge
      * follows), from the SF2M events hdr_start, progress kind=hdr and
      * hdr_captured. */

@@ -6606,7 +6606,7 @@ done:
     return rc;
 }
 
-/* ---- The HDR photo (docs/HDR.md) ----------------------------------------
+/* ---- The HDR photo (android/hdrmerge.h) ----------------------------------------
  * Google's "HDR+ with Bracketing" (2021), as far as a phone without a RAW
  * ring buffer can follow it: five SHORT frames, the same exposure, short
  * enough that the highlights do not clip, then one LONG frame for the
@@ -7295,7 +7295,7 @@ IR_API int indraw_stack(const char *path, const char *datetime, int64_t film_ns,
     return rc;
 }
 
-/* The HDR photo (docs/HDR.md): exposure_ns and iso are the viewfinder's
+/* The HDR photo (android/hdrmerge.h): exposure_ns and iso are the viewfinder's
  * exposure, the reference every frame is exposed from (0: the RAW meter's
  * latest frame). Writes one DNG at path. Events: hdr_start, progress
  * kind=hdr, hdr_captured (the frames are taken: the phone may move), then

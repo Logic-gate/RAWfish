@@ -1518,10 +1518,6 @@ static void usage(void)
             "                                (N YUV frames in one burst, 1..8, the camera's NR and sharpening off; the\n"
             "                                 first compressed by us; save=yuv keeps every frame as NAME-fK.yuv + .json)\n"
             "         stack NAME film=T [sub=T] [stk_denoise=1|2|4] [iso=N]\n"
-            "         hdr NAME [exp=T iso=N]   (the HDR photo, one DNG: a metering frame 3 stops under the exposure\n"
-            "                                 given (the viewfinder's; none: the RAW meter's), five short frames that\n"
-            "                                 keep the highlights, one long at the exposure given for the shadows,\n"
-            "                                 aligned and merged; BaselineExposure = the stops between; docs/HDR.md)\n"
             "         noiseprofile FILE.json [sub=T]   (darktable noise profile)\n"
             "         focus MODE|hold|rawD [nowait]   (set preview focus live; hold = the lens where it is; rawD = the HAL lens value D)\n"
             "         preview [off_noise|...] [off_edge|...]   (live viewfinder noise/edge)\n"
@@ -1917,7 +1913,7 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
     return 0;
 }
 
-/* Handles one "hdr NAME [exp=T iso=N]" line: the HDR photo (docs/HDR.md),
+/* Handles one "hdr NAME [exp=T iso=N]" line: the HDR photo (android/hdrmerge.h),
  * one DNG from five short frames and one long, exposed from the pair given
  * (the viewfinder's; none: the RAW meter's latest frame). */
 static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)

@@ -387,6 +387,9 @@ Item {
     property bool menuDiscovered: false            // the menu opened once
     property bool galleryDiscovered: false         // the gallery reached once
     property bool filtersDiscovered: false         // the filters' panel opened once
+    // HDR offered by the TYPE button: hidden unless rawfish-ir.conf says
+    // hdrMenu=1 (unfinished; not in the user documentation on purpose).
+    property bool hdrMenu: false
     property int stackDenoise: 1                   // stack: frames multiplied then divided out (1, 2, 4)
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
     property bool logChecks: false                 // the reports carry the viewfinder-vs-photo histograms (a check)
@@ -627,6 +630,7 @@ Item {
         bracket = pick("bracket", "off", ["off", "0x3", "0x5", "0x7", "1", "2", "3", "0"])
         if (bracket === "0") bracket = "0x3"           // its name until 0.3.11-551
         jpgLoad()                                  // our JPG's processing: this camera's (per camera)
+        hdrMenu = num("hdrMenu", 0, 0, 1) === 1
         stackDenoise = pick("stackDenoise", "1", ["1", "2", "4"]) * 1
         menuDiscovered = num("menuDiscovered", 0, 0, 1) === 1
         galleryDiscovered = num("galleryDiscovered", 0, 0, 1) === 1
@@ -1030,7 +1034,7 @@ Item {
             spacing: Theme.paddingMedium
             MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
                 caption: qsTr("Mode"); values: [false, true]; current: menu.advanced
-                labelFor: function(v) { return v ? qsTr("Advanced: wheels, raw, every control") : qsTr("Simple: JPG or HDR, automatic") }
+                labelFor: function(v) { return v ? qsTr("Advanced: wheels, raw, every control") : menu.hdrMenu ? qsTr("Simple: JPG or HDR, automatic") : qsTr("Simple: JPEG, automatic") }
                 shortFor: function(v) { return v ? qsTr("adv") : qsTr("simp") }
                 onPicked: { menu.advanced = value; menu.save("advanced", value ? 1 : 0) } }
             // Flash: off / auto / on (fires with the photo; automatic exposure

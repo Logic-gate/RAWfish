@@ -14,38 +14,16 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, HDR (patches 0636–0667)
+## 0.3.13 (beta) — each camera's white, the plumb level (patches 0636–0669)
+- A JPG size larger than the RAW (the JP2's 50 MP, which the RAW stream
+  cannot give) is no longer replaced by 12.5 MP after a visit to RAW
+  (patch 0665): RAW runs at the RAW's size meanwhile and jpg comes back
+  at the size chosen.
 - A review of 0636–0665 (patch 0667): on the Settings page, "Back to the
   camera's default" now shows the camera's default warmth and tint (the
   app keeps the device profile's at each open of the camera): the sliders
   showed 0, and moving one before the camera opened again saved 0 over
   the default. Comments and texts tidied.
-- TYPE **HDR** (patch 0665), in place of snap, in simple mode too, on the
-  cameras with RAW: one press, the engine's HDR photo (below), one DNG.
-  "HDR: hold still" while its frames are taken, then the white flash and
-  the TYPE button's dots during the merge, the viewfinder running again.
-  The flash, the bracket, the JPEG format, size and quality and the JPG
-  processing are greyed in HDR. TYPE: DNG, jpg, HDR in advanced mode;
-  jpg, HDR in simple mode; hidden on a camera without RAW.
-- A JPG size larger than the RAW (the JP2's 50 MP) is no longer replaced
-  by 12.5 MP after a visit to RAW or HDR (patch 0665): they run at the
-  RAW's size meanwhile and jpg comes back at the size chosen.
-- The engine's HDR photo (patch 0663; the app's TYPE HDR follows):
-  `hdr NAME [exp= iso=]` takes a metering frame 3 stops under the
-  viewfinder's exposure, five short frames exposed so that the brightest
-  0.1 % lands at 90 % of the white (at most 3 stops under, 100 ms each),
-  and one long frame at the viewfinder's exposure (at most 1/2 s on the
-  JP2), then aligns them (HDR+'s tile pyramid on the 2x2-averaged grey
-  image, whole-quad shifts) and merges them pixel by pixel in the mosaic
-  (a frame further than 4 noise sigmas from the reference is left out
-  there; the long frame carries the shadows and is left out where it
-  clips), after Google's HDR+ with Bracketing (2021). One DNG at the short
-  frames' scale, with BaselineExposure (the stops to the viewfinder) and
-  an ImageDescription of the frames; its gallery preview brightened by as
-  much. On a PC test scene: shadows 4.3 times cleaner, highlights 2.2
-  times, no ghost (android/tests/hdrmerge_test.c, run by check-host.sh
-  with the address, undefined-behaviour and thread checkers). Not yet
-  timed on a phone. docs/HDR.md; ENGINE.md, README, the CLI's -h.
 - snap is gone from TYPE (patch 0661): the light photo for utility shots
   (our processing at its defaults, about 2048 px wide; the camera's small
   JPEG where our image is not possible) is no longer offered, nor its

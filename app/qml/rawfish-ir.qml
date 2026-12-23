@@ -249,7 +249,7 @@ ApplicationWindow {
             }
             // UI state. Internal values are plain keys; qsTr() only on display.
             // raw | jpg (RAWfish-ir's JPEG, from the ISP's image) | hdr (one
-            // DNG merged from several RAW frames, docs/HDR.md). Not kept
+            // DNG merged from several RAW frames, android/hdrmerge.h). Not kept
             // between starts: the app always opens in jpg. (snap, a light photo
             // for utility shots, went in 0.3.13; HDR took its place.)
             property string imageType: "jpg"
@@ -310,8 +310,13 @@ ApplicationWindow {
             // each JPG; then jpg; then HDR where the camera has RAW, in simple
             // mode too. With one choice only (a camera without RAW) the button
             // is not shown: nothing to choose.
-            readonly property var typeChoices: !rawAvailable ? ["jpg"]
-                                               : settingsMenu.advanced && !dngWithJpg ? ["raw", "jpg", "hdr"] : ["jpg", "hdr"]
+            // HDR is there only with hdrMenu=1 in rawfish-ir.conf.
+            readonly property var typeChoices: {
+                var t = ["jpg"]
+                if (rawAvailable && settingsMenu.advanced && !dngWithJpg) t.unshift("raw")
+                if (rawAvailable && settingsMenu.hdrMenu) t.push("hdr")
+                return t
+            }
             readonly property bool typeButtonShown: !settingsMenu.simpleHides("type") && typeChoices.length > 1
             // FOCAL in simple mode: a name for the camera instead of a focal length.
             function cameraRoleName() {
@@ -1381,7 +1386,7 @@ ApplicationWindow {
                 // bracket was sent with type=yuv, which ignores it: one photo came
                 // out instead of three.
                 // HDR: one line, the controller adds the pair shown; the engine
-                // takes the frames and merges them (docs/HDR.md). No bracket,
+                // takes the frames and merges them (android/hdrmerge.h). No bracket,
                 // no flash, no JPEG processing: one DNG.
                 if (page.imageType === "hdr") {
                     viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix + " type=hdr bracket=off")
