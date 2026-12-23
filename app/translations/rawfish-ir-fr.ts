@@ -551,8 +551,8 @@
     </message>
     <message>
         <location line="+0" />
-        <source>Simple: JPEG, automatic</source>
-        <translation>Simple : JPEG, automatique</translation>
+        <source>Simple: JPG or HDR, automatic</source>
+        <translation>Simple : JPG ou HDR, automatique</translation>
     </message>
     <message>
         <location line="+1" />
@@ -885,6 +885,22 @@
         <location line="-98" />
         <source>Flash: no bracketing</source>
         <translation>Flash : pas de bracketing</translation>
+    </message>
+    <message>
+        <source>HDR: no flash</source>
+        <translation>HDR : pas de flash</translation>
+    </message>
+    <message>
+        <source>HDR has one size and one format: the sensor&apos;s</source>
+        <translation>Le HDR n&apos;a qu&apos;une taille et un format : ceux du capteur</translation>
+    </message>
+    <message>
+        <source>HDR: no JPEG quality</source>
+        <translation>HDR : pas de qualité JPEG</translation>
+    </message>
+    <message>
+        <source>HDR: one photo from its own frames, no bracketing</source>
+        <translation>HDR : une photo faite de ses propres images, pas de bracketing</translation>
     </message>
 </context>
 <context>
@@ -1421,6 +1437,14 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
         <location line="+1230" />
         <source>fixed</source>
         <translation>fixe</translation>
+    </message>
+    <message>
+        <source>HDR</source>
+        <translation>HDR</translation>
+    </message>
+    <message>
+        <source>HDR: hold still</source>
+        <translation>HDR : ne bougez pas</translation>
     </message>
 </context>
 </TS>

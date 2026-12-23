@@ -1499,8 +1499,17 @@ void IndrawPreview::parseEvent(const QByteArray &line)
          * overlay, the lock-out and the screen kept on start here. */
         if (!m_stacking) { m_stacking = true; emit stackingChanged(); }
         emit stackStarted(f.value("n").toInt());
+    } else if (name == "progress" && f.value("kind") == "hdr") {
+        emit hdrProgress(f.value("frame").toInt(), f.value("n").toInt());
     } else if (name == "progress") {
         emit stackProgress(f.value("frame").toInt(), f.value("n").toInt(), f.value("elapsed_ms").toInt());
+    } else if (name == "hdr_start") {
+        emit hdrStarted(f.value("n").toInt());
+    } else if (name == "hdr_captured") {
+        /* the HDR photo's frames are taken (it has no "captured" of its own):
+         * the dots turn while it merges, as after any photo's flash */
+        emit hdrCaptured();
+        if (m_shotPending) setProcessing(true);
     } else if (name == "stack_done") {
         emit stackDone(f.value("frames").toInt(), f.value("n").toInt(), f.value("aborted").toInt() != 0, f.value("ms").toInt());
         if (m_stacking) { m_stacking = false; emit stackingChanged(); }

@@ -289,7 +289,7 @@ README): `prefix` (default `photo`), `jpgDir` and `dngDir` (default
 `~/Pictures/RAWfish-ir` for both, under `~/Pictures` for the sandbox). The gallery merges both folders, newest first; DNG previews
 sit in `<dngDir>/.previews/` with a `.nomedia` marker.
 
-## Image types (three)
+## Image types
 
 - `raw`       : RAW16 DNG (brut, linear). Each DNG gets a NAME_vf.jpg preview
                 in the hidden .previews/ subfolder, rendered by the engine from
@@ -301,6 +301,14 @@ sit in `<dngDir>/.previews/` with a `.nomedia` marker.
 - `jpg beauty`: the HAL's processed JPEG.
 - `jpg yuv`   : our own JPEG from the raw YUV (home denoise) -- NOT yet
   implemented; planned.
+- `hdr`       : one DNG merged from a metering frame, five short frames
+                and one long (engine `hdr`, docs/HDR.md); in simple mode
+                too, where snap was until 0.3.13. Greys the flash, the
+                bracket, the format, size and quality (the sensor's) and
+                the JPG processing. "HDR: hold still" from hdr_start to
+                hdr_captured (with the white flash), the TYPE button's
+                dots during the merge. A JPG size larger than the RAW
+                (50 MP) is kept for jpg (SettingsMenu.settleSize), as in raw.
 
 
 ## The Σ viewfinder: adaptive ISO (0.47.16)
@@ -904,9 +912,10 @@ worker run; the aids' setters still call buildOverlay().
 
 The JP2's front and wide cameras offer no RAW16 stream (caps raw=0,0; the
 engine opens them with raw16_size [0,0]). page.rawAvailable follows the
-caps: without RAW the TYPE button is greyed on "jpg", the Σ speeds leave
-the shutter wheel (a stack is a DNG), and a "raw" type in force is set
-aside and restored when a camera with RAW comes back. Unknown (no caps
+caps: without RAW the TYPE button is hidden (only "jpg"; greyed until
+0.3.13), the Σ speeds leave the shutter wheel (a stack is a DNG), and a
+"raw" or "hdr" type in force is set aside and restored when a camera with
+RAW comes back. Unknown (no caps
 yet) counts as available, so the first camera starts as the user left it.
 
 ## One engine start per camera switch; the format remembers its size (ui 170)

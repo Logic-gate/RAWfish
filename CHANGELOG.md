@@ -14,7 +14,17 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level (patches 0636–0663)
+## 0.3.13 (beta) — each camera's white, the plumb level, HDR (patches 0636–0665)
+- TYPE **HDR** (patch 0665), in place of snap, in simple mode too, on the
+  cameras with RAW: one press, the engine's HDR photo (below), one DNG.
+  "HDR: hold still" while its frames are taken, then the white flash and
+  the TYPE button's dots during the merge, the viewfinder running again.
+  The flash, the bracket, the JPEG format, size and quality and the JPG
+  processing are greyed in HDR. TYPE: DNG, jpg, HDR in advanced mode;
+  jpg, HDR in simple mode; hidden on a camera without RAW.
+- A JPG size larger than the RAW (the JP2's 50 MP) is no longer replaced
+  by 12.5 MP after a visit to RAW or HDR (patch 0665): they run at the
+  RAW's size meanwhile and jpg comes back at the size chosen.
 - The engine's HDR photo (patch 0663; the app's TYPE HDR follows):
   `hdr NAME [exp= iso=]` takes a metering frame 3 stops under the
   viewfinder's exposure, five short frames exposed so that the brightest
