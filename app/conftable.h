@@ -163,13 +163,6 @@ static const conf_key_t k_conf_keys[] = {
         "Mode last used (simple 0, advanced 1); read when \"Mode at start\" is \"last\".\n"
         "A new install opens in simple mode.\n"
         "                                              values: 0, 1            default 0\n" },
-    { "menu", "snapSize", "", "re:^([1-9][0-9]{2,4}x[1-9][0-9]{2,4})?$",
-        "snap (in TYPE), where the session cannot hold RAWfish-ir's YUV stream: the\n"
-        "camera driver's own JPEG at a small size, for utility shots (a receipt, a\n"
-        "sign), noise reduction and sharpening HQ. Its size, as WIDTHxHEIGHT among\n"
-        "the camera's JPEG sizes (\"\" = the largest 4:3 size of at most 5\n"
-        "megapixels: 2592x1944 on the JP2). (Elsewhere snap is our light JPG.)\n"
-        "                                              e.g. 3264x2448          default \"\"\n" },
     { "menu", "stackDenoise", "1", "list:1,2,4",
         "Σ stacks: 1 = the stack's own frames; 2 or 4 = that many times more frames,\n"
         "divided out (less noise, 2x or 4x the time).  values: 1, 2, 4         default 1\n" },
@@ -275,8 +268,8 @@ static const conf_key_t k_conf_keys[] = {
         "The filter's colour table (a LUT): the name of a file in\n"
         "~/.config/com.rawfish/rawfish-ir/luts/, a .cube or a Hald CLUT .png made\n"
         "in another program (GIMP, darktable, Affinity Photo...), applied to our\n"
-        "JPG just before it is compressed; not to snap, the camera's JPEG or the\n"
-        "DNG. \"\" = none. A file that is gone or cannot be read: no filter.\n"
+        "JPG just before it is compressed; not to the camera's JPEG or the DNG.\n"
+        " \"\" = none. A file that is gone or cannot be read: no filter.\n"
         "                                              e.g. polaroid.cube      default \"\"\n" },
     { "filters", "filterBleach", "0", "range:0..100",
         "The filter's bleach bypass (the film process that skips the bleach: colours\n"

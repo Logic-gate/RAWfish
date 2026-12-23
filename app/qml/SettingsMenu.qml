@@ -50,7 +50,7 @@ Item {
     // The filter's colour table (docs/FILTERS.md; patches
     // 0571, 0578): a LUT file of ~/.config/com.rawfish/rawfish-ir/luts (a
     // .cube or a Hald CLUT .png), applied by the CLI to our JPG just before
-    // it is compressed -- not to snap, the camera's JPEG or the DNG -- at a
+    // it is compressed -- not to the camera's JPEG or the DNG -- at a
     // strength. Chosen in the filters' panel (FiltersPanel.qml), which only
     // shows and changes these. filterLut: the file's name, "" none;
     // filterLutStrength: 0..100 % (rawfish-ir.conf [filters]). lutChoices:
@@ -77,7 +77,7 @@ Item {
     signal lutProblem(string why)
     // The viewfinder shows the table too (patch 0579, the interface's GPU):
     // when one is made ready (lutReady) and the photo will get it -- our
-    // JPG; not snap, raw or a bracket (yuvColumnsOff). At the strength
+    // JPG; not raw or a bracket (yuvColumnsOff). At the strength
     // chosen; while the slider moves, at the slider's (previewLutStrength).
     property bool lutReady: false
     readonly property bool viewLutOn: lutReady && !yuvColumnsOff
@@ -383,8 +383,6 @@ Item {
     property bool filtersDiscovered: false         // the filters' panel opened once
     property int stackDenoise: 1                   // stack: frames multiplied then divided out (1, 2, 4)
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
-    property string snapSize: ""                   // snap's JPEG size (WxH listed by the camera); "" = the largest 4:3 <= 5 Mpx
-    property string snapActualSize: ""             // the size snap uses on this camera (from the page), for the menu
     property bool logChecks: false                 // the reports carry the viewfinder-vs-photo histograms (a check)
     property string zebraJpegMode: "luma"          // JPEG zebra: luma (a pixel that comes out white) or channel (any one)
     // ---- RAWfish-ir's JPG processing, per camera (0.3.11, patch 0551) ----
@@ -519,8 +517,7 @@ Item {
     // RAWfish-ir's own JPG processing applies to jpg alone, and not to a
     // bracket: its three photos are the camera's JPEG.
     readonly property bool yuvColumnsOff: imageType !== "jpg" || effBracket !== "off"
-    readonly property string yuvColumnsHint: imageType === "snap" ? qsTr("snap: RAWfish-ir's processing at its defaults")
-                                           : imageType !== "jpg" ? qsTr("JPG only: RAWfish-ir's processing")
+    readonly property string yuvColumnsHint: imageType !== "jpg" ? qsTr("JPG only: RAWfish-ir's processing")
                                                                   : qsTr("bracket: the camera's own JPEG, not RAWfish-ir's processing")
     property int peakTweak: 0                      // -30 | 0 | +30 (% on the device value)
     property int zebraTweak: 0
@@ -613,8 +610,6 @@ Item {
         // the temperature and tint shifts keep their behaviour.
         awbMode = 1; save("awbMode", 1)
         // Set in rawfish-ir.conf only (not in the menu): the processing.
-        var ss = String(viewfinder.setting("snapSize", "")).trim()
-        snapSize = /^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$/.test(ss) ? ss : ""
         logChecks = pick("logChecks", "false", ["false", "true"]) === "true"
         zebraJpegMode = pick("zebraJpegMode", "luma", ["luma", "channel"])
         var hn = pick("halJpegNoise", "auto", ["auto", "default", "off", "fast", "hq", "minimal"])
@@ -1067,7 +1062,7 @@ Item {
             // Format, resolution and quality belong to the JPEG: in RAW the DNG
             // is the sensor's, so the three are greyed out (a tap says so).
             MenuColumn { visible: menu.simpleMenuHas("format"); colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.imageType === "raw" || menu.imageType === "snap"; dimmedHint: menu.imageType === "snap" ? qsTr("snap: one light size, for utility shots") : qsTr("RAW has one size and one format: the sensor's")
+                dimmed: menu.imageType === "raw"; dimmedHint: qsTr("RAW has one size and one format: the sensor's")
                 caption: qsTr("Format"); values: ["4:3", "16:9"]; current: menu.format
                 // "as the RAW" is whichever format has the RAW stream's shape
                 // (4:3 on the JP2, 16:9 on the XA2); the other one crops. Up to
@@ -1084,11 +1079,10 @@ Item {
                     if (sz === "") { header.show(qsTr("No %1 size listed").arg(value)); return }
                     menu.formatSaved = value; menu.save("format", value); menu.setSize(sz) } }
             MenuColumn { visible: menu.advanced; colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.imageType === "raw" || menu.imageType === "snap"; dimmedHint: menu.imageType === "snap" ? qsTr("snap: one light size, for utility shots") : qsTr("RAW has one size and one format: the sensor's")
+                dimmed: menu.imageType === "raw"; dimmedHint: qsTr("RAW has one size and one format: the sensor's")
                 caption: qsTr("Resolution")
-                // snap shows its own size (greyed), not the JPG's last one
-                values: menu.imageType === "snap" && menu.snapActualSize !== "" ? [menu.snapActualSize] : menu.sizesFor(menu.format)
-                current: menu.imageType === "snap" && menu.snapActualSize !== "" ? menu.snapActualSize : menu.effectiveSize()
+                values: menu.sizesFor(menu.format)
+                current: menu.effectiveSize()
                 labelFor: function(v) { return v }
                 shortFor: function(v) { return menu.mp(v) }
                 onPicked: menu.setSize(value) }
@@ -1106,10 +1100,9 @@ Item {
                 onPicked: { menu.awbMode = value; menu.wbShift = 0; menu.tint = 0
                             menu.save("awbMode", value); menu.save("wbShift", 0); menu.save("tint", 0); menu.applyLive() } }
             MenuColumn { visible: menu.advanced; colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.imageType === "snap" || menu.stackSelected || menu.flashAuto
+                dimmed: menu.stackSelected || menu.flashAuto
                 dimmedHint: menu.stackSelected ? qsTr("Σ: one long exposure, no bracketing")
-                          : menu.flashAuto ? qsTr("Flash: no bracketing")
-                          : qsTr("snap: one shot, no bracketing")
+                          : qsTr("Flash: no bracketing")
                 // "0x3", "0x5", "0x7": 3, 5 or 7 frames the same (bracketFields)
                 caption: qsTr("Bracket"); values: ["off", "0x3", "0x5", "0x7", "1", "2", "3"]; current: menu.effBracket
                 labelFor: function(v) { return v === "off" ? qsTr("No bracketing")
@@ -1121,7 +1114,7 @@ Item {
             // it (otherwise in rawfish-ir.conf only). Saved to the same keys.
             // The columns are one group, set off by a faint frame with its
             // name under them, and greyed together (yuvColumnsOff): they act on
-            // our JPG only, not on RAW, snap, Σ or the camera's own JPEG.
+            // our JPG only, not on RAW, Σ or the camera's own JPEG.
             Item {
                 id: jpgGroup
                 visible: menu.advanced && menu.processingColumns

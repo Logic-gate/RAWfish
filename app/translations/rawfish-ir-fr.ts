@@ -616,20 +616,9 @@
         <translation>JPG seulement : le traitement de RAWfish-ir</translation>
     </message>
     <message>
-        <location line="-1" />
-        <source>snap: RAWfish-ir's processing at its defaults</source>
-        <translation>snap : le traitement RAWfish-ir à ses valeurs par défaut</translation>
-    </message>
-    <message>
         <location line="+2" />
         <source>bracket: the camera's own JPEG, not RAWfish-ir's processing</source>
         <translation>bracket : le JPEG de l'appareil, sans le traitement RAWfish-ir</translation>
-    </message>
-    <message>
-        <location line="+476" />
-        <location line="+17" />
-        <source>snap: one light size, for utility shots</source>
-        <translation>snap : une taille légère, pour les photos utilitaires</translation>
     </message>
     <message>
         <location line="+53" />
@@ -746,11 +735,6 @@
         <location line="+3" />
         <source>White bal.</source>
         <translation>Bal. blancs</translation>
-    </message>
-    <message>
-        <location line="+11" />
-        <source>snap: one shot, no bracketing</source>
-        <translation>snap : une prise, sans bracketing</translation>
     </message>
     <message>
         <location line="-2" />
@@ -1117,11 +1101,6 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
         <location line="+4" />
         <source>DNG</source>
         <translation>DNG</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>snap</source>
-        <translation>snap</translation>
     </message>
     <message>
         <location line="+1" />

@@ -18,8 +18,8 @@ in main since patch 0603; this page says what exists.
 | example tables shipped | 0601 |
 
 What a filter touches: **our JPG only** (type jpg, the frames from the
-camera's YUV stream). Not snap (a utility shot stays neutral), not the
-camera's own JPEG (brackets, the camera's JPG), never a DNG.
+camera's YUV stream). Not the camera's own JPEG (brackets, the camera's
+JPG), never a DNG.
 
 ## The colour table (LUT)
 
@@ -116,7 +116,7 @@ Each start of the app begins with **every effect off**, their levels kept
 not kept. The slider: up and down set the strength, 0 to
 100 % by 5 (a tap sets it where it touches); the viewfinder follows as it
 moves, the photo's is sent when the finger lifts. A line says when the type
-in force is not our JPG (snap, raw, a bracket): the filter then does
+in force is not our JPG (raw, a bracket): the filter then does
 nothing. Kept in `rawfish-ir.conf`, `[filters]`: `filterLut` (the file's
 name; "" none) and `filterLutStrength` (0..100, default 100). Nothing
 floats: only the list of tables scrolls, up and down, stopped at its ends.
@@ -386,7 +386,7 @@ within 0.6/255 on average, 3/255 at the 99th percentile).
 The viewfinder shows the table as the photo will get it: the same table,
 the same strength, drawn by the interface's GPU on every frame (the camera's
 buffer as it is, the YUV frame, or an RGB one), the focus magnifier too.
-Only when the photo will get it: our JPG; not snap, raw or a bracket. The
+Only when the photo will get it: our JPG; not raw or a bracket. The
 strength slider is followed as it moves; the photo's is sent when the
 finger lifts.
 

@@ -14,7 +14,15 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level (patches 0636–0659)
+## 0.3.13 (beta) — each camera's white, the plumb level (patches 0636–0661)
+- snap is gone from TYPE (patch 0661): the light photo for utility shots
+  (our processing at its defaults, about 2048 px wide; the camera's small
+  JPEG where our image is not possible) is no longer offered, nor its
+  rawfish-ir.conf key snapSize (dropped from the file at the next start).
+  The app starts in jpg as before. TYPE now cycles DNG and jpg in
+  advanced mode; where only jpg is possible (simple mode, a camera
+  without RAW) the TYPE button is not shown. The engine's yuv option
+  light=1 and the jpeg option label= went with it.
 - The version 0.3.13 (patch 0659), the release of the builds that followed
   0.3.12 (0.3.12-637 to 0.3.12-657, each installed as 0.3.12-NNN). As at
   every new version, the app's first start sets the earlier configuration

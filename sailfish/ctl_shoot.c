@@ -59,8 +59,8 @@ static int bracket_shots(const ctl_shoot_req_t *req, int raw, double ns, int iso
         size_t len = 0;
         if (e < exp_min_ns) e = exp_min_ns;
         if (e > smax) e = smax;
-        if (!put(lines[at + k], &len, "%s %s%s%s%s exp=%.7f iso=%d ms=1", raw ? "raw" : "jpeg", req->name, farg,
-                 raw ? "" : q, !raw && req->snap ? " label=snap" : "", e / 1e9, iso))
+        if (!put(lines[at + k], &len, "%s %s%s%s exp=%.7f iso=%d ms=1", raw ? "raw" : "jpeg", req->name, farg,
+                 raw ? "" : q, e / 1e9, iso))
             return 0;
     }
     return n;
@@ -88,7 +88,6 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
      * (it used to be taken, and its bracket dropped in silence); it goes on
      * to the camera's JPEG below, burst or three exposures. */
     if (req->yuv && req->bracket < 0) {
-        /* snap from our YUV: one light photo (light=1), never with a DNG */
         int nf = req->frames == 2 || req->frames == 4 || req->frames == 8 ? req->frames : 1;
         char nr[24] = "", lu[12] = "";
         if (req->nr_tiles && nf > 1) snprintf(nr, sizeof nr, " nr=tiles");
@@ -96,9 +95,9 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
          * camera's choice or default); none: the CLI's default, the device
          * profile's (jpg_luma_nr) */
         if (req->luma_set && req->luma >= 0 && req->luma <= 3) snprintf(lu, sizeof lu, " luma=%d", req->luma);
-        if (!put(lines[0], &len, "yuv %s n=%d%s colour=%d median=%d%s sharpen=%d q=%d%s%s%s", req->name,
+        if (!put(lines[0], &len, "yuv %s n=%d%s colour=%d median=%d%s sharpen=%d q=%d%s%s", req->name,
                  nf, nr, req->colour, req->median, lu, req->sharpen,
-                 req->quality > 0 ? req->quality : 95, req->dng && !req->snap ? " dng=1" : "", req->snap ? " light=1" : "", farg))
+                 req->quality > 0 ? req->quality : 95, req->dng ? " dng=1" : "", farg))
             return 0;
         if (xs->fixed_pair && !put(lines[0], &len, " exp=%.7f iso=%d", ns / 1e9, iso)) return 0;
         return 1;
@@ -132,8 +131,8 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
         return at + k;
     }
     /* One photo: with the held pair, or in the camera's AE. */
-    if (!put(lines[0], &len, "%s %s%s%s%s", req->raw ? "raw" : "jpeg", req->name, farg,
-             req->raw ? "" : q, !req->raw && req->snap ? " label=snap" : ""))
+    if (!put(lines[0], &len, "%s %s%s%s", req->raw ? "raw" : "jpeg", req->name, farg,
+             req->raw ? "" : q))
         return 0;
     if (xs->fixed_pair && !put(lines[0], &len, " exp=%.7f iso=%d", ns / 1e9, iso)) return 0;
     return 1;

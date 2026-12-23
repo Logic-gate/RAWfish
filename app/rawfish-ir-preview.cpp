@@ -132,16 +132,16 @@ void IndrawPreview::setPreviewSize(const QSize &size)
 }
 
 QSize IndrawPreview::captureSize() const { return m_captureSize; }
-/* The session is made of its streams and its JPEG size: when what is asked
- * differs from what the running engine was started with, it is restarted.
- * A change of type moves several of these at once (snap: the streams AND
- * the JPEG size): the restart is asked once, at the end of the event-loop
- * turn, and only if the engine is past its start (its caps received);
- * otherwise the caps' arrival does the same check. Two restarts in a row, or
- * an engine left with the first value only, were the bugs this avoids. */
+/* The session is made of its streams: when what is asked differs from what
+ * the running engine was started with, it is restarted. The restart is asked
+ * once, at the end of the event-loop turn, and only if the engine is past its
+ * start (its caps received); otherwise the caps' arrival does the same check.
+ * Two restarts in a row, or an engine left with the first value only, were
+ * the bugs this avoids (when snap, gone in 0.3.13, moved the streams and the
+ * JPEG size at once). */
 bool IndrawPreview::sessionOutdated() const
 {
-    return m_startedStreams != m_sessionStreams || m_startedOverride != m_jpegOverride;
+    return m_startedStreams != m_sessionStreams;
 }
 void IndrawPreview::restartIfOutdated()
 {
@@ -151,14 +151,6 @@ void IndrawPreview::restartIfOutdated()
         m_restartQueued = false;
         if (m_active && m_gotCaps && sessionOutdated()) restart();
     });
-}
-
-void IndrawPreview::setJpegSizeOverride(const QSize &s)
-{
-    if (m_jpegOverride == s) return;
-    m_jpegOverride = s;
-    emit jpegSizeOverrideChanged();
-    restartIfOutdated();
 }
 
 void IndrawPreview::setSessionStreams(const QString &s)
@@ -312,8 +304,7 @@ void IndrawPreview::start()
      * camera, October 2026); the caps of the "max" engine let the page
      * settle a size this camera has. */
     m_gotCaps = false;
-    m_startedOverride = m_jpegOverride;
-    const QSize capSize = !m_jpegOverride.isEmpty() ? m_jpegOverride : m_captureSize;
+    const QSize capSize = m_captureSize;
     /* No size chosen: the engine's "default" (the largest of at most 13 MP,
      * the menu's own rule), so that it starts where the menu says; after a
      * failure at a chosen size, "max" as before. */

@@ -340,7 +340,7 @@ cause can be looked for and a shipped profile written.
   `docs/LENS-DISTORTION.md`). 1 on the JP2's 18 mm.
 - `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
   (0.3.11, patches 0617-0629): the colour shading and vignetting fix of
-  our JPG (and snap) on this camera, applied while `jpgColourFix=1` in
+  our JPG on this camera, applied while `jpgColourFix=1` in
   `rawfish-ir.conf` (`[shooting]`, the default; the CLI's
   `colourfix on|off`). Its words, separated by spaces:
   - `red=`: the red cast measured on our JPG of a flat grey field (R/G, %

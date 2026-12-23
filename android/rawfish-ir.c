@@ -687,10 +687,8 @@ static struct {
     AImage *yuv_q[YUV_BURST_MAX]; int yuv_qn, yuv_burst_on;   /* a burst's frames, in order */
     char yuv_dng_path[1100], yuv_dng_dt[24];     /* the next burst also writes this DNG ("" none) */
     int yuv_down;                                /* the YUV stream is this many times the photo's size: averaged down on copy (1 = none) */
-    int yuv_light;                               /* the next captures are snap's: binned to about 2048 px wide (indraw_set_yuv_light) */
     int32_t ae_region[5]; int ae_region_on;      /* the exposure point in force (a long press), kept across focus taps */
     int ae_whole_on;                             /* since a sun was removed: the AE zone is the whole image, weight 1000 */
-    char jpeg_label[24];                         /* the next HAL JPEG's kind in Exif Software ("snap"), used once */
     int ts_realtime;                             /* the camera stamps frames with the boot clock (vf_pace) */
     int checks;                                  /* reports carry the viewfinder-vs-photo "check" (off by default: ~2 KB per shot) */
     double vf_last_mean, vf_last_clip_hi;        /* the viewfinder's last measure (vf_meter) */
@@ -4045,7 +4043,7 @@ IR_API int indraw_open(const char *id, int jw, int jh, int pw, int ph, int rw, i
     setup_colour_temperature();              /* the camera->XYZ matrix, for the WB temperature */
     g.sensor_orientation = 0;                /* JPEG_ORIENTATION uses this (JP2: 90) */
     g.device_rot = 0;
-    g.wb_fixed = 0; g.wb_offset_on = 0; g.wb_shift = 0; g.wb_tint = 0; g.wbpick_pending = 0; g.wb_base_frozen = 0; g.ae_region_on = 0; g.ae_whole_on = 0; g.yuv_light = 0;
+    g.wb_fixed = 0; g.wb_offset_on = 0; g.wb_shift = 0; g.wb_tint = 0; g.wbpick_pending = 0; g.wb_base_frozen = 0; g.ae_region_on = 0; g.ae_whole_on = 0;
     g.last_scan_wait_ms = -1; g.af_scan_wait_ms = 1000;   /* the app sends rawfish-ir.conf's value at each start */
     g.awb_auto_results = 0;
     g.vw_n = 0;
@@ -5308,10 +5306,7 @@ static int indraw_jpeg_impl(const char *path, int quality, int nr, int edge,
         exif_datetime(dt, sizeof dt);
         ex.make = make[0] ? make : NULL;
         ex.model = model[0] ? model : NULL;
-        char swl[64];
-        snprintf(swl, sizeof swl, "RAWfish-ir " IR_VERSION " (HAL JPEG%s%s)", g.jpeg_label[0] ? ", " : "", g.jpeg_label);
-        g.jpeg_label[0] = '\0';
-        ex.software = swl;                         /* the camera driver's JPEG, as against ours (JPG from YUV) */
+        ex.software = "RAWfish-ir " IR_VERSION " (HAL JPEG)";   /* the camera driver's JPEG, as against ours (JPG from YUV) */
         ex.flash = exif_flash_value(g.result_ready && g.r_flash_fired);
         ex.digital_zoom = g.zoom > 1.01f ? g.zoom : 0;
         ex.datetime = dt;
@@ -8839,10 +8834,6 @@ static int yuv_copy(AImage *img, ir_yuv_t *f)
     AImage_getWidth(img, &sw); AImage_getHeight(img, &sh);
     sw &= ~1; sh &= ~1;
     if (sw < 16 || sh < 16) return -1;
-    /* snap: a light photo, the stream averaged by blocks to about 2048 px
-     * wide (8192 / 4 = 2048 x 1536 on the JP2, 3 MP): the binning that makes
-     * the 12.5 MP photo, only coarser; no resampling, no other stream. */
-    if (g.yuv_light) { int kl = (sw + 2047) / 2048; if (kl > k) k = kl; }
     w = (sw / k) & ~1; h = (sh / k) & ~1;        /* the photo's size: the stream's divided by k */
     if (w < 16 || h < 16) return -1;
     f->y = malloc((size_t)w * h);
@@ -8995,7 +8986,7 @@ static int indraw_yuv_impl(int focus_mode, float focus_diopters, int64_t exposur
     if (!g.yuv_request) return fail(out, out_size, IR_ESTATE, "yuv", "no yuv stream (open with yuv=WxH|max)", 0);
     if (set_exposure(g.yuv_request, exposure_ns, iso, out, out_size)) return IR_EARG;
     /* The flash, as for the camera's JPEG and the RAW (0.3.8: since our JPG
-     * replaced the camera's, "jpg" and "snap" never fired it). In automatic
+     * replaced the camera's, "jpg" never fired it). In automatic
      * exposure the AE mode set just above carries it (pre-flash metering in
      * the precapture, then the flash with the shot); with a manual pair,
      * "on" fires one flash with the shot and "auto" does not fire (no
@@ -9121,19 +9112,6 @@ IR_API int indraw_set_focus_scan_wait(int ms, char *out, size_t out_size)
     jw_init(&w, out, out_size);
     jw_add(&w, "{\"ok\":true,\"focus_scan_wait_ms\":%d}", g.af_scan_wait_ms);
     return IR_OK;
-}
-
-/* snap from our own YUV: the next captures are binned to about 2048 px wide
- * (on 1), or at the photo's size again (on 0). Set around a capture. */
-IR_API void indraw_set_yuv_light(int on)
-{
-    g.yuv_light = on ? 1 : 0;
-}
-
-/* The next HAL JPEG's kind, written in its Exif Software ("snap"). */
-IR_API void indraw_set_jpeg_label(const char *label)
-{
-    snprintf(g.jpeg_label, sizeof g.jpeg_label, "%s", label ? label : "");
 }
 
 /* JPG + DNG: the next indraw_yuv_burst also writes a DNG of the same

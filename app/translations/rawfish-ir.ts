@@ -617,19 +617,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1"/>
-        <source>snap: RAWfish-ir&apos;s processing at its defaults</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+2"/>
         <source>bracket: the camera&apos;s own JPEG, not RAWfish-ir&apos;s processing</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+476"/>
-        <location line="+17"/>
-        <source>snap: one light size, for utility shots</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -746,11 +735,6 @@
     <message>
         <location line="+3"/>
         <source>White bal.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>snap: one shot, no bracketing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1111,11 +1095,6 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     <message>
         <location line="+4"/>
         <source>DNG</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>snap</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

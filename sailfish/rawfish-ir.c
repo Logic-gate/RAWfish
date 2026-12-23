@@ -1487,7 +1487,7 @@ static void usage(void)
             "                     white, whatever the setting above; off: the profile's again. At each camera open\n"
             "                     the engine sends \"wbbase camera=ID warmth=W tint=T\", the profile's two)\n"
             "         lut file=PATH.cube [strength=0..100] [name=NAME] | lut strength=N | lut off | lut status\n"
-            "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG -- not snap --\n"
+            "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG\n"
             "                      just before it is compressed, at that strength (default 100); NAME (%%XX for odd\n"
             "                      characters) goes into the photo's description, default the file's name; docs/FILTERS.md)\n"
             "         fx [bleach=0..100] [vignette=0..100] [grain=0..100] [grainsize=100|400|1600|3200] [soft=0..100]\n"
@@ -1499,7 +1499,7 @@ static void usage(void)
             "                     (the filter's toning and split toning (right after the table), bleach bypass,\n"
             "                      vignette, film grain, soft focus, Super 8 film and light leaks (a moment of these two\n"
             "                      chosen by chance for each photo, unless fx moment), applied with the table\n"
-            "                      to every yuv JPG -- not snap --; 0: off; named in the photo's description; docs/FILTERS.md)\n"
+            "                      to every yuv JPG; 0: off; named in the photo's description; docs/FILTERS.md)\n"
             "         fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]\n"
             "                     (the photos of the next press, or the next yuv, take the frame of the Super 8 film and\n"
             "                      of the light leaks reached from SEED after STEPS frames: the app's viewfinder's, sent\n"
@@ -2144,7 +2144,7 @@ static void lensfix_apply(char *out)
 /* --- The colour shading fix of our JPG ("colourfix", colourfix.h) --------
  * The open camera's device profile may describe a colour cast that changes
  * with the distance from the centre (the JP2's 26 mm: a red centre, green
- * edges), a warmth and the vignetting; our JPGs (and snap) are corrected by
+ * edges), a warmth and the vignetting; our JPGs are corrected by
  * it, after the merge and the noise filters, before the lens correction
  * (the frame still has the sensor's geometry). The setting (rawfish-ir.conf jpgColourFix,
  * the "colourfix" command) is on by default; a camera whose profile has no
@@ -2363,7 +2363,6 @@ static void lensfix_later_flush(void)
 /* Handles one "jpeg ..." line (tokens after "jpeg" come from strtok_r). */
 static int cmd_jpeg(indraw_jpeg_fn jpeg, char **save, char *out)
 {
-    const char *label = "";                  /* label=: the HAL JPEG's kind for its Exif */
     char *prefix = strtok_r(NULL, " \t\r\n", save); /* filename prefix (1st)   */
     char file[1200];                                  /* built timestamped path  */
     char *tok;
@@ -2401,7 +2400,6 @@ static int cmd_jpeg(indraw_jpeg_fn jpeg, char **save, char *out)
             }
         }
         else if (!strcmp(tok, "easy")) easy = 1;   /* combined AF + AE (one call) */
-        else if (!strncmp(tok, "label=", 6)) label = tok + 6;   /* the kind, in Exif Software ("snap") */
         else { emit("{\"ok\":false,\"error\":\"jpeg: unknown option\"}"); return 1; }
     }
     /* The name once the options are read (ms=), at the instant taken above. */
@@ -2412,12 +2410,6 @@ static int cmd_jpeg(indraw_jpeg_fn jpeg, char **save, char *out)
     if (quality < 1 || quality > 100) {
         emit("{\"ok\":false,\"error\":\"jpeg: bad value\"}");
         return 1;
-    }
-    {   /* The label is set for EVERY jpeg, empty when none was given: a label
-         * left by a capture that failed never marks the next one. */
-        typedef void (*label_fn)(const char *);
-        label_fn lf = g_bridge_for_vendor ? (label_fn)a_dlsym(g_bridge_for_vendor, "indraw_set_jpeg_label") : NULL;
-        if (lf) lf(label);
     }
     /* "easy" = the combined convenience path: one-shot AF + AE precapture. It is
      * the only command allowed to combine; everything else stays atomic. Without
@@ -2548,7 +2540,7 @@ static int jpg_default_csv(const char *id, char *csv, size_t n)
  * A 3D colour lookup table (lut3d.h), made in another program and exported
  * as a .cube file, applied to our JPG just before it is compressed, at a
  * strength of 0 to 100 %. Our JPG only: not the camera's own JPEG, not a
- * DNG, not snap (a utility shot stays neutral). The app sends the table
+ * DNG. The app sends the table
  * chosen (a Hald CLUT PNG converted to .cube by the app first) with its
  * name, which goes into the photo's description and, with the detailed
  * log, into its file name. Kept until changed or "lut off". */
@@ -2788,7 +2780,6 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     int luma = g_luma_default;                 /* our luminance filter, 0..3 (luma=; else the device profile's) */
     float luma_sigma_seen = 0.0f;              /* the noise it measured after the merge (0: not run) */
     double luma_ms = 0.0;
-    int light = 0;                               /* snap: a light photo (light=1) */
     int method = YUV_MERGE_CLASSIC;              /* nr=tiles: the merge by tiles */
     int detail_scale = 1;                        /* the filters' scale for this photo (1, or 2 for an enlarged 50 MP) */
     char dngfile[1200] = "";
@@ -2836,7 +2827,6 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         else if (!strcmp(tok, "dng=1")) want_dng = 1;     /* a DNG of the same instant, same name */
         else if (!strcmp(tok, "dng=0")) want_dng = 0;
         else if (!strcmp(tok, "denoise=on")) denoise = 1;
-        else if (!strcmp(tok, "light=1")) light = 1;          /* snap: binned to about 2048 px wide */
         else if (!strncmp(tok, "colour=", 7)) { colour = atoi(tok + 7); if (colour < 0 || colour > 5) { emit("{\"ok\":false,\"error\":\"yuv: colour=0..5\"}"); return 1; } denoise = 1; }
         else if (!strncmp(tok, "median=", 7)) { median = atoi(tok + 7); if (median < 0 || median > 4) { emit("{\"ok\":false,\"error\":\"yuv: median=0..4\"}"); return 1; } denoise = 1; }
         else if (!strncmp(tok, "sharpen=", 8)) { sharpen = atoi(tok + 8); if (sharpen < 0 || sharpen > 5) { emit("{\"ok\":false,\"error\":\"yuv: sharpen=0..5\"}"); return 1; } }
@@ -2858,17 +2848,12 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             dngfile[0] = '\0';
         } else if (n == 1 && nev == 0) { nev = 1; ev[0] = 0.0f; }
     }
-    {   /* snap (light=1): the engine bins this capture to about 2048 px wide;
-         * set for it alone, cleared after whatever the outcome */
-        typedef void (*light_fn)(int);
-        light_fn lf = (light_fn)a_dlsym(bridge, "indraw_set_yuv_light");
+    {
         int failed;
-        if (lf) lf(light);
         if (n == 1 && nev == 0)
             failed = yf(focus_mode, focus_diopters, exposure_ns, iso, timeout_for(exposure_ns), &f, out, OUT_SIZE);
         else
             failed = yb(n, nev ? ev : NULL, exposure_ns, iso, timeout_for(exposure_ns), frames, ts, out, OUT_SIZE);
-        if (lf) lf(0);
         if (failed) { emit(out); return 1; }
         if (!(n == 1 && nev == 0)) f = frames[0];   /* the JPEG is the first frame */
     }
@@ -2937,7 +2922,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     }
     /* The filter's colour table, last, on the frame as it will be
      * compressed (after the sharpening, so that the look is the photo's
-     * final colour): our JPG only, never snap (a utility shot, neutral). */
+     * final colour): our JPG only. */
     /* The table, the bleach bypass and the vignette in one pass (looks.h;
      * patch 0581): each pixel converted once. */
     {
@@ -2969,7 +2954,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                 else leaks_moment(lk.seed * 2246822519u + 7u, asp, &lk.lf);
             }
         }
-        if (looks_active(&lk) && !light) {
+        if (looks_active(&lk)) {
             double tl = mono_ms();
             if (looks_apply_yuv(&lk, lensfixed ? &lfx : denoise ? &dn : &f) == 0) {
                 fx_applied = 1;
@@ -2999,7 +2984,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
          * viewer's Exif panel: frames merged, colour filter, false-colour
          * median and sharpening levels. */
         snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s from YUV: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s%s)",
-                 light ? "snap" : "JPG", (n == 1 && nev == 0) ? 1 : n, method == YUV_MERGE_TILES ? " tiles" : "",
+                 "JPG", (n == 1 && nev == 0) ? 1 : n, method == YUV_MERGE_TILES ? " tiles" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
                  colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied ? ", filter" : "");
         /* the filter, by its name and strength, and its effects
@@ -3024,7 +3009,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                 el += (size_t)snprintf(evs + el, sizeof evs - el, "%s%+g", k ? "," : " at EV ", ev[k]);
         }
         snprintf(desc, sizeof desc, "RAWfish-ir %s from YUV: %d frame%s of %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s%s",
-                 light ? "snap" : "JPG", nm, nm > 1 ? "s" : "", et, f.iso, evs,
+                 "JPG", nm, nm > 1 ? "s" : "", et, f.iso, evs,
                  nm > 1 ? (method == YUV_MERGE_TILES ? ", merged by tiles" : ", merged whole") : "",
                  nm > 1 && nev > 0 ? " (the first frame's exposure)" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
@@ -3053,8 +3038,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             else if (f.exposure_ns > 0) snprintf(es, sizeof es, "1-%ds", (int)(1e9 / (double)f.exposure_ns + 0.5));
             else snprintf(es, sizeof es, "exp0");
             char kind[24];
-            if (light) snprintf(kind, sizeof kind, "snap");
-            else if (nm == 1) snprintf(kind, sizeof kind, "single");
+            if (nm == 1) snprintf(kind, sizeof kind, "single");
             else snprintf(kind, sizeof kind, "%s%d", nev > 0 ? "ev" : method == YUV_MERGE_TILES ? "tiles" : "classic", nm);
             /* "_luma<N>" only when the filter ran: the names of before stay as they were */
             /* "_lut-<name>" when the filter's table was applied (the name's

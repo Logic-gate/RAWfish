@@ -246,8 +246,9 @@ ApplicationWindow {
                 else if (rawAvailable && imageTypeSetAside !== "") { imageType = imageTypeSetAside; imageTypeSetAside = "" }
             }
             // UI state. Internal values are plain keys; qsTr() only on display.
-            // raw | jpg (RAWfish-ir's JPEG, from the ISP's image) | snap (the
-            // camera driver's own JPEG at a small fixed size, for utility shots)
+            // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
+            // between starts: the app always opens in jpg. (snap, a light photo
+            // for utility shots, went in 0.3.13.)
             property string imageType: "jpg"
             // JPG is RAWfish-ir's own processing where the session holds the YUV
             // stream; elsewhere (exclusive streams, or a session that refused it)
@@ -262,9 +263,8 @@ ApplicationWindow {
                 //  - RAW in every session where the camera has it: the white-
                 //    balance pick and the RAW meter measure on it (a camera
                 //    without RAW: the pick measures on the viewfinder instead);
-                //  - jpg, raw and snap share ONE session (our YUV stream + RAW),
-                //    so TYPE never restarts the engine (snap is our YUV, binned
-                //    finer); a bracket in jpg takes the camera's JPEG stream IN
+                //  - jpg and raw share ONE session (our YUV stream + RAW),
+                //    so TYPE never restarts the engine; a bracket in jpg takes the camera's JPEG stream IN
                 //    PLACE of our YUV (brackets are HAL JPEGs, the YUV would not
                 //    be used: one restart when it is chosen, a rare case). It
                 //    used to be added beside the YUV, four streams with the
@@ -272,8 +272,7 @@ ApplicationWindow {
                 //    24 Nov 2026: the session failed twice, then our JPG fell
                 //    back to the camera's until the next camera change);
                 //  - where our YUV is not possible (exclusive streams, or a
-                //    session that refused it): the camera's JPEG stream, at the
-                //    snap size for snap (see jpegOverride).
+                //    session that refused it): the camera's JPEG stream.
                 // A change of this list restarts the engine (about a second).
                 // RAW is ALWAYS asked, whatever the camera: the engine opens it
                 // only where the camera has one (no RAW16 size: skipped, see
@@ -291,35 +290,6 @@ ApplicationWindow {
             }
             onSessionStreamsChanged: viewfinder.sessionStreams = sessionStreams
             Component.onCompleted: viewfinder.sessionStreams = sessionStreams
-            // snap, two ways:
-            //  - where our YUV is possible (ownJpeg): OUR light photo, from the
-            //    same session as jpg and raw (no restart): the full-size YUV
-            //    averaged by blocks to about 2048 px wide (2048 x 1536, 3 MP on
-            //    the JP2), our processing at its defaults, quality from the menu;
-            //  - elsewhere (exclusive streams, the 10 III): the camera's JPEG at a
-            //    small size, rawfish-ir.conf's snapSize if listed, else the
-            //    largest 4:3 size of at most 5 MP, in a session of its own.
-            readonly property size snapSize: ownJpeg ? snapFromYuv : snapFromHal
-            readonly property size snapFromYuv: {
-                // the same rule as the engine's (yuv_copy): the widest size, divided
-                // by the smallest whole number that brings it to 2048 or less
-                var list = viewfinder.caps.jpegSizes ? viewfinder.caps.jpegSizes : []
-                if (list.length === 0) return Qt.size(0, 0)
-                var p = String(list[0]).split("x"), w = Number(p[0]), h = Number(p[1]), k = Math.ceil(w / 2048)
-                return Qt.size(Math.floor(w / k) & ~1, Math.floor(h / k) & ~1)
-            }
-            readonly property size snapFromHal: {
-                var list = viewfinder.caps.jpegSizes ? viewfinder.caps.jpegSizes : []
-                var want = settingsMenu.snapSize, best = Qt.size(0, 0), i
-                for (i = 0; i < list.length; ++i) {
-                    var p = String(list[i]).split("x"), w = Number(p[0]), h = Number(p[1])
-                    if (want !== "" && want === w + "x" + h) return Qt.size(w, h)
-                    if (Math.abs(w * 3 - h * 4) <= 4 && w * h <= 5100000 && w * h > best.width * best.height) best = Qt.size(w, h)
-                }
-                return best
-            }
-            readonly property size jpegOverride: imageType === "snap" && !ownJpeg ? snapFromHal : Qt.size(0, 0)
-            onJpegOverrideChanged: viewfinder.jpegSizeOverride = jpegOverride
             // Starts in continuous focus (the "auto" label): the camera follows
             // the scene by itself until the user asks for more.
             // "cont" (shown as "auto": the camera chooses and follows) or "manual"
@@ -328,10 +298,16 @@ ApplicationWindow {
             // manual does the same and lets the distance be adjusted.
             property string focusMode: "cont"
             // The TYPE button's value: "DNG" (RAW until 0.3.11-551: what is
-            // saved is a DNG), "jpg", "snap"; "JPG +DNG" over two lines when
+            // saved is a DNG), "jpg"; "JPG +DNG" over two lines when
             // Settings saves a DNG with each JPG, the type then being fixed.
             // The left column's buttons (FOCAL, TYPE, FOCUS) share its height.
-            readonly property int leftButtons: 1 + (settingsMenu.simpleHides("type") ? 0 : 1) + (settingsMenu.simpleHides("focus") ? 0 : 1)
+            readonly property int leftButtons: 1 + (typeButtonShown ? 1 : 0) + (settingsMenu.simpleHides("focus") ? 0 : 1)
+            // The types TYPE cycles through, in this order: RAW where the camera
+            // has it, in advanced mode, and not when a DNG already comes with
+            // each JPG; then jpg. With one choice only (simple mode, or a
+            // camera without RAW) the button is not shown: nothing to choose.
+            readonly property var typeChoices: rawAvailable && settingsMenu.advanced && !dngWithJpg ? ["raw", "jpg"] : ["jpg"]
+            readonly property bool typeButtonShown: !settingsMenu.simpleHides("type") && typeChoices.length > 1
             // FOCAL in simple mode: a name for the camera instead of a focal length.
             function cameraRoleName() {
                 var c = viewfinder.caps, i = page.cameraIds.indexOf(viewfinder.cameraId)
@@ -343,12 +319,11 @@ ApplicationWindow {
             function imageTypeLabel(t) {
                 switch (t) {
                 case "raw":     return qsTr("DNG")
-                case "snap":    return qsTr("snap")
                 default:        return page.dngWithJpg ? qsTr("JPG\n+DNG") : qsTr("jpg")
                 }
             }
             // Settings asks for a DNG with each JPG: RAW alone would be the same
-            // DNG without its JPG, so TYPE offers "JPG +DNG" and snap only, and a
+            // DNG without its JPG, so TYPE offers "JPG +DNG" only, and a
             // type left on RAW becomes JPG. A bracket then gives the camera's
             // JPEG series, then the same series as DNGs (ctl_shoot.c, 0553).
             readonly property bool dngWithJpg: outputConf.jpgWithDng && page.rawAvailable && page.ownJpeg
@@ -1383,20 +1358,6 @@ ApplicationWindow {
                 // press, or at the end of the timer's countdown); the white flash
                 // comes later, when the photo is taken and the phone may move.
                 if (settingsMenu.hapticShutterMs > 0) shutterFeedback.start()
-                if (page.imageType === "snap") {
-                    if (page.ownJpeg)
-                        // ours, light: one frame, our processing at its defaults (the
-                        // menu's processing columns are greyed in snap), no DNG
-                        viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix + " type=yuv q=" + settingsMenu.effQuality
-                                               + " noise=off_noise edge=hq_edge bracket=off denoise_sigma=1"
-                                               + " frames=1 colour=" + settingsMenu.jpgDefault("colour") + " median=" + settingsMenu.jpgDefault("moire")
-                                               + " luma=" + settingsMenu.jpgDefault("luma") + " sharpen=" + settingsMenu.jpgDefault("sharpen") + " snap=1")
-                    else
-                        // the camera's JPEG, noise reduction and sharpening HQ, one shot
-                        viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix + " type=jpg q=" + settingsMenu.effQuality
-                                               + " noise=hq_noise edge=hq_edge bracket=off denoise_sigma=1 snap=1")
-                    return
-                }
                 // Our own JPEG (type=yuv) is one photo: a bracket in jpg goes to the
                 // camera's JPEG (type=jpg), whose stream the session holds as soon
                 // as a bracket is chosen (see sessionStreams). Since 0.2.0 the
@@ -1704,16 +1665,6 @@ ApplicationWindow {
                     color: Theme.highlightColor
                     text: viewfinder.errorString.length > 0
                           ? viewfinder.errorString : qsTr("Starting camera…")
-                }
-                // snap: a light, translucent "SNAP" over the top of the viewfinder
-                // (a good half of its width), so the type is never mistaken.
-                Text {
-                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.paddingLarge }
-                    visible: page.imageType === "snap" && viewfinder.running
-                    text: "SNAP"
-                    color: "white"; opacity: 0.28
-                    // (a third of the width at first; 70 % larger since 0.3.1)
-                    font { pixelSize: parent.width / 3 / 3.2 * 1.7; bold: true; letterSpacing: parent.width / 3 / 3.2 * 1.7 * 0.08 }
                 }
                 // A notice (a bracket goes to the camera's JPEG), a few seconds.
                 Label {
@@ -2470,7 +2421,6 @@ ApplicationWindow {
                 startMode: menuConf.startMode
                 showScenes: menuConf.showScenes
                 processingColumns: menuConf.processingColumns
-                snapActualSize: page.snapSize.width > 0 ? page.snapSize.width + "x" + page.snapSize.height : ""
                 imageType: page.imageType
                 stackSelected: page.stackSelected      // Σ: the bracket shows "off", greyed
                 onPeakTweakChanged: page.applyAidThresholds()
@@ -2479,7 +2429,7 @@ ApplicationWindow {
                 // Simple mode is JPEG only, and has no wheels: a priority or
                 // manual exposure left over would be invisible, so back to auto.
                 onAdvancedChanged: if (!advanced) {
-                    if (page.imageType === "raw") page.imageType = "jpg"   // simple mode: jpg or snap
+                    if (page.typeChoices.indexOf(page.imageType) < 0) page.imageType = "jpg"   // simple mode: no RAW
                     if (page.focusMode !== "cont") page.focusMode = "cont"   // simple mode: auto focus
                     exposure.resetAuto()
                 }
@@ -2730,14 +2680,12 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                            visible: !settingsMenu.simpleHides("type")   // simple mode: jpg and snap
+                            visible: page.typeButtonShown
                             // Greyed on a Σ speed (stacking writes a DNG only).
                             enabled: !page.stackSelected
                             opacity: page.stackSelected ? Theme.opacityLow : 1.0
                             onCycle: {
-                                // RAW (where the camera has it, advanced mode only, and not
-                                // when a DNG already comes with each JPG), JPG, snap.
-                                var t = page.rawAvailable && settingsMenu.advanced && !page.dngWithJpg ? ["raw", "jpg", "snap"] : ["jpg", "snap"]
+                                var t = page.typeChoices          // see typeChoices
                                 page.imageType = t[(t.indexOf(page.imageType)+1) % t.length]
                                 if (settingsMenu.hapticTypeMs > 0) typeFeedback.start()   // a very short tick
                             }
