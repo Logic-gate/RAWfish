@@ -166,15 +166,6 @@ static void e_srational9(ifd_t *d, uint16_t tag, const int32_t *num, const int32
     entry(d, tag, T_SRATIONAL, 9, tmp, sizeof tmp);
 }
 
-/* A single signed rational (BaselineExposure). */
-static void e_srational(ifd_t *d, uint16_t tag, int32_t num, int32_t den)
-{
-    uint8_t tmp[8];
-    put32(tmp, (uint32_t)num);
-    put32(tmp + 4, (uint32_t)den);
-    entry(d, tag, T_SRATIONAL, 1, tmp, 8);
-}
-
 /* A single unsigned rational. */
 static void e_rational(ifd_t *d, uint16_t tag, uint32_t num, uint32_t den)
 {
@@ -330,7 +321,7 @@ static uint8_t *build_gainmap(const dng_shading_t *s, int width, int height, siz
 enum {
     TAG_SubfileType = 254, TAG_ImageWidth = 256, TAG_ImageLength = 257,
     TAG_BitsPerSample = 258, TAG_Compression = 259, TAG_Photometric = 262,
-    TAG_ImageDescription = 270, TAG_Make = 271, TAG_Model = 272, TAG_StripOffsets = 273,
+    TAG_Make = 271, TAG_Model = 272, TAG_StripOffsets = 273,
     TAG_Orientation = 274, TAG_SamplesPerPixel = 277, TAG_RowsPerStrip = 278,
     TAG_StripByteCounts = 279, TAG_PlanarConfig = 284, TAG_Software = 305,
     TAG_CFARepeatDim = 33421, TAG_CFAPattern = 33422,
@@ -343,7 +334,6 @@ enum {
     TAG_WhiteLevel = 50717, TAG_DefaultCropOrigin = 50719, TAG_DefaultCropSize = 50720,
     TAG_ColorMatrix1 = 50721, TAG_ColorMatrix2 = 50722, TAG_CameraCalib1 = 50723,
     TAG_CameraCalib2 = 50724, TAG_AnalogBalance = 50727, TAG_AsShotNeutral = 50728,
-    TAG_BaselineExposure = 50730,
     TAG_CalIlluminant1 = 50778, TAG_CalIlluminant2 = 50779,
     TAG_ForwardMatrix1 = 50964, TAG_ForwardMatrix2 = 50965,
     TAG_OpcodeList2 = 51009, TAG_NoiseProfile = 51041
@@ -402,8 +392,6 @@ static void fill_ifd0(ifd_t *d, const dng_params_t *p)
     e_short(d, TAG_BitsPerSample, 16);             /* 16 bits per sample        */
     e_short(d, TAG_Compression, 1);                /* uncompressed              */
     e_short(d, TAG_Photometric, 32803);            /* CFA (colour filter array) */
-    if (p->description && p->description[0])       /* what the photo is (the HDR's frames) */
-        e_ascii(d, TAG_ImageDescription, p->description);
     e_ascii(d, TAG_Make, p->make && p->make[0] ? p->make : "unknown");   /* maker  */
     e_ascii(d, TAG_Model, p->model && p->model[0] ? p->model : "unknown"); /* model */
     e_short(d, TAG_Orientation, (uint16_t)(p->orientation ? p->orientation : 1));
@@ -449,11 +437,6 @@ static void fill_ifd0(ifd_t *d, const dng_params_t *p)
     e_rationals3(d, TAG_AnalogBalance, ab_num, ab_den); /* unity analog balance */
     if (p->have_neutral) e_rationals3(d, TAG_AsShotNeutral, p->neutral_num, p->neutral_den);
     if (p->have_noise) e_doubles(d, TAG_NoiseProfile, p->noise, 2);
-    if (p->have_baseline_exposure) {               /* stops, as a signed rational */
-        int32_t bn, bd;
-        to_rational(p->baseline_exposure, &bn, &bd, 1);
-        e_srational(d, TAG_BaselineExposure, bn, bd);
-    }
 }
 
 /* Build the EXIF sub-IFD into e from the params (each tag omitted if absent). */

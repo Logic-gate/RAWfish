@@ -72,12 +72,6 @@ int main(void)
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
     CHECK(n == 3 && !strncmp(lines[0], "jpeg ", 5) && !strncmp(lines[2], "jpeg ", 5), "yuv with an EV bracket: three jpeg exposures");
     r.yuv = 0; r.bracket = -1;
-    /* 3d. HDR: one hdr line with the pair shown, automatic or not, and
-     *     nothing else (no bracket, no quality). */
-    r.hdr = 1; r.bracket = 1;
-    n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
-    CHECK(n == 1 && !strncmp(lines[0], "hdr photo exp=", 14) && strstr(lines[0], " iso=") && !strstr(lines[0], "q="), "hdr: one hdr line with the pair");
-    r.hdr = 0; r.bracket = -1;
     /* 4. a stacked shutter with a pair: a stack with the denoise factor. */
     xs.shutter_ns = 2e9; r.denoise = 2;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);

@@ -242,16 +242,15 @@ ApplicationWindow {
             // this session's streams, which follow the type (sessionStreams).
             readonly property bool rawAvailable: exclusiveStreams || viewfinder.caps.rawCapW === undefined || viewfinder.caps.rawCapW > 0
                                                  || (viewfinder.caps.rawW !== undefined && viewfinder.caps.rawW > 0)
-            property string imageTypeSetAside: ""         // "raw" or "hdr" set aside by a camera without RAW
+            property string imageTypeSetAside: ""         // "raw" set aside by a camera without RAW
             onRawAvailableChanged: {
-                if (!rawAvailable && (imageType === "raw" || imageType === "hdr")) { imageTypeSetAside = imageType; imageType = "jpg" }
+                if (!rawAvailable && imageType === "raw") { imageTypeSetAside = "raw"; imageType = "jpg" }
                 else if (rawAvailable && imageTypeSetAside !== "") { imageType = imageTypeSetAside; imageTypeSetAside = "" }
             }
             // UI state. Internal values are plain keys; qsTr() only on display.
-            // raw | jpg (RAWfish-ir's JPEG, from the ISP's image) | hdr (one
-            // DNG merged from several RAW frames, docs/HDR.md). Not kept
+            // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
             // between starts: the app always opens in jpg. (snap, a light photo
-            // for utility shots, went in 0.3.13; HDR took its place.)
+            // for utility shots, went in 0.3.13.)
             property string imageType: "jpg"
             // JPG is RAWfish-ir's own processing where the session holds the YUV
             // stream; elsewhere (exclusive streams, or a session that refused it)
@@ -301,17 +300,15 @@ ApplicationWindow {
             // manual does the same and lets the distance be adjusted.
             property string focusMode: "cont"
             // The TYPE button's value: "DNG" (RAW until 0.3.11-551: what is
-            // saved is a DNG), "jpg", "HDR"; "JPG +DNG" over two lines when
+            // saved is a DNG), "jpg"; "JPG +DNG" over two lines when
             // Settings saves a DNG with each JPG, the type then being fixed.
             // The left column's buttons (FOCAL, TYPE, FOCUS) share its height.
             readonly property int leftButtons: 1 + (typeButtonShown ? 1 : 0) + (settingsMenu.simpleHides("focus") ? 0 : 1)
             // The types TYPE cycles through, in this order: RAW where the camera
             // has it, in advanced mode, and not when a DNG already comes with
-            // each JPG; then jpg; then HDR where the camera has RAW, in simple
-            // mode too. With one choice only (a camera without RAW) the button
-            // is not shown: nothing to choose.
-            readonly property var typeChoices: !rawAvailable ? ["jpg"]
-                                               : settingsMenu.advanced && !dngWithJpg ? ["raw", "jpg", "hdr"] : ["jpg", "hdr"]
+            // each JPG; then jpg. With one choice only (simple mode, or a
+            // camera without RAW) the button is not shown: nothing to choose.
+            readonly property var typeChoices: rawAvailable && settingsMenu.advanced && !dngWithJpg ? ["raw", "jpg"] : ["jpg"]
             readonly property bool typeButtonShown: !settingsMenu.simpleHides("type") && typeChoices.length > 1
             // FOCAL in simple mode: a name for the camera instead of a focal length.
             function cameraRoleName() {
@@ -324,7 +321,6 @@ ApplicationWindow {
             function imageTypeLabel(t) {
                 switch (t) {
                 case "raw":     return qsTr("DNG")
-                case "hdr":     return qsTr("HDR")
                 default:        return page.dngWithJpg ? qsTr("JPG\n+DNG") : qsTr("jpg")
                 }
             }
@@ -454,13 +450,6 @@ ApplicationWindow {
             readonly property bool bracketByHal: imageType === "jpg" && ownJpeg && settingsMenu.effBracket !== "off"
             onBracketByHalChanged: if (bracketByHal) { page.noticeText = qsTr("bracket: taken as the camera's own JPEG"); noticeTimer.restart() }
             property string noticeText: ""                 // a line in the viewfinder for a few seconds
-            // The HDR photo's frames being taken (hdr_start .. hdr_captured):
-            // a line asks to hold still. Cleared by a failure too, and after
-            // 15 s at most should the engine say nothing more.
-            property bool hdrCapturing: false
-            property int hdrFrame: 0
-            property int hdrTotal: 0
-            Timer { id: hdrSafetyTimer; interval: 15000; onTriggered: page.hdrCapturing = false }
             property bool probing: false                   // the device profile being written (Settings asked)
             Timer { id: noticeTimer; interval: 3500; onTriggered: page.noticeText = "" }
             // The swipe handles (SwipeHandle.qml, in the viewfinder below):
@@ -1380,13 +1369,6 @@ ApplicationWindow {
                 // as a bracket is chosen (see sessionStreams). Since 0.2.0 the
                 // bracket was sent with type=yuv, which ignores it: one photo came
                 // out instead of three.
-                // HDR: one line, the controller adds the pair shown; the engine
-                // takes the frames and merges them (docs/HDR.md). No bracket,
-                // no flash, no JPEG processing: one DNG.
-                if (page.imageType === "hdr") {
-                    viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix + " type=hdr bracket=off")
-                    return
-                }
                 var isRaw = (page.imageType === "raw")
                 var isYuv = (page.imageType === "jpg" && page.ownJpeg && settingsMenu.effBracket === "off")
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
@@ -1654,13 +1636,6 @@ ApplicationWindow {
                     // time left from the measured per-frame time.
                     onStackStarted: { page.stackFrame = 0; page.stackTotal = n; page.stackElapsedMs = 0 }
                     onStackProgress: { page.stackFrame = frame; page.stackTotal = n; page.stackElapsedMs = elapsedMs }
-                    // HDR: "hold still" while its frames are taken (hdr_start
-                    // to hdr_captured); the merge then runs with the
-                    // viewfinder back, the TYPE button's dots turning.
-                    onHdrStarted: { page.hdrFrame = 0; page.hdrTotal = n; page.hdrCapturing = true; hdrSafetyTimer.restart() }
-                    onHdrProgress: { page.hdrFrame = frame; page.hdrTotal = n }
-                    onHdrCaptured: { page.hdrCapturing = false; hdrSafetyTimer.stop(); flashAnim.restart() }
-                    onShotFailed: { page.hdrCapturing = false; hdrSafetyTimer.stop() }
                     onStackDone: {
                         page.stackFrame = 0; page.stackTotal = 0
                         // Remember the real time per frame for the wheel's estimate.
@@ -1706,18 +1681,6 @@ ApplicationWindow {
                     visible: page.noticeText !== "" && viewfinder.running
                     text: page.noticeText
                     color: "white"; font.pixelSize: Theme.fontSizeSmall
-                    style: Text.Outline; styleColor: "black"
-                }
-                // HDR: its frames being taken (a second or two): hold still.
-                // Large, over the middle, above the notice; gone at the
-                // white flash that says they are all taken.
-                Label {
-                    anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter }
-                    width: parent.width - 2 * Theme.paddingLarge
-                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
-                    visible: page.hdrCapturing
-                    text: qsTr("HDR: hold still") + (page.hdrTotal > 0 ? "\n" + page.hdrFrame + " / " + page.hdrTotal : "")
-                    color: "white"; font.pixelSize: Theme.fontSizeLarge; font.bold: true
                     style: Text.Outline; styleColor: "black"
                 }
                 // The swipe handles (page.handlesAllowed): the menu's at the
@@ -2468,11 +2431,11 @@ ApplicationWindow {
                 stackSelected: page.stackSelected      // Σ: the bracket shows "off", greyed
                 onPeakTweakChanged: page.applyAidThresholds()
                 onZebraTweakChanged: page.applyAidThresholds()
-                // Simple mode is JPG or HDR (no RAW), and has no wheels: a
-                // priority or manual exposure left over would be invisible, so
-                // back to auto.
+                // Simple mode is JPEG only.
+                // Simple mode is JPEG only, and has no wheels: a priority or
+                // manual exposure left over would be invisible, so back to auto.
                 onAdvancedChanged: if (!advanced) {
-                    if (page.imageType === "raw") page.imageType = "jpg"   // simple mode: no RAW (HDR stays)
+                    if (page.typeChoices.indexOf(page.imageType) < 0) page.imageType = "jpg"   // simple mode: no RAW
                     if (page.focusMode !== "cont") page.focusMode = "cont"   // simple mode: auto focus
                     exposure.resetAuto()
                 }

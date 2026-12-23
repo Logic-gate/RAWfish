@@ -72,14 +72,6 @@ typedef struct {
 
     dng_shading_t shading;    /* optional lens-shading GainMap                */
 
-    /* BaselineExposure (DNG 1.1 on): how many stops a developer brightens
-     * the picture by default. The HDR photo (hdrmerge.h) is at the scale
-     * of its short frames, k stops under what the viewfinder showed; +k
-     * opens it at the viewfinder's brightness, the highlights still in
-     * the file. 0 = omit the tag (the developer's default, 0). */
-    int have_baseline_exposure;
-    double baseline_exposure;
-    const char *description;  /* ImageDescription, or NULL to omit            */
     const char *software;     /* Software tag, e.g. "indraw 0.8.0"             */
     const char *make;         /* camera maker (ro.product.manufacturer)        */
     const char *model;        /* camera model (ro.product.model)               */

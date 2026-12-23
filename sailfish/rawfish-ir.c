@@ -67,8 +67,6 @@ typedef int (*indraw_raw_fn)(const char *path, const char *datetime, int focus_m
 typedef int (*indraw_stack_fn)(const char *path, const char *datetime, int64_t film_ns,
                            int64_t sub_ns, int stk_denoise, int iso, char *out, size_t n);
 typedef int (*indraw_noiseprofile_fn)(const char *path, int64_t sub_ns, char *out, size_t n);
-typedef int (*indraw_hdr_fn)(const char *path, const char *datetime, int64_t exposure_ns, int iso,
-                             char *out, size_t n);
 typedef int (*indraw_set_override_fn)(int64_t observed_shutter_max_ns, int64_t min_frame_ns,
                                       char *out, size_t n);
 typedef int (*indraw_set_aids_override_fn)(int64_t peak_edge, int64_t zebra_jpeg, int64_t zebra_raw,
@@ -200,7 +198,7 @@ static int log_detailed(void) { return __atomic_load_n(&g_log_detail, __ATOMIC_R
  * controller's: only its capture lines are kept. */
 static int log_class(const char *prefix, const char *line)
 {
-    static const char *const capture[] = { "jpeg", "raw", "stack", "burst", "yuv", "hdr", "noiseprofile", NULL };
+    static const char *const capture[] = { "jpeg", "raw", "stack", "burst", "yuv", "noiseprofile", NULL };
     static const char *const chatty[] = { "xp", "fc", "vw", "exposure", "ev", "meter", "tap", "focus",
                                           "zoom", "loupe", "viewwin", "orient", "aestate", "aelock",
                                           "afwait", "preview-frame", NULL };
@@ -1518,10 +1516,6 @@ static void usage(void)
             "                                (N YUV frames in one burst, 1..8, the camera's NR and sharpening off; the\n"
             "                                 first compressed by us; save=yuv keeps every frame as NAME-fK.yuv + .json)\n"
             "         stack NAME film=T [sub=T] [stk_denoise=1|2|4] [iso=N]\n"
-            "         hdr NAME [exp=T iso=N]   (the HDR photo, one DNG: a metering frame 3 stops under the exposure\n"
-            "                                 given (the viewfinder's; none: the RAW meter's), five short frames that\n"
-            "                                 keep the highlights, one long at the exposure given for the shadows,\n"
-            "                                 aligned and merged; BaselineExposure = the stops between; docs/HDR.md)\n"
             "         noiseprofile FILE.json [sub=T]   (darktable noise profile)\n"
             "         focus MODE|hold|rawD [nowait]   (set preview focus live; hold = the lens where it is; rawD = the HAL lens value D)\n"
             "         preview [off_noise|...] [off_edge|...]   (live viewfinder noise/edge)\n"
@@ -1913,34 +1907,6 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
     if (!film_ns) { emit("{\"ok\":false,\"error\":\"stack: film= required\"}"); return 1; }
     if (!stack) { emit("{\"ok\":false,\"error\":\"stack: bridge has no indraw_stack\"}"); return 1; }
     if (stack(file, dt, film_ns, sub_ns, stk_denoise, iso, out, OUT_SIZE)) { emit(out); return 1; }
-    emit(out);
-    return 0;
-}
-
-/* Handles one "hdr NAME [exp=T iso=N]" line: the HDR photo (docs/HDR.md),
- * one DNG from five short frames and one long, exposed from the pair given
- * (the viewfinder's; none: the RAW meter's latest frame). */
-static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
-{
-    char *prefix = strtok_r(NULL, " \t\r\n", save);
-    char file[1200], *tok, dt[24];
-    int iso = 0;
-    int64_t exposure_ns = 0;
-    struct timespec now;
-    if (!prefix) { emit("{\"ok\":false,\"error\":\"hdr: missing NAME\"}"); return 1; }
-    if (!valid_name(prefix)) { emit("{\"ok\":false,\"error\":\"hdr: invalid name (letters, digits, - _ only)\"}"); return 1; }
-    clock_gettime(CLOCK_REALTIME, &now);          /* name and EXIF share this     */
-    exif_from_ts(&now, dt, sizeof dt);
-    if (build_output_path(prefix, "dng", &now, file, sizeof file)) { emit("{\"ok\":false,\"error\":\"hdr: cannot build output path\"}"); return 1; }
-    while ((tok = strtok_r(NULL, " \t\r\n", save))) {
-        if (!strncmp(tok, "exp=", 4)) {
-            if (!parse_exposure(tok + 4, &exposure_ns)) { emit("{\"ok\":false,\"error\":\"hdr: bad exp\"}"); return 1; }
-        } else if (!strncmp(tok, "iso=", 4)) {
-            if (!PARSE_ISO(tok, iso)) { emit("{\"ok\":false,\"error\":\"hdr: bad iso\"}"); return 1; }
-        } else { emit("{\"ok\":false,\"error\":\"hdr: unknown option\"}"); return 1; }
-    }
-    if (!hdr) { emit("{\"ok\":false,\"error\":\"hdr: bridge has no indraw_hdr\"}"); return 1; }
-    if (hdr(file, dt, exposure_ns, iso, out, OUT_SIZE)) { emit(out); return 1; }
     emit(out);
     return 0;
 }
@@ -3743,7 +3709,6 @@ int main(int argc, char **argv)
         indraw_close_fn cl = (indraw_close_fn)a_dlsym(bridge, "indraw_close");
         indraw_raw_fn raw = (indraw_raw_fn)a_dlsym(bridge, "indraw_raw");
         indraw_stack_fn stack = (indraw_stack_fn)a_dlsym(bridge, "indraw_stack");
-        indraw_hdr_fn hdrfn = (indraw_hdr_fn)a_dlsym(bridge, "indraw_hdr");
         indraw_noiseprofile_fn np = (indraw_noiseprofile_fn)a_dlsym(bridge, "indraw_noiseprofile");
         indraw_focus_fn focusfn = (indraw_focus_fn)a_dlsym(bridge, "indraw_focus");
         indraw_preview_frame_fn pf = (indraw_preview_frame_fn)a_dlsym(bridge, "indraw_preview_frame");
@@ -4077,7 +4042,6 @@ int main(int argc, char **argv)
                     if (!strcmp(ccmd, "jpeg")) failed = cmd_jpeg(jpeg, &csave, out);
                     else if (!strcmp(ccmd, "raw")) failed = cmd_raw(bridge, raw, &csave, out);
                     else if (!strcmp(ccmd, "stack")) failed = cmd_stack(stack, &csave, out);
-                    else if (!strcmp(ccmd, "hdr")) failed = cmd_hdr(hdrfn, &csave, out);
                     else if (!strcmp(ccmd, "burst")) failed = cmd_burst(bf, &csave, out);
                     else if (!strcmp(ccmd, "yuv")) failed = cmd_yuv(bridge, &csave, out);
                     else { log_line("# ", "controller: unknown capture line (not run)"); failed = 1; }
@@ -4129,13 +4093,12 @@ int main(int argc, char **argv)
                 ctl_engine_busy(0);
                 continue;
             }
-            if (!strcmp(cmd, "jpeg") || !strcmp(cmd, "raw") || !strcmp(cmd, "stack") || !strcmp(cmd, "hdr") ||
+            if (!strcmp(cmd, "jpeg") || !strcmp(cmd, "raw") || !strcmp(cmd, "stack") ||
                 !strcmp(cmd, "noiseprofile") || !strcmp(cmd, "burst")) {
                 ctl_engine_busy(1);
                 if (!strcmp(cmd, "jpeg")) failures += cmd_jpeg(jpeg, &save, out);
                 else if (!strcmp(cmd, "raw")) failures += cmd_raw(bridge, raw, &save, out);
                 else if (!strcmp(cmd, "stack")) failures += cmd_stack(stack, &save, out);
-                else if (!strcmp(cmd, "hdr")) failures += cmd_hdr(hdrfn, &save, out);
                 else if (!strcmp(cmd, "noiseprofile")) failures += cmd_noiseprofile(np, &save, out);
                 else failures += cmd_burst(bf, &save, out);
                 ctl_engine_busy(0);

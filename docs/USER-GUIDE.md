@@ -58,7 +58,7 @@ while less than 300 MB are left where the photos go (a DNG takes about
 | Part | What it is |
 |---|---|
 | **FOCAL** | the camera, shown by its 35 mm-equivalent focal length; tap to switch camera |
-| **TYPE** | **DNG** (the RAW); **jpg**, RAWfish-ir's JPEG, made from the camera's image before its noise reduction and sharpening ("JPG +DNG" when Settings saves a DNG with each JPG); **HDR**, one DNG made from several RAW frames: highlights a normal photo burns and cleaner shadows (below). DNG is in advanced mode only; HDR in both modes. The app always starts in jpg. The button is not shown on a camera without RAW (only jpg to choose). (snap, a light photo for utility shots, went in 0.3.13; HDR took its place.) |
+| **TYPE** | **DNG** (the RAW); **jpg**, RAWfish-ir's JPEG, made from the camera's image before its noise reduction and sharpening ("JPG +DNG" when Settings saves a DNG with each JPG). TYPE never restarts the camera between the two. The app always starts in jpg. The button is not shown when there is only jpg to choose (simple mode, a camera without RAW). (snap, a light photo for utility shots, went in 0.3.13.) |
 
 | **FOCUS** | auto, or the distance held; a touch on a distance gives the focus back to auto (see "Focus") |
 | histogram | the tones of **what the viewfinder shows** (zoomed or in the loupe: that area), per colour, with clipping bars at each end. In **jpg** it is measured on the processed image; in **raw** on the sensor data itself, so it sits further left and narrower (no tone curve lifting the shadows), and its left bar is bigger: it counts photosites at or below black, where noise puts about half of the truly dark ones -- shadows with no information, as the DNG will hold them. With a reference circle, the circle's own tones are drawn as bright outlines over it |
@@ -150,39 +150,6 @@ the distance be adjusted.)
 
 Manual distances are only as exact as the focus calibration of your phone
 (see "Settings" and `DEVICE-PROFILES.md`).
-
-## HDR
-
-TYPE **HDR** is for scenes with a wide range of light: a window in a dark
-room, a sky over a shaded street, a backlit face. At one press the camera
-takes seven RAW frames, one after the other (longer in dim light):
-
-1. a quick metering frame, to see how bright the brightest parts are;
-2. five short frames, dark enough that the brightest parts keep their
-   detail (up to 3 stops darker than the viewfinder);
-3. one long frame, as bright as the viewfinder, for the shadows.
-
-"HDR: hold still" shows while they are taken; the white flash says they
-are all taken and the phone may move. The app then aligns them (a hand
-moves a little between frames) and merges them into **one DNG**: the
-highlights come from the short frames, the shadows from the long one
-(much cleaner than a single photo's), and something that moved between
-the frames is left out instead of doubled. The merge takes a few more
-seconds (not timed on the phones yet); the dots turn round the TYPE button meanwhile, and the viewfinder
-is back at once.
-
-The DNG is stored darker than the viewfinder, so that its highlights fit;
-it says by how much (`BaselineExposure`), and a developer that reads it
-opens it at the viewfinder's brightness. Its description (in the photo's
-details on a PC) lists the frames. The tone (how much the highlights are
-pulled down and the shadows lifted) is the developer's: darktable's
-filmic or sigmoid, for example. The app's gallery shows a quick preview.
-
-The exposure is the viewfinder's, automatic or manual: HDR adapts its
-frames to it. No flash, no bracket, no JPG processing (greyed); a Σ speed
-takes the type to DNG as always, and HDR comes back with a shorter speed.
-Only on cameras with RAW (not the JP2's wide and front cameras). How it
-works, and its limits: `docs/HDR.md`.
 
 ## Long exposures (Σ)
 
@@ -280,16 +247,16 @@ anywhere on the menu (on a button too: nothing is picked then), to close.
 
 | Column | What it sets |
 |---|---|
-| Mode | the first column: **simple** (jpg or HDR, automatic focus and exposure, a brightness slider instead of the wheels, the cameras named standard / wide / tele / selfie) or **advanced** |
-| Flash | off, auto (when dark), on, torch (continuous light); shown only if the camera has a flash. The flash makes everything automatic: with "auto" or "on" the exposure and the focus go automatic ("Toggling to full auto." if something was manual), the ISO, speed and FOCUS controls are greyed (a touch on them, or a tap or hold in the viewfinder, says "Flash is activated: full auto."), and the camera measures with a pre-flash first, so the shot takes half a second to a second longer. What was manual comes back when the flash goes off; the EV compensation stays available. The torch changes nothing. No flash in a burst, a bracket (shown "off", greyed) or a Σ. Our JPG is one frame with the flash. Greyed in HDR: its frames are taken without the flash. |
+| Mode | the first column: **simple** (jpg, automatic focus and exposure, a brightness slider instead of the wheels, the cameras named standard / wide / tele / selfie) or **advanced** |
+| Flash | off, auto (when dark), on, torch (continuous light); shown only if the camera has a flash. The flash makes everything automatic: with "auto" or "on" the exposure and the focus go automatic ("Toggling to full auto." if something was manual), the ISO, speed and FOCUS controls are greyed (a touch on them, or a tap or hold in the viewfinder, says "Flash is activated: full auto."), and the camera measures with a pre-flash first, so the shot takes half a second to a second longer. What was manual comes back when the flash goes off; the EV compensation stays available. The torch changes nothing. No flash in a burst, a bracket (shown "off", greyed) or a Σ. Our JPG is one frame with the flash. |
 | Timer | off, 3 s, 10 s |
 | Grid | rule-of-thirds lines |
 | Lens fix | on or off, kept per camera; by default on for the JP2's 18 mm, off elsewhere (the green ring): the lens distortion corrected, so that straight lines stay straight, in the viewfinder and in every JPG (ours and the camera's: bursts, brackets). It shows most on the JP2's 18 mm, whose edges and corners bend strongly. The picture is cropped by 1 to 3 % (no empty corners); the viewfinder shows exactly what the photo will, and a touch focuses where the finger is. Only for the cameras with a measured lens profile; on another camera nothing is corrected and the header says "no lens profile for this camera"; a phone with no profile for any camera does not show the column. In a bracket the JPGs are corrected after the last shot (the series is not slowed). DNGs are never touched (`docs/LENS-DISTORTION.md`) |
 | Format | 4:3 or 16:9. By default, the shape of the RAW the camera gives ("as the RAW": 4:3 on the JP2, 16:9 on the Xperia XA2); the other one crops. The viewfinder takes the photo's shape (grey bands only if the camera has no preview of that shape) |
-| Resolution | the JPEG sizes this camera offers; greyed in RAW and HDR (the sensor's size). A size larger than the RAW (the JP2's 50 MP) stays chosen: RAW and HDR run at the RAW's size meanwhile, and jpg comes back at the size chosen |
+| Resolution | the JPEG sizes this camera offers; greyed in RAW (the sensor's size). A size larger than the RAW (the JP2's 50 MP, which the RAW cannot give) stays chosen: RAW runs at the RAW's size meanwhile, and jpg comes back at the size chosen |
 | Quality | JPEG quality: 20, 40, 60, 80, 90, 95 (default) or 100 |
 | White bal. | automatic or a preset (daylight, cloudy, tungsten...) |
-| Bracket | (not in HDR, not with a Σ shutter: there it shows "off", greyed, and the chosen bracket comes back when the shutter leaves Σ; in jpg the photos are the camera's own JPEG, as a line in the viewfinder says when the bracket is chosen) off; **x3**, **x5**, **x7**: three, five or seven shots as fast as the sensor allows, same exposure and focus (in JPEG a real burst, a few hundredths of a second apart; in raw one after the other) -- to merge afterwards (noise, or a stack in another program); or three shots at −N, 0, +N stops. With "JPG +DNG" (Settings: a DNG with each JPG) a bracket gives the camera's JPEG series first, then the same series again as DNGs: two series one after the other, not each shot as both |
+| Bracket | (not with a Σ shutter: there it shows "off", greyed, and the chosen bracket comes back when the shutter leaves Σ; in jpg the photos are the camera's own JPEG, as a line in the viewfinder says when the bracket is chosen) off; **x3**, **x5**, **x7**: three, five or seven shots as fast as the sensor allows, same exposure and focus (in JPEG a real burst, a few hundredths of a second apart; in raw one after the other) -- to merge afterwards (noise, or a stack in another program); or three shots at −N, 0, +N stops. With "JPG +DNG" (Settings: a DNG with each JPG) a bracket gives the camera's JPEG series first, then the same series again as DNGs: two series one after the other, not each shot as both |
 | JPG processing: Denoise, Frames, Colour NR, Moiré, Luma NR, Sharpen | columns framed together, named under them: RAWfish-ir's processing of the **jpg**, shown when Settings > Camera menu > "JPG processing in the camera menu" is on (else set in `rawfish-ir.conf`). **Each camera keeps its own**: a choice made on one camera does not change the others, and each camera starts from its own defaults (the green rings; a choice of the default is "default" in `rawfish-ir.conf`, in the camera's section `[camera_N]`). The denoise method (classic: each frame shifted whole; tiles: each part aligned on its own, for hand-held shots), which shows its own Frames column: classic, frames merged (1, 2, 4, 8); tiles, frames merged (2, 4, 8); then the colour noise filter, the false-colour filter, the luminance noise filter (Luma NR: after the merge, the grain left averaged away where it is no larger than 1, 1.5 or 2.2 times the noise, edges kept; off by default) and the sharpening; the default of each has a green ring. The defaults come from the camera's device profile, else the app's: on the JP2's 26 mm and every camera of the Xperia 10 III, tiles of 2 frames, colour NR 3, Luma NR 2, sharpen 2; on the JP2's 18 mm, tiles of 4 frames, colour NR 2, Luma NR 2, sharpen 3; elsewhere (the JP2's front camera, the Xperia XA2, whose merge by tiles is slow), the app's: classic of one frame, colour NR 2, Luma NR off, sharpen 3. The more frames and the larger the size, the longer the photo takes: on the JP2's 26 mm at 8192x6144 (50 Mpx), tiles, from the release to the file, about 4 s for 2 frames, 9 s for 4 and 14 s for 8 (27 Nov 2026). Greyed together outside our jpg (raw, Σ, a bracket) |
 | Level | the level's zero: "factory" (the sensor's) or "zeroed" (recorded by holding "level" with the phone upright) |
 | Focus cal. | the focus calibration assistant (when enabled in Settings) |
