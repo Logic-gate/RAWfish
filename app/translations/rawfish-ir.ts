@@ -552,7 +552,7 @@
     </message>
     <message>
         <location line="+0"/>
-        <source>Simple: JPEG, automatic</source>
+        <source>Simple: JPG or HDR, automatic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -885,6 +885,22 @@
     <message>
         <location line="-98"/>
         <source>Flash: no bracketing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>HDR: no flash</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>HDR has one size and one format: the sensor&apos;s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>HDR: no JPEG quality</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>HDR: one photo from its own frames, no bracketing</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1414,6 +1430,14 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     <message>
         <location line="+1230"/>
         <source>fixed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>HDR</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>HDR: hold still</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

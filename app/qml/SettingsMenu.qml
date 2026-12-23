@@ -364,8 +364,14 @@ Item {
     // three photos at chosen exposures: with an automatic exposure they
     // would be three identical photos, so it shows "off" and is greyed too
     // (its chosen value is kept and comes back, as with the Σ).
+    // The flash in force: none in HDR (its frames are manual exposures, a
+    // flash on one of them would be a mess; the column is greyed there).
     readonly property bool flashAuto: (flash === "on" || flash === "auto") && !!(viewfinder && viewfinder.caps && viewfinder.caps.flash)
-    readonly property string effBracket: (stackSelected || flashAuto) ? "off" : bracket
+                                      && imageType !== "hdr"
+    readonly property string effBracket: (stackSelected || flashAuto || imageType === "hdr") ? "off" : bracket
+    // RAW and HDR are DNGs of the sensor's size: the JPEG's format, size and
+    // quality do not apply (greyed, a tap says why).
+    readonly property bool dngType: imageType === "raw" || imageType === "hdr"
     // The same-exposure series: "0x3" 3 frames, "0x5" 5, "0x7" 7; the
     // bracket's fields for the shutter's "sh" line (sailfish/controller.c,
     // which still says bracket=0 for the series).
@@ -840,9 +846,9 @@ Item {
     // against the largest size of all was wrong on a 16:9 RAW: the 4:3
     // sizes are smaller than the 16:9 maximum in every dimension (the XA2's
     // 4208x3120 under 5984x3392), so the 4:3 list came out empty and the
-    // menu could not leave 16:9 (ui 158). In raw the size cannot be wider
-    // than the RAW16 stream (the 50 MP mode goes; the size chosen for jpg is
-    // kept for it, see settleSize).
+    // menu could not leave 16:9 (ui 158). In raw and HDR the size cannot be
+    // wider than the RAW16 stream (the 50 MP mode goes; the size chosen for
+    // jpg is kept for it, see settleSize).
     function sizesFor(fmt) {
         var want = fmt === "16:9" ? 16 / 9 : 4 / 3, same = [], list = [], refW = 0
         for (var i = 0; i < jpegSizes.length; ++i) {
@@ -855,7 +861,7 @@ Item {
             var p = same[j].split("x"), w = Number(p[0])
             var ratio = refW / w
             if (Math.abs(ratio - Math.round(ratio)) > 0.02 || [1, 2, 4].indexOf(Math.round(ratio)) < 0) continue
-            if (imageType === "raw" && w > rawW) continue
+            if ((imageType === "raw" || imageType === "hdr") && w > rawW) continue
             list.push(same[j])
         }
         list.sort(function(a, b) { var pa = a.split("x"), pb = b.split("x"); return pb[0]*pb[1] - pa[0]*pa[1] })
@@ -912,16 +918,16 @@ Item {
             }
         }
         var e = effectiveSize()
-        // RAW (patch 0668): the engine runs at most at the RAW16 stream's
-        // size, but a larger size chosen for jpg (the JP2's 50 MP, which the
-        // RAW stream cannot give) is not replaced by it: the engine restarts
-        // at e without saving it, and jpg brings the choice back. Until
-        // 0.3.13 a visit to RAW saved 12.5 MP over the 50 MP chosen.
-        if (imageType === "raw" && captureSize !== "" && sizesFor(format).indexOf(captureSize) < 0) {
+        // RAW and HDR (patch 0665): the engine runs at most at the RAW16
+        // stream's size, but a larger size chosen for jpg (the JP2's 50 MP)
+        // is not replaced by it: the engine restarts at e without saving it,
+        // and jpg brings the choice back. Until 0.3.13 a visit to RAW saved
+        // 12.5 MP over the 50 MP chosen.
+        if (dngType && captureSize !== "" && sizesFor(format).indexOf(captureSize) < 0) {
             if (e === runningSize || e === "") return
             if (e === settleTried) return                 /* asked once already: see below */
             settleTried = e
-            viewfinder.sendCommand("# settle: raw runs " + e + ", the jpg size " + captureSize + " kept (restart)")
+            viewfinder.sendCommand("# settle: " + imageType + " runs " + e + ", the jpg size " + captureSize + " kept (restart)")
             captureSizeChosen(e)                          /* the engine at e; the choice not saved */
             return
         }
@@ -1024,7 +1030,7 @@ Item {
             spacing: Theme.paddingMedium
             MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
                 caption: qsTr("Mode"); values: [false, true]; current: menu.advanced
-                labelFor: function(v) { return v ? qsTr("Advanced: wheels, raw, every control") : qsTr("Simple: JPEG, automatic") }
+                labelFor: function(v) { return v ? qsTr("Advanced: wheels, raw, every control") : qsTr("Simple: JPG or HDR, automatic") }
                 shortFor: function(v) { return v ? qsTr("adv") : qsTr("simp") }
                 onPicked: { menu.advanced = value; menu.save("advanced", value ? 1 : 0) } }
             // Flash: off / auto / on (fires with the photo; automatic exposure
@@ -1032,6 +1038,7 @@ Item {
             // Right after Mode, in simple mode too.
             MenuColumn { visible: !!(menu.viewfinder && menu.viewfinder.caps.flash)
                 colW: band.colW; maxRows: band.maxRows; header: header
+                dimmed: menu.imageType === "hdr"; dimmedHint: qsTr("HDR: no flash")
                 caption: qsTr("Flash"); values: ["off", "auto", "on", "torch"]; current: menu.flash
                 labelFor: function(v) { return v === "off" ? qsTr("Flash off") : v === "auto" ? qsTr("Flash when dark")
                                               : v === "on" ? qsTr("Flash always") : qsTr("Torch (continuous light)") }
@@ -1076,7 +1083,7 @@ Item {
             // Format, resolution and quality belong to the JPEG: in RAW the DNG
             // is the sensor's, so the three are greyed out (a tap says so).
             MenuColumn { visible: menu.simpleMenuHas("format"); colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.imageType === "raw"; dimmedHint: qsTr("RAW has one size and one format: the sensor's")
+                dimmed: menu.dngType; dimmedHint: menu.imageType === "hdr" ? qsTr("HDR has one size and one format: the sensor's") : qsTr("RAW has one size and one format: the sensor's")
                 caption: qsTr("Format"); values: ["4:3", "16:9"]; current: menu.format
                 // "as the RAW" is whichever format has the RAW stream's shape
                 // (4:3 on the JP2, 16:9 on the XA2); the other one crops. Up to
@@ -1093,7 +1100,7 @@ Item {
                     if (sz === "") { header.show(qsTr("No %1 size listed").arg(value)); return }
                     menu.formatSaved = value; menu.save("format", value); menu.setSize(sz) } }
             MenuColumn { visible: menu.advanced; colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.imageType === "raw"; dimmedHint: qsTr("RAW has one size and one format: the sensor's")
+                dimmed: menu.dngType; dimmedHint: menu.imageType === "hdr" ? qsTr("HDR has one size and one format: the sensor's") : qsTr("RAW has one size and one format: the sensor's")
                 caption: qsTr("Resolution")
                 values: menu.sizesFor(menu.format)
                 current: menu.effectiveSize()
@@ -1101,7 +1108,7 @@ Item {
                 shortFor: function(v) { return menu.mp(v) }
                 onPicked: menu.setSize(value) }
             MenuColumn { visible: menu.advanced; colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.imageType === "raw"; dimmedHint: qsTr("RAW: no JPEG quality")
+                dimmed: menu.dngType; dimmedHint: menu.imageType === "hdr" ? qsTr("HDR: no JPEG quality") : qsTr("RAW: no JPEG quality")
                 caption: qsTr("Quality"); values: [20, 40, 60, 80, 90, 95, 100]; current: menu.jpegQuality
                 labelFor: function(v) { return qsTr("JPEG quality %1").arg(v) }
                 onPicked: { menu.jpegQuality = value; menu.save("jpegQuality", value) } }
@@ -1114,8 +1121,9 @@ Item {
                 onPicked: { menu.awbMode = value; menu.wbShift = 0; menu.tint = 0
                             menu.save("awbMode", value); menu.save("wbShift", 0); menu.save("tint", 0); menu.applyLive() } }
             MenuColumn { visible: menu.advanced; colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.stackSelected || menu.flashAuto
+                dimmed: menu.stackSelected || menu.flashAuto || menu.imageType === "hdr"
                 dimmedHint: menu.stackSelected ? qsTr("Σ: one long exposure, no bracketing")
+                          : menu.imageType === "hdr" ? qsTr("HDR: one photo from its own frames, no bracketing")
                           : qsTr("Flash: no bracketing")
                 // "0x3", "0x5", "0x7": 3, 5 or 7 frames the same (bracketFields)
                 caption: qsTr("Bracket"); values: ["off", "0x3", "0x5", "0x7", "1", "2", "3"]; current: menu.effBracket

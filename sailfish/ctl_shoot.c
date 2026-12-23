@@ -83,6 +83,15 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
     /* the same-exposure series: 3, 5 or 7 frames (anything else: 3) */
     nx = req->bracket_n == 5 || req->bracket_n == 7 ? req->bracket_n : 3;
     focus_arg(fs, farg, sizeof farg);
+    /* The HDR photo: one line, the engine takes its frames itself. The pair
+     * the viewfinder shows goes along whether automatic or not: it is the
+     * exposure the frames are measured from (none known: the engine's RAW
+     * meter). No focus= : the lens is held where the viewfinder has it. */
+    if (req->hdr) {
+        if (!put(lines[0], &len, "hdr %s", req->name)) return 0;
+        if (ns > 0 && iso > 0 && !put(lines[0], &len, " exp=%.7f iso=%d", ns / 1e9, iso)) return 0;
+        return 1;
+    }
     /* Our JPEG from the YUV stream: one command, the frames merged there.
      * It is ONE photo: a request that carries a bracket is not ours to take
      * (it used to be taken, and its bracket dropped in silence); it goes on
