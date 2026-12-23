@@ -891,7 +891,9 @@ ApplicationWindow {
                 return m
             }
             // Digital zoom (crop region on the preview AND the photo -- the
-            // JPEG; a RAW stays full-frame). Bounded by caps.zoomMax.
+            // JPEG; a RAW stays full-frame). Bounded by caps.zoomMax. Kept
+            // over a restart of the engine, back to 1 on another camera
+            // (onCameraIdChanged).
             property real zoomValue: 1.0
             readonly property real zoomMax: viewfinder.caps.zoomMax > 1 ? viewfinder.caps.zoomMax : 1
             function applyZoom() { if (viewfinder.running) viewfinder.sendCommand("vw zoom " + zoomValue.toFixed(2)) }
@@ -1303,7 +1305,12 @@ ApplicationWindow {
                 // manual focus is not carried, since a distance does not mean
                 // the same on another lens (their calibrations are not
                 // reliable enough), and a fixed lens's saved one is dropped.
+                // It starts without zoom too (patch 0679): the factor chosen
+                // framed the other lens's picture. Set here, before the new
+                // engine asks for it (applyZoom, onRunningChanged).
                 onCameraIdChanged: {
+                    page.zoomHoldEnd()                   // a zoom button still held stops
+                    page.zoomValue = 1.0
                     page.fixedSavedManual = false
                     if (page.flashSaved) page.flashSaved.focusManual = false
                     page.keptDiopters = -1

@@ -14,7 +14,9 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0677)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0679)
+- Changing camera puts the zoom back to 1x (patch 0679): it was carried to the
+  other lens.
 - On the Jolla Phone 2, each camera's white (Settings page) is now applied by
   the camera itself on our JPG (patch 0677). It was put on the finished
   picture, one factor per colour at every level: a coloured veil in the
