@@ -269,7 +269,7 @@ static const conf_key_t k_conf_keys[] = {
         "~/.config/com.rawfish/rawfish-ir/luts/, a .cube or a Hald CLUT .png made\n"
         "in another program (GIMP, darktable, Affinity Photo...), applied to our\n"
         "JPG just before it is compressed; not to the camera's JPEG or the DNG.\n"
-        " \"\" = none. A file that is gone or cannot be read: no filter.\n"
+        "\"\" = none. A file that is gone or cannot be read: no filter.\n"
         "                                              e.g. polaroid.cube      default \"\"\n" },
     { "filters", "filterBleach", "0", "range:0..100",
         "The filter's bleach bypass (the film process that skips the bleach: colours\n"

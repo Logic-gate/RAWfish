@@ -8302,8 +8302,9 @@ IR_API int indraw_wb(int mode, char *out, size_t out_size)
  * last gains shifted -- `shift` percent on the red/blue ratio (positive =
  * warmer image; patch 0645, steps of 5 % before), `tint` percent of green
  * (negative = greener, positive = magenta); a negative value undoes the
- * positive one, as the CLI's colourfix warmth and tint (colourfix.c). shift 0 and tint 0 = back to AWB, colour correction back to the
- * HAL's own (FAST) so its gains apply again. Applied in the ISP, after the
+ * positive one, as the CLI's colourfix warmth and tint (colourfix.c).
+ * shift 0 and tint 0 = back to AWB, colour correction back to the HAL's
+ * own (FAST) so its gains apply again. Applied in the ISP, after the
  * sensor, so preview and JPEG agree and the RAW is untouched. */
 /* The gains of a manual white: `base` (a fixed white, or the AWB's last)
  * shifted by `shift` % on the red/blue ratio (+S: x (1 + S/100), -S: the

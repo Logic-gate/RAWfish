@@ -15,9 +15,10 @@
  *
  * Each camera's white (warmth and tint) is kept under /apps/rawfish-ir/wb:
  * the app lists there the cameras it has opened ("cameras") and seeds each
- * one's values from its device profile the first time; this page edits
- * them, and the app applies them when a camera opens or when it comes back
- * to the front.
+ * one's values from its device profile the first time (and keeps that
+ * default as default_warmth_ID / default_tint_ID, for the reset below);
+ * this page edits them, and the app applies them when a camera opens or
+ * when it comes back to the front.
  */
 import QtQuick 2.6
 import Sailfish.Silica 1.0
@@ -319,6 +320,10 @@ Page {
                     property int warmth: Number(wb.value("warmth_" + camId, 0)) || 0
                     property int tint: Number(wb.value("tint_" + camId, 0)) || 0
                     property bool custom: wb.value("set_" + camId, false) === true
+                    // the device profile's default (written by the app at
+                    // each open of the camera; 0 if it never wrote one)
+                    readonly property int defWarmth: Number(wb.value("default_warmth_" + camId, 0)) || 0
+                    readonly property int defTint: Number(wb.value("default_tint_" + camId, 0)) || 0
                     function signed(v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v) + " %" }
                     BackgroundItem {
                         width: parent.width
@@ -370,10 +375,13 @@ Page {
                         enabled: camBlock.custom
                         // Forgotten: the app takes the device profile's
                         // default again the next time this camera opens.
+                        // The sliders show that default meanwhile (they
+                        // showed 0 at first, and moving one then saved 0
+                        // over the default).
                         onClicked: {
                             wb.setValue("set_" + camBlock.camId, false)
-                            wb.setValue("warmth_" + camBlock.camId, 0); wb.setValue("tint_" + camBlock.camId, 0)
-                            camBlock.warmth = 0; camBlock.tint = 0; camBlock.custom = false
+                            wb.setValue("warmth_" + camBlock.camId, camBlock.defWarmth); wb.setValue("tint_" + camBlock.camId, camBlock.defTint)
+                            camBlock.warmth = camBlock.defWarmth; camBlock.tint = camBlock.defTint; camBlock.custom = false
                             camBlock.open = false
                         }
                     }

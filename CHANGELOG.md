@@ -14,7 +14,12 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, HDR (patches 0636–0665)
+## 0.3.13 (beta) — each camera's white, the plumb level, HDR (patches 0636–0667)
+- A review of 0636–0665 (patch 0667): on the Settings page, "Back to the
+  camera's default" now shows the camera's default warmth and tint (the
+  app keeps the device profile's at each open of the camera): the sliders
+  showed 0, and moving one before the camera opened again saved 0 over
+  the default. Comments and texts tidied.
 - TYPE **HDR** (patch 0665), in place of snap, in simple mode too, on the
   cameras with RAW: one press, the engine's HDR photo (below), one DNG.
   "HDR: hold still" while its frames are taken, then the white flash and

@@ -69,8 +69,10 @@ ApplicationWindow {
     // Each camera's white (Settings > Apps > RAWfish-ir): its warmth and tint,
     // % each, keys warmth_<ID> and tint_<ID>; set_<ID> once they hold a value
     // (seeded from the device profile's default the first time the camera
-    // opens, "wbbase"). cameras: the cameras seen, for the Settings page to
-    // list ([{"id","facing","mm"}], written here as each one opens).
+    // opens, "wbbase"); default_warmth_<ID> and default_tint_<ID>, that
+    // default, kept at each open for the Settings page's reset. cameras: the
+    // cameras seen, for the Settings page to list ([{"id","facing","mm"}],
+    // written here as each one opens).
     ConfigurationGroup {
         id: wbConf
         path: "/apps/rawfish-ir/wb"
@@ -1220,6 +1222,10 @@ ApplicationWindow {
             Connections {
                 target: viewfinder
                 onWbBaseDefault: {
+                    // the profile's default, kept for the Settings page's
+                    // "Back to the camera's default" (it shows these values)
+                    wbConf.setValue("default_warmth_" + camera, warmth)
+                    wbConf.setValue("default_tint_" + camera, tint)
                     if (!wbConf.value("set_" + camera, false)) {
                         wbConf.setValue("warmth_" + camera, warmth)
                         wbConf.setValue("tint_" + camera, tint)
