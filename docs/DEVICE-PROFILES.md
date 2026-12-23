@@ -417,9 +417,10 @@ cause can be looked for and a shipped profile written.
   The JP2's 26 mm has one, measured on four flat fields taken without the
   fix (a grey diffuser in daylight and in lamplight, a white wall, an opal
   plexiglass; 29 Nov 2026): the red centre halved (`strength=50`), the
-  picture warmed to match the 18 mm better (`warmth=30`: +30 % red/blue,
-  red x1.14 and blue x0.88, once the centre's red is gone; 11 until patch
-  0643), and half the vignetting evened out
+  picture warmed and a little magenta added (`warmth=26 tint=2`: +26 %
+  red/blue, red x1.12 and blue x0.89, green / 1.02, once the centre's red
+  is gone; chosen in good indoor light, 23 Dec 2026; `warmth=30` until
+  patch 0681), and half the vignetting evened out
   (`vignette=50 pivot=50`: the light falls to 57 % in the corners, so the
   centre is darkened by 0.2 EV and the corners brightened by 0.2 EV).
 

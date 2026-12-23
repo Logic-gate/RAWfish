@@ -14,7 +14,10 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0679)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0681)
+- The JP2's 26 mm defaults to warmth +26 and tint +2 (patch 0681; it was
+  +30 and 0). A phone where this camera was already opened keeps its value:
+  "Back to the camera's default" on the Settings page takes the new one.
 - Changing camera puts the zoom back to 1x (patch 0679): it was carried to the
   other lens.
 - On the Jolla Phone 2, each camera's white (Settings page) is now applied by
