@@ -118,8 +118,8 @@ static const conf_section_t k_conf_sections[] = {
  * every other value is carried as usual. Tied to the version, so a later
  * version carries them again. "section/key".
  * 0.3.13 (patch 0657): the warmth shift counted in % of the red/blue ratio
- * (it was steps of 5 %), the warmth and tint buttons' steps 2 % by
- * default (fineWarmthStep 1 meant 5 %, now 1 %; fineTintStep was 5); patch
+ * (it was steps of 5 %), the warmth and tint buttons' steps 2 %
+ * and 1 % by default (fineWarmthStep 1 meant 5 %, now 1 %; fineTintStep was 5); patch
  * 0671: filterShown, whose list of before would hide the four new squares. */
 #define CONF_RESET_VERSION "0.3.13"
 static const char *const k_conf_reset_at_version[] = {
@@ -240,20 +240,20 @@ static const conf_key_t k_conf_keys[] = {
         "minutes after the last touch; 0 = the system's own delay. Applied when\n"
         "this file is saved.                         values: 0 to 60   default 5\n" },
     /* [white_balance] */
-    { "white_balance", "wbShift", "0", "range:-100..100",
+    { "white_balance", "wbShift", "0", "range:-600..600",
         "Warmth shift from the white in force, % on the red/blue ratio (+ warmer;\n"
-        "-S undoes +S).                                range -100..100         default 0\n" },
-    { "white_balance", "tint", "0", "range:-100..100",
-        "Tint shift, % of green (- greener, + magenta). range -100..100        default 0\n" },
+        "-S undoes +S).                                range -600..600         default 0\n" },
+    { "white_balance", "tint", "0", "range:-300..300",
+        "Tint shift, % of green (- greener, + magenta). range -300..300        default 0\n" },
     { "white_balance", "wbFixed", "", "re:^([0-9]+(\\.[0-9]+)?(,[0-9]+(\\.[0-9]+)?){3})?$",
         "A white measured on a neutral object (the 2 s press on a readout): gains\n"
-        "\"R,Ge,Go,B\"; \"\" = none. At start it is kept only if \"Tap here to keep the\n"
-        "previous WB\" is tapped.\n"
+        "\"R,Ge,Go,B\"; \"\" = none. At start it is kept unless the countdown\n"
+        "\"Tap to cancel the previous white balance\" is tapped.\n"
         "                                              e.g. 1.8868,1,1,1.4961  default \"\"\n" },
     { "white_balance", "fineWarmthStep", "2", "range:1..10",
         "Size of one press of the warmth button, in % of red/blue. range 1..10 default 2\n" },
-    { "white_balance", "fineTintStep", "2", "range:1..25",
-        "Size of one press of the tint button, in % of green.    range 1..25  default 2\n" },
+    { "white_balance", "fineTintStep", "1", "range:1..25",
+        "Size of one press of the tint button, in % of green.    range 1..25  default 1\n" },
     /* [lens_shading] */
     { "lens_shading", "shadingPivot", "50", "range:0..100",
         "When a measured calibration exists for the phone (one is shipped for the\n"

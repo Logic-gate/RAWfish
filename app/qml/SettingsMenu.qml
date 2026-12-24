@@ -701,7 +701,7 @@ Item {
         zebraTweak = pick("zebraTweak", "0", ["-30", "0", "30"]) * 1
         flash = pick("flash", "off", ["off", "auto", "on", "torch"])
         frameLatencyMs = num("frameLatencyMs", 200, 0, 5000)
-        wbShift = num("wbShift", 0, -100, 100)
+        wbShift = num("wbShift", 0, -wbShiftMax, wbShiftMax)
         wbLoad()
         sigmaPreviewFps = num("sigmaPreviewFps", 10, 1, 30)
         shadingPivot = num("shadingPivot", 50, 0, 100)
@@ -709,11 +709,11 @@ Item {
         shadingMaxGain = num("shadingMaxGain", 5, 1, 8)
         jpgColourFix = num("jpgColourFix", 1, 0, 1) === 1
         fineWarmthStep = num("fineWarmthStep", 2, 1, 10)
-        fineTintStep = num("fineTintStep", 2, 1, 25)
+        fineTintStep = num("fineTintStep", 1, 1, 25)
         hapticShutterMs = num("hapticShutter", 40, 0, 200)
         focusScanWaitMs = num("focusScanWait", 1000, 0, 3000)
         hapticTypeMs = num("hapticType", 20, 0, 100)
-        tint = num("tint", 0, -100, 100)
+        tint = num("tint", 0, -tintMax, tintMax)
         // simple.json: only an object of the expected shape is taken; any
         // other content keeps the defaults (a typo must not break the mode).
         var j = viewfinder.readJsonFile(viewfinder.configDir + "/simple.json")
@@ -731,7 +731,7 @@ Item {
     function save(key, value) { viewfinder.setSetting(key, value) }
     // Fine white balance from the deck (the small + / - around the shutter):
     // warmth by a step in % of the red/blue ratio, tint by a step in % of
-    // green (2 % each by default; patch 0645, the warmth's was 5 %).
+    // green (2 % and 1 % by default; the warmth's was 5 % before patch 0645).
     // Step sizes, from the .conf (hand-edited there, not in the menu):
     // fineWarmthStep and fineTintStep, in %.
     // ---- The measured white (a long press on the kelvin or tint readout) ----
@@ -749,7 +749,7 @@ Item {
     //    automatic white ("wb offset"): a deliberate colour (a white measured
     //    on a coloured card) follows to every camera, approximately (each
     //    camera's automatic white leans its own way).
-    // Kept across restarts (the app asks at start whether to keep them).
+    // Kept across restarts (the app offers at start to delete them).
     // Before 0.3.8 one measured white ("wbFixed") was kept for all cameras;
     // it was measured on RAW, which only camera 0 had: it becomes camera
     // 0's (wbLoad).
@@ -793,8 +793,8 @@ Item {
         applyLive()
     }
     // Not on the camera's automatic white: a measured white (here or carried),
-    // a shift or tint, or a preset mode. The start-up banner offers to keep it
-    // or drop it all.
+    // a shift or tint, or a preset mode. The countdown at start offers to
+    // drop it all.
     readonly property bool wbManualAny: wbFixed !== "" || wbOffsetHere || wbShift !== 0 || tint !== 0 || awbMode !== 1
     // Back to automatic drops EVERY camera's measured white and the offset:
     // one gesture, the automatic white everywhere.
@@ -825,7 +825,7 @@ Item {
     // camera's device profile says what to correct, colourfix.h): on by default.
     property bool jpgColourFix: true
     property int fineWarmthStep: 2
-    property int fineTintStep: 2
+    property int fineTintStep: 1
     // Vibrations (rawfish-ir.conf): their length in milliseconds, 0 = none.
     // At the release, and at a change of type (a very short tick).
     property int hapticShutterMs: 40
@@ -838,8 +838,26 @@ Item {
     function applyShift() { if (viewfinder && viewfinder.running && advanced) viewfinder.sendCommand("wb shift=" + wbShift + " tint=" + tint) }
     function resetWarmth() { wbShift = 0; save("wbShift", 0); applyShift() }
     function resetTint() { tint = 0; save("tint", 0); applyShift() }
-    function stepWarmth(d) { wbShift = Math.max(-100, Math.min(100, wbShift + d * fineWarmthStep)); save("wbShift", wbShift); applyShift() }
-    function stepTint(d) { tint = Math.max(-100, Math.min(100, tint + d * fineTintStep)); save("tint", tint); applyShift() }
+    // How far they go (patch 0683; 100 and 100 since patch 0645): red/blue
+    // x 7 or / 7, the 20 steps of 5 % on each of before, and green x 4 or
+    // / 4. The engine's limits too (wb_apply).
+    readonly property int wbShiftMax: 600
+    readonly property int tintMax: 300
+    // One step, or several at once while a button is held: `held` leaves the
+    // value unsaved (saveShift, at the release).
+    function stepWarmth(d, held) {
+        var v = Math.max(-wbShiftMax, Math.min(wbShiftMax, wbShift + d * fineWarmthStep))
+        if (v === wbShift) return false              // at the end
+        wbShift = v; if (!held) save("wbShift", v)
+        applyShift(); return true
+    }
+    function stepTint(d, held) {
+        var v = Math.max(-tintMax, Math.min(tintMax, tint + d * fineTintStep))
+        if (v === tint) return false
+        tint = v; if (!held) save("tint", v)
+        applyShift(); return true
+    }
+    function saveShift() { save("wbShift", wbShift); save("tint", tint) }
     // The noise and edge options a HAL JPEG / burst command carries.
     function photoProcessing() {
         return " " + halNoise + " " + edgeModes[edgeIndex]

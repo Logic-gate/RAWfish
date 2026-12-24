@@ -143,7 +143,7 @@ AF caught searching until its search ends (at most `focusScanWait`, then a
 | `ev STEPS` | the HAL's compensation steps (`caps` ev_min..ev_max, step ev_step) |
 | `preview NOISE EDGE` | the noise / edge mode names above, for the **viewfinder only**: a photo uses the modes given with its own command, or the camera's still-capture defaults |
 | `wb MODE` | `auto` `incandescent` `fluorescent` `warm_fluorescent` `daylight` `cloudy` `twilight` `shade`, if listed |
-| `wb shift=S [tint=T]` | S -100..100 (% on the red/blue ratio, + warmer; 5 % steps before patch 0645), T -100..100 (% of green, + magenta); a negative value undoes the positive one; `shift=0 tint=0` = back to AWB |
+| `wb shift=S [tint=T]` | S -600..600 (% on the red/blue ratio, + warmer; 5 % steps before patch 0645), T -300..300 (% of green, + magenta); a negative value undoes the positive one; `shift=0 tint=0` = back to AWB |
 | `flash off\|auto\|on\|torch` | only if the camera has a flash (`caps` flash=1); auto/on in automatic exposure add a pre-flash precapture (~0.5-1 s); with a manual exposure (or a pair the app holds) "on" fires a single flash and "auto" does not fire (an automatic flash needs the camera's metering) |
 | `scene off` / `scene N` | a Camera2 scene number the camera lists (`caps` scene_modes) |
 | `zoom FACTOR` | 1..the camera's maximum (clamped); the RAW stays full frame |

@@ -1396,7 +1396,7 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     </message>
     <message>
         <location line="+24"/>
-        <source>Tap here to keep the previous WB</source>
+        <source>Tap to cancel the previous white balance</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

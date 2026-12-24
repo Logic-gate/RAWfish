@@ -146,6 +146,20 @@ ApplicationWindow {
             // under the viewfinder in portrait, to its right in landscape).
             allowedOrientations: Orientation.All
 
+            // At start, a white balance left on last time (measured, or
+            // shifted with the + and -) is in force again: the system's
+            // remorse countdown says so, across the top. Tapped: cancelled,
+            // back to the automatic white. Run out: it stays.
+            RemorsePopup {
+                id: wbKeptRemorse
+                z: 1000                                  // above the deck and the menus
+                onCanceled: settingsMenu.resetWbAll()
+            }
+            function wbKeptOffer() {
+                if (settingsMenu.wbManualAny && settingsMenu.advanced)
+                    wbKeptRemorse.execute(qsTr("Tap to cancel the previous white balance"), function() {}, 5000)
+            }
+
             function screenRotation() {
                 switch (page.orientation) {
                 case Orientation.Portrait:          return 0
@@ -546,6 +560,28 @@ ApplicationWindow {
                 page.fineShown = what
                 fineTimer.interval = 2000; fineTimer.restart()
             }
+            // A warmth or tint button held: the value runs, one step every
+            // tenth of a second at first, then 2, 5 and 10 at a time (from 0
+            // to an end in about 6 s). Saved once, when it stops.
+            property string wbHoldWhat: ""              // "warmth", "tint", "" not held
+            property int wbHoldDir: 0
+            property double wbHoldStart: 0
+            function wbHoldBegin(what, dir) { wbHoldWhat = what; wbHoldDir = dir; wbHoldStart = Date.now(); wbHoldTimer.start() }
+            function wbHoldEnd() {
+                if (wbHoldWhat === "") return
+                wbHoldTimer.stop(); wbHoldWhat = ""
+                settingsMenu.saveShift()
+            }
+            Timer {
+                id: wbHoldTimer
+                interval: 100; repeat: true
+                onTriggered: {
+                    var t = (Date.now() - page.wbHoldStart) / 1000
+                    var d = page.wbHoldDir * (t < 1 ? 1 : t < 2 ? 2 : t < 4 ? 5 : 10)
+                    var on = page.wbHoldWhat === "warmth" ? settingsMenu.stepWarmth(d, true) : settingsMenu.stepTint(d, true)
+                    if (!on) page.wbHoldEnd()            // at an end
+                }
+            }
             // fineText is a step ("+5%") or, with pickMessage, a message of its own
             // ("measuring…", "WB set", "auto", "reset") shown in place of the offset.
             property bool pickMessage: false
@@ -737,7 +773,7 @@ ApplicationWindow {
                     if (viewfinder.caps.focalEq !== undefined) page.restoreAtCaps()   // the caps come before the first frame
                     if (orientLoader.item && orientLoader.item.valid) viewfinder.sendCommand("orient " + orientLoader.item.degrees)
                     if (!page.wbKeptOffered) {
-                        page.wbKeptOffered = true; wbKeptBanner.offer(); startManualTimer.start()
+                        page.wbKeptOffered = true; page.wbKeptOffer(); startManualTimer.start()
                         viewfinder.installExamples()          // the commented reference files, refreshed
                     }
                 }
@@ -1310,6 +1346,7 @@ ApplicationWindow {
                 // engine asks for it (applyZoom, onRunningChanged).
                 onCameraIdChanged: {
                     page.zoomHoldEnd()                   // a zoom button still held stops
+                    page.wbHoldEnd()                     // and a white balance one
                     page.zoomValue = 1.0
                     page.fixedSavedManual = false
                     if (page.flashSaved) page.flashSaved.focusManual = false
@@ -2322,48 +2359,6 @@ ApplicationWindow {
                         style: Text.Outline; styleColor: "black"
                     }
                 }
-                // At start, a white balance measured last time is applied for a
-                // few seconds with a button to keep it; without a click it goes
-                // and the automatic white balance is back (a forgotten measured
-                // white would colour every later photo).
-                Rectangle {
-                    id: wbKeptBanner
-                    property bool shown: false
-                    property real remaining: 1.0               // the countdown, 1 -> 0
-                    readonly property int countdownMs: 6000
-                    anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.paddingLarge }
-                    visible: shown && settingsMenu.wbManualAny
-                    width: wbKeptLabel.width + 2 * Theme.paddingLarge; height: wbKeptLabel.height + Theme.paddingLarge
-                    radius: Theme.paddingSmall; color: Qt.rgba(0, 0, 0, 0.6)
-                    border.color: "#80d8ff"; border.width: 1
-                    Label {
-                        id: wbKeptLabel
-                        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.paddingSmall }
-                        text: qsTr("Tap here to keep the previous WB")
-                        color: "#80d8ff"; font.pixelSize: Theme.fontSizeSmall
-                    }
-                    Rectangle {                                 // the bar empties as time runs out
-                        anchors { left: parent.left; bottom: parent.bottom; margins: 2 }
-                        height: Math.max(2, Math.round(Theme.paddingSmall / 2))
-                        width: (parent.width - 4) * wbKeptBanner.remaining
-                        color: "#80d8ff"
-                    }
-                    MouseArea { anchors.fill: parent; onClicked: { wbKeptTimer.stop(); wbKeptBanner.shown = false } }
-                    Timer {
-                        id: wbKeptTimer
-                        interval: 50; repeat: true
-                        property double startMs: 0
-                        onTriggered: {
-                            wbKeptBanner.remaining = Math.max(0, 1 - (Date.now() - startMs) / wbKeptBanner.countdownMs)
-                            if (wbKeptBanner.remaining <= 0) { stop(); wbKeptBanner.shown = false; settingsMenu.resetWbAll() }
-                        }
-                    }
-                    function offer() {
-                        if (!settingsMenu.wbManualAny || !settingsMenu.advanced) return
-                        remaining = 1.0; shown = true; wbKeptTimer.startMs = Date.now(); wbKeptTimer.start()
-                    }
-                }
-
                 // A stack in progress: the preview is paused by the engine, so
                 // show black (nothing stale, and an OLED saves power) with the
                 // progress and an abort button; abort keeps the frames so far.
@@ -2933,10 +2928,11 @@ ApplicationWindow {
                                         // second tap of a pair; zoomTap tells a double tap itself)
                                         onClicked: index === 0 ? page.fineWb("warmth", +1) : index === 2 ? page.fineWb("tint", +1)
                                                    : page.zoomTap(+1)
-                                        // held: a progressive zoom in (see zoomHoldBegin)
-                                        onPressAndHold: if (index === 1) page.zoomHoldBegin(+1)
-                                        onReleased: if (index === 1) page.zoomHoldEnd()
-                                        onCanceled: if (index === 1) page.zoomHoldEnd()
+                                        // held: a progressive zoom in (see zoomHoldBegin), or the
+                                        // warmth or tint runs (wbHoldBegin)
+                                        onPressAndHold: if (index === 1) page.zoomHoldBegin(+1); else page.wbHoldBegin(index === 0 ? "warmth" : "tint", +1)
+                                        onReleased: { if (index === 1) page.zoomHoldEnd(); else page.wbHoldEnd() }
+                                        onCanceled: { if (index === 1) page.zoomHoldEnd(); else page.wbHoldEnd() }
                                         // the colour says what it does: warm, neutral (zoom), magenta
                                         Label { anchors.centerIn: parent; text: "+"
                                                 font.pixelSize: Theme.fontSizeLarge
@@ -3030,9 +3026,9 @@ ApplicationWindow {
                                         onClicked: index === 0 ? page.fineWb("warmth", -1) : index === 2 ? page.fineWb("tint", -1)
                                                    : page.zoomTap(-1)
                                         // held: a progressive zoom out
-                                        onPressAndHold: if (index === 1) page.zoomHoldBegin(-1)
-                                        onReleased: if (index === 1) page.zoomHoldEnd()
-                                        onCanceled: if (index === 1) page.zoomHoldEnd()
+                                        onPressAndHold: if (index === 1) page.zoomHoldBegin(-1); else page.wbHoldBegin(index === 0 ? "warmth" : "tint", -1)
+                                        onReleased: { if (index === 1) page.zoomHoldEnd(); else page.wbHoldEnd() }
+                                        onCanceled: { if (index === 1) page.zoomHoldEnd(); else page.wbHoldEnd() }
                                         // cool, neutral (zoom), green
                                         Label { anchors.centerIn: parent; text: "−"
                                                 font.pixelSize: Theme.fontSizeLarge

@@ -599,9 +599,10 @@ darkness (green under 3 % of the range), and keeps gains making that white
 neutral (green 1) as the base of the manual white balance, with the AWB's
 last colour transform. The menu's shift and tint reset and apply on top; the
 AWB mode waits. The gains are saved (`wbFixed` in rawfish-ir.conf) and re-applied
-at start with a button "Tap here to keep the previous WB" and a 6 s bar: without a
-click the AWB comes back (0.47.21: a forgotten measured white would colour
-every later photo). A double tap on a readout returns to the AWB. Files say
+at start, with the system's remorse countdown "Tap to cancel the
+previous white balance" (5 s):
+a tap cancels it, the AWB is back; without one the white stays (until patch 0683 it was the
+other way round). A double tap on a readout returns to the AWB. Files say
 what was applied (0.47.21): the DNG's AsShotNeutral is the inverse of the
 applied gains whenever the white is manual (the HAL's NEUTRAL_COLOR_POINT
 stays its own estimate), and EXIF WhiteBalance is 1 (manual) in the JPEG and

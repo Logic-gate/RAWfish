@@ -8503,8 +8503,8 @@ static int wb_apply(int shift, int tint, char *out, size_t out_size)
     if (g.raw_request) all[n++] = g.raw_request;
     if (g.meter_request) all[n++] = g.meter_request;
     add_yuv_requests(all, &n);                   /* our JPG: the same white (add_yuv_requests) */
-    if (shift < -100 || shift > 100 || tint < -100 || tint > 100)
-        return fail(out, out_size, IR_EARG, "wb", "shift -100..100, tint -100..100", shift);
+    if (shift < -600 || shift > 600 || tint < -300 || tint > 300)          /* red/blue x 7 or / 7, green x 4 or / 4 */
+        return fail(out, out_size, IR_EARG, "wb", "shift -600..600, tint -300..300", shift);
     if (shift == 0 && tint == 0 && !g.wb_fixed && !g.wb_offset_on) {  /* back to the HAL's AWB     */
         pthread_mutex_lock(&g.lock);
         g.wb_shift = 0; g.wb_tint = 0;

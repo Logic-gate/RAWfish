@@ -1402,8 +1402,8 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
     </message>
     <message>
         <location line="+24" />
-        <source>Tap here to keep the previous WB</source>
-        <translation>Toucher ici pour garder la BB précédente</translation>
+        <source>Tap to cancel the previous white balance</source>
+        <translation>Toucher pour annuler la balance des blancs précédente</translation>
     </message>
     <message>
         <location line="+47" />

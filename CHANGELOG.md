@@ -14,7 +14,19 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0681)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0683)
+- The JP2's two rear cameras get matching default whites (patch 0683): warmth
+  +18 and tint +4 for the 26 mm (it was +26 and +2), -4 and +4 for the 18 mm
+  (it had none). Settings shows them on the sliders; at 0 and 0 the picture
+  has the camera's own white. "Back to the camera's default" takes them on a
+  phone where the cameras were already opened.
+- At start, the previous white balance (measured, or the + and - buttons'
+  warmth and tint) now stays, unless one taps the system's countdown "Tap to
+  cancel the previous white balance", which brings the automatic one back (patch 0683). It went,
+  unless one tapped a button to keep it.
+- The warmth and tint buttons go further again (patch 0683): red/blue x7 or /7,
+  as before the steps in percent (it was x2), and green x4 or /4. Holding one
+  makes its value run, faster and faster. The tint's step is 1 % by default.
 - The JP2's 26 mm defaults to warmth +26 and tint +2 (patch 0681; it was
   +30 and 0). A phone where this camera was already opened keeps its value:
   "Back to the camera's default" on the Settings page takes the new one.
