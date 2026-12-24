@@ -426,12 +426,13 @@ cause can be looked for and a shipped profile written.
   The JP2's 26 mm has one, measured on four flat fields taken without the
   fix (a grey diffuser in daylight and in lamplight, a white wall, an opal
   plexiglass; 29 Nov 2026): the red centre halved (`strength=50`), the
-  picture warmed and a little magenta added (`warmth=18 tint=4`:
-  red x1.09, blue x0.92, green / 1.04; chosen by eye under a warm lamp,
-  23 Dec 2026; `warmth=26 tint=2` until patch 0683), and half the vignetting evened out
+  picture warmed and a little magenta added (`warmth=18 tint=2`:
+  red x1.09, blue x0.92, green / 1.02; the warmth chosen by eye under a
+  warm lamp, 23 Dec 2026; `tint=4` until patch 0687: a white wall came out
+  magenta in daylight indoors; `warmth=26 tint=2` until patch 0683), and half the vignetting evened out
   (`vignette=50 pivot=50`: the light falls to 57 % in the corners, so the
   centre is darkened by 0.2 EV and the corners brightened by 0.2 EV).
-  The 18 mm has a white only (`warmth=-4 tint=4`), so that the two cameras
+  The 18 mm has a white only (`warmth=-4 tint=2`), so that the two cameras
   match: without a white, neutral places of the same scene came out redder
   against blue, usually by a third to a half, on the 18 mm, under warm lamps and
   outdoors alike (nine daylight pairs and seven lamps, 23 and 24 Dec 2026;
