@@ -14,7 +14,18 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0715)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0717)
+- HDR (patch 0717): a new column of the camera's menu, on the cameras with RAW, in
+  simple mode too. One press takes six RAW frames, five short for the bright
+  parts and one longer for the dark ones, aligned and merged pixel by pixel,
+  what moved being left out; a JPG developed from them, a DNG, or both. Off at
+  each start of the app. `hdrShadows`, `hdrContrast` and `hdrColour` in
+  rawfish-ir.conf set the JPG's look, `hdrMenu=0` hides the column (an earlier
+  build of 0.3.13 wrote that 0 itself: set it to 1 by hand). Tried on the
+  Jolla Phone 2; not yet on the Xperia XA2.
+- The JP2's 26 mm defaults to a warmth of +20 (patch 0717; it was +18). A phone
+  where this camera was already opened keeps its value: "Back to the camera's
+  default" on the Settings page takes the new one.
 - The Rolapoid's picture lies under a clear film (patch 0715): it has buckled a
   little and reflects the light in soft straight streaks, it is finely
   scratched, and about one photo in eight has a fold across a corner, on the

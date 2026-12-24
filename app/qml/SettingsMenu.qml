@@ -438,12 +438,11 @@ Item {
     property bool galleryDiscovered: false         // the gallery reached once
     property bool filtersDiscovered: false         // the filters' panel opened once
     // The HDR column (on / off), for either type: a JPG or a DNG from several
-    // RAW frames merged (android/hdrmerge.h, hdrrender.h). Hidden unless
-    // rawfish-ir.conf says hdrMenu=1 (unfinished; not in the user
-    // documentation on purpose). Not kept between starts, as TYPE. hdrOn: in
+    // RAW frames merged (android/hdrmerge.h, hdrrender.h). rawfish-ir.conf's
+    // hdrMenu=0 hides it. Not kept between starts, as TYPE. hdrOn: in
     // force, i.e. this camera has RAW and no Σ speed is chosen (a stack is
     // one long exposure).
-    property bool hdrMenu: false
+    property bool hdrMenu: true
     property bool hdrChosen: false
     // Its JPG's look, from rawfish-ir.conf only: the engine's command, sent
     // before each HDR photo (rawfish-ir.qml, shoot).
@@ -701,7 +700,7 @@ Item {
         bracket = pick("bracket", "off", ["off", "0x3", "0x5", "0x7", "1", "2", "3", "0"])
         if (bracket === "0") bracket = "0x3"           // its name until 0.3.11-551
         jpgLoad()                                  // our JPG's processing: this camera's (per camera)
-        hdrMenu = num("hdrMenu", 0, 0, 1) === 1
+        hdrMenu = num("hdrMenu", 1, 0, 1) === 1
         hdrShadows = num("hdrShadows", 50, 0, 100)
         hdrContrast = num("hdrContrast", 15, 0, 100)
         hdrColour = num("hdrColour", 30, 0, 100)

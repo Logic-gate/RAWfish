@@ -71,6 +71,10 @@ seconds (`0.008`, `0.5`, `4`).
 | | `q=Q`, noise and edge modes | as for `jpeg` |
 | | `exp=SEC iso=N` | default: the live automatic pair, frozen for the burst |
 | | | JPEG only; one capture call, frames back to back at the sensor's pace; no flash; files `NAME_..._HHMMSS_mmm.jpg`, the first one's too (their timestamps one millisecond apart) |
+| `hdr NAME` | `exp=SEC iso=N`: the exposure the frames are measured from | default: the RAW meter's last one; needs `raw=` |
+| | | the HDR photo as one DNG: a metering frame, then five short frames that keep the bright parts (1/10 s at most) and one long for the shadows (six short when the scene does not need it), aligned and merged (`android/hdrmerge.h`); `BaselineExposure` brings it to the viewfinder's brightness |
+| `yuv NAME hdr=1` | `dng=1`: the merged DNG too; the other options of `yuv` but `n=`, `ev=` | the same photo developed into our JPG (`android/hdrrender.h`) |
+| `hdrlook SHADOWS CONTRAST COLOUR` | 0..100 each | the look of the HDR JPGs that follow; 50 15 30 |
 | `noiseprofile FILE.json [sub=T]` | sweeps the ISOs and writes a darktable noise profile | developer tool |
 
 Diagnostic variants for `jpeg` / `raw`: `preview=pause` (stop the preview
@@ -188,6 +192,8 @@ a 64-bin RGB histogram of the frame just sent, at most every 100 ms),
 `captured`, `written` (with the lens fix on, a camera JPEG's only once the
 CLI has corrected it), `lensfix state=... any= default=` (the lens fix,
 `LENS-DISTORTION.md`), `stack_start n=` (a stack began), `progress`, `stack_done`,
+`hdr_start n= long=` and `hdr_captured frames= ms=` (the HDR photo's frames: their
+number, then all taken),
 with the detailed log (`checks on`) `vfpace fps= lat_ms= ours_ms=` (every
 2 s: frames per second, a frame's age when received, our time per frame) --
 written to the log by the controller, not passed on --, and `fcrop
@@ -246,7 +252,7 @@ as events.
 | `vw tap U V` | a tap at a display-window point: the controller maps it to the viewfinder frame and runs the focus sequence (as `fc ref`) |
 | `vw clear` / `vw state` | the reference point forgotten / the state once |
 
-| `sh name=N type=jpg\|raw q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 denoise_sigma=D [dng=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw), run as if typed; the self-timer is the interface's |
+| `sh name=N type=jpg\|raw\|yuv [hdr=1] q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 denoise_sigma=D [dng=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw; `hdr=1`: the HDR photo, `hdr` in raw, `yuv ... hdr=1` with type yuv), run as if typed; the self-timer is the interface's |
 
 Event: `vwstate zoom= loupe= view=x,y,w,h ref=has,u,v` -- the view window to
 show (array-normalised) and the reference point in display-window

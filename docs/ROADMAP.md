@@ -291,6 +291,9 @@ Steps, each falling back on the previous one where it does not work:
 
 
 ### A hand-held RAW merge
+(The HDR photo does this for its six frames: `android/hdrmerge.h`, whose
+alignment and merge can serve here. What follows is the same for a Σ.)
+
 Σ adds its sub-frames as they are, without aligning them: it needs a
 tripod, and whatever moves leaves a trail. A RAW merge would take a burst
 of short RAW16 frames, align each part of each frame on a reference frame

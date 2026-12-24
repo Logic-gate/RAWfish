@@ -133,9 +133,9 @@ tried (no setprop under /usr/libexec/droid-hybris/system/bin).
 The probe's `0x80030003: [0, 1]` is most likely the stagger modes list.
 
 Conclusion: the HAL's HDR is not reachable from Camera2 on this phone
-with what we know. Not to be retried blindly. An HDR of RAWfish-ir's own
-(bracketed RAWs merged in linear space, on the stacking code) is a
-possible chantier, a different one. Remove the HDR entries from the
+with what we know. Not to be retried blindly. RAWfish-ir has an HDR
+of its own since (December 2026: RAW frames aligned and merged,
+`android/hdrmerge.h`; docs/USER-GUIDE.md). Remove the HDR entries from the
 override after testing: they do nothing.
 
 ### Burst frame spacing by SENSOR_FRAME_DURATION: ignored (26 Oct 2026)
