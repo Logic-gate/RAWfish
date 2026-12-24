@@ -38,7 +38,7 @@
 #include "lensfix.h"   /* the lens distortion correction of the photos */
 #include "lut3d.h"     /* the filter's colour table (LUT), on our JPG */
 #include "adjust.h"    /* haze removal, contrast, vibrance, saturation (patch 0671) */
-#include "rolapoid_photo.h"
+#include "rolapoid_photo.h"  /* the photo as an old instant one, in its card (patch 0695) */
 #include "looks.h"     /* the filter's effects in one pass: LUT, bleach bypass, vignette, ... */
 #include "colourfix.h" /* the colour shading fix of our JPG (the device profile's jpg_colour_fix) */
 #include "../android/exifwrite.h"  /* the Exif of our JPG                   */
@@ -2617,9 +2617,8 @@ static int jpg_default_csv(const char *id, char *csv, size_t n)
  * A 3D colour lookup table (lut3d.h), made in another program and exported
  * as a .cube file, applied to our JPG just before it is compressed, at a
  * strength of 0 to 100 %. Our JPG only: not the camera's own JPEG, not a
- * DNG. The app sends the table
- * chosen (a Hald CLUT PNG converted to .cube by the app first) with its
- * name, which goes into the photo's description and, with the detailed
+ * DNG. The app sends the table chosen (a Hald CLUT PNG converted to .cube
+ * by the app first) with its name, which goes into the photo's description and, with the detailed
  * log, into its file name. Kept until changed or "lut off". */
 static lut3d_t g_lut;                         /* the table in force (rgb NULL: none) */
 static int g_lut_strength = 100;              /* 0..100 %                        */

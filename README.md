@@ -326,8 +326,8 @@ printf 'exposure exp=0.008 iso=400\nev 2\nmeter on rate=5\nexposure auto\nmeter 
   white balance of the preview and the JPEG (the RAW stays linear). caps lists `awb_modes`
   (Camera2 values) and `jpeg_sizes` (every listed JPEG size, for the resolution/format menu).
 - `wb shift=S [tint=T]` sets a manual white balance as a shift from the HAL's AWB: AWB off, the
-  AWB's last transform and gains with red/blue moved by 5 % per step (S -20..20, + = warmer) and
-  the greens by the tint (T percent, + = magenta); `shift=0 tint=0` returns to AWB (colour
+  AWB's last transform and gains with the red/blue ratio moved by S % (-600..600, + = warmer) and
+  the greens by the tint (T %, -300..300, + = magenta); `shift=0 tint=0` returns to AWB (colour
   correction back to the HAL's). Applied in the ISP: preview and JPEG agree, the RAW is untouched.
 - `burst NAME [n=2..8]` takes JPEGs back to back in one capture call (fixed exposure: the given pair,
   or the live automatic one frozen); `flash off|auto|on|torch` drives the flash (`docs/ENGINE.md`).

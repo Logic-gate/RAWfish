@@ -339,8 +339,8 @@ applied. The buttons are coloured by what they do (orange / blue for the
 warmth, magenta / green for the tint, white for the zoom); a readout is
 coloured while its shift is not zero and a double tap on it resets that
 shift. The step sizes are hand-edited in rawfish-ir.conf (fineWarmthStep in
-% of the red/blue ratio, fineTintStep in % of green; 2 % each since patch
-0645, the warmth's was 5 %): a preference, not a menu item. Each camera's
+% of the red/blue ratio, fineTintStep in % of green; 2 and 1 by
+default): a preference, not a menu item. Each camera's
 own white (warmth and tint, Settings > Apps > RAWfish-ir; dconf
 /apps/rawfish-ir/wb, seeded from the device profile at the camera's first
 open, "wbbase") is applied by the engine on our JPG, the viewfinder and the

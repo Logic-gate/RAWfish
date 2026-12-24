@@ -14,7 +14,11 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0695)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0697)
+- Documentation brought up to date after a review of the version (patch 0697):
+  the ranges of `wb shift= tint=` (README), the filters' arrow and the name
+  of the settings' reference, `rawfish-ir.conf.readme` (user guide), the tint
+  button's step (UI notes). Nothing changes in the app.
 - A new filter, Rolapoid (patch 0695): the photo as an old instant one, square,
   in its card, with blue milky blacks, cream whites, a soft lens and a
   development a little uneven, never twice the same. In the viewfinder: the
@@ -64,8 +68,9 @@ repository). Newest first.
   a photo with the flash) gets the white afterwards as before, but each
   level with the strength the tone curve calls for. The red centre, the
   vignetting and the viewfinder use the same better-dosed correction. The
-  `yuv` reply says who did it (`white_by`, `white`). To be confirmed on the
-  phone: whether its cameras follow. On the other phones, where it has not
+  `yuv` reply says who did it (`white_by`, `white`). The two rear
+  cameras were seen to follow; the front one was not measured.
+  On the other phones, where it has not
   been tried, the camera is asked for nothing (the device profile's
   `photo_white_in_camera`) and only the better-dosed correction is new.
 - Each camera's white on the Settings page (patch 0675): reported as not
