@@ -395,6 +395,9 @@ JPG + DNG, the DNG is as always. Applied last, over any other effect.
 - a dark line of about a tenth of a millimetre between the picture and the
   card, as on the scans: by chance, another width and strength on each side,
   a thin shadow beside it, the corners square or a little rounded;
+- a wider, softer shadow along two sides that meet, as the card throws on a
+  picture set in it, the light coming from one corner: another one, another
+  strength for each photo;
 - no two alike: each photo moves these values a little, by chance.
 
 It and the Super 8 film each have their frame, so one turned on turns the
@@ -425,7 +428,7 @@ back to the front.
 | `dark_corners` | 45 | |
 | `unevenness` | 50 | clouds, paler edges, mottle (photo only) |
 | `frame_colour` | `#DDD9CD` | the card's colour, given to a real card's paper |
-| `dark_edge` | 50 | the thin dark line between the picture and the card, another for each photo; 0: none |
+| `dark_edge` | 50 | the dark line between the picture and the card, and the card's shadow on the picture; another for each photo; 0: none |
 | `variation` | 20 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
 | `size` | 2000 | the picture's side in pixels, without the card, 800 to 3000; never more than the photo has |
 
@@ -436,7 +439,8 @@ the default one back.
 **The cards.** Those shipped (`/usr/share/rawfish-ir/rolapoid/`) are the
 paper alone of nine scans of instant photos (`CREDITS.md`), the picture taken
 out, brought to one shape and to grey, the paper's relief made three times
-stronger; `frame_colour` colours them. Without
+stronger, its shading never darker towards the picture (that would lift the
+picture off the card); `frame_colour` colours them. Without
 them, the card is that plain colour.
 
 **One's own cards.** Scans put in the folder `rolapoid/`, beside the file, are

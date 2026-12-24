@@ -14,7 +14,12 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0709)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0711)
+- The Rolapoid's picture looks set in its card (patch 0711): the card throws a
+  soft shadow on it along two sides that meet, another corner, strength and
+  width for each photo (`dark_edge` sets it with the dark line); and the cards
+  whose paper darkened towards the picture, as if it lay on top, are shaded the
+  other way.
 - Build: the app did not compile in the SDK since patch 0707, a header's folder
   missing in `app/cardplace.h` (patch 0709).
 - The Rolapoid's card is seen whole in the viewfinder, upright as in the

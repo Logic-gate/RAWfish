@@ -32,7 +32,10 @@ static float rnd_normal(uint32_t *s)                     /* mean 0, standard dev
  * Between the picture and the card, the scans show a dark line of about a
  * tenth of a millimetre, never the same: another width and another strength on
  * each side, now and then hardly there, a nick here and there; the card's thin
- * shadow beside it; corners square on some, rounded on others. All of it is
+ * shadow beside it; corners square on some, rounded on others. Over that
+ * (patch 0711), a wider and softer shadow along two sides that meet, as the
+ * card throws it on a picture set in it, the light coming from one corner:
+ * which one, how strong, how wide, again by chance. All of it is
  * drawn by chance for each photo. In pixels of the new photo. */
 #define EDGE_KNOTS 160
 typedef struct {
@@ -40,12 +43,16 @@ typedef struct {
     float dark[EDGE_KNOTS + 1];  /* the line's strength along it, 0..1         */
     float wide, soft;            /* the line's width, and how it ends          */
     float shadow, fade;          /* the shadow's strength, and how far it goes */
+    float cast, far;             /* the card's own, on the two sides towards the light: 0 on the others */
+    float wave[EDGE_KNOTS + 1];  /* and how it varies along the side, about 1  */
 } side_t;
 typedef struct { side_t s[4]; float radius, reach; } edge_t;    /* left, right, top, bottom; nothing is drawn beyond reach */
 static void edge_make(edge_t *e, int strength, float mm, uint32_t *seed)
 {
     const float amount = (float)strength / 50.0f;
     const float photo = 0.55f + 0.45f * rnd(seed);       /* a photo's own share, over the sides' */
+    /* the corner the light comes from: 0 or 1, left or right; 2 or 3, top or bottom */
+    const int lx = rnd(seed) < 0.5f ? 0 : 1, ly = rnd(seed) < 0.5f ? 2 : 3;
     int i, k;
     e->radius = rnd(seed) < 0.5f ? 0 : (0.15f + 0.45f * rnd(seed)) * mm;
     e->reach = e->radius;
@@ -54,13 +61,18 @@ static void edge_make(edge_t *e, int strength, float mm, uint32_t *seed)
         const float a = rnd(seed), b = rnd(seed), lean = (rnd(seed) - 0.5f) * 0.10f * mm;
         const float dark = fminf(amount * photo * (0.08f + 1.05f * a), 1.0f);
         const float rag = (0.003f + 0.010f * b * b) * mm;
-        float slow = rnd_normal(seed), nick = 0, far;
+        const float c = rnd(seed), f = rnd(seed);
+        float slow = rnd_normal(seed), nick = 0, wave = rnd_normal(seed), far;
         s->wide = (0.03f + 0.11f * rnd(seed)) * mm * (0.6f + 0.4f * amount);
         s->soft = (0.03f + 0.04f * rnd(seed)) * mm;
         s->shadow = fminf(0.30f * amount * rnd(seed), 0.6f);
         s->fade = (0.10f + 0.25f * rnd(seed)) * mm;
+        s->cast = i == lx || i == ly ? fminf((0.20f + 0.25f * c) * amount, 0.7f) : 0;
+        s->far = (0.45f + 0.75f * f) * mm;
         for (k = 0; k <= EDGE_KNOTS; ++k) {
             float v;
+            wave = 0.97f * wave + 0.243f * rnd_normal(seed);
+            s->wave[k] = fmaxf(0.4f, fminf(1 + 0.22f * wave, 1.6f));
             slow = 0.95f * slow + 0.31f * rnd_normal(seed);
             /* a nick now and then, where the card was cut less clean */
             nick = rnd(seed) < 0.02f ? (rnd(seed) - 0.3f) * 0.10f * mm : 0.35f * nick;
@@ -69,6 +81,7 @@ static void edge_make(edge_t *e, int strength, float mm, uint32_t *seed)
             s->dark[k] = fmaxf(0, fminf(dark * (1 + 0.22f * slow), 0.95f));
         }
         far = 0.3f * mm + s->wide + s->soft + 5 * s->fade;
+        if (s->cast > 0 && 0.3f * mm + 6 * s->far > far) far = 0.3f * mm + 6 * s->far;
         if (far > e->reach) e->reach = far;
     }
 }
@@ -99,6 +112,10 @@ static float edge_at(const edge_t *e, int px, int py, int side, float *light)
     *light = 1 - MIX(along(v->dark, tv), along(h->dark, th)) * (q < 0 ? 0 : q > 1 ? 1 : q);
     *light *= 1 - MIX(v->shadow, h->shadow) * expf(-fmaxf(d, 0) / MIX(v->fade, h->fade));
 #undef MIX
+    /* the card's shadow: each of its two sides throws its own, down the whole
+     * of it, so that they add up in their corner */
+    if (v->cast > 0) *light *= 1 - fminf(v->cast * along(v->wave, tv), 0.85f) * expf(-fmaxf(dx, 0) / v->far);
+    if (h->cast > 0) *light *= 1 - fminf(h->cast * along(h->wave, th), 0.85f) * expf(-fmaxf(dy, 0) / h->far);
     return d >= 0.5f ? 1 : d + 0.5f;
 }
 
