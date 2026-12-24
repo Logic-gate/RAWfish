@@ -12,6 +12,21 @@ Thanks to IvanV (Ivan Vojtko, ProCam), for the idea of a vibration at the
 shutter and at a change of type.
 
 
+## Images
+
+The nine cards of the Rolapoid filter (`android/data/rolapoid/`) are the paper
+borders, reworked, of scans of instant photos; nothing of the photos
+themselves is kept:
+
+- `card-1` to `card-8`: Fotios Photos, on Pexels (photos 3021192, 4981742,
+  5017862, 5808274, 7704908, 10172146, 15212997, 28492641), Pexels License
+  (https://www.pexels.com/license/);
+- `card-9`: Sichen Xiang, on Unsplash (photo 79Qnbh9fZek), Unsplash License
+  (https://unsplash.com/license).
+
+These images are under those licences, not under RAWfish-ir's.
+
+
 ## LLM generated
 
 - **RAWfish** (a Jolla Camera fork by its maintainer, Camera2 on the Jolla

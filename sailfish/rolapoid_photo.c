@@ -21,6 +21,9 @@
 #define CARD_TOP 62
 /* The sizes in pixels below were set on a picture of this side. */
 #define REF_SIDE 1580.0f
+/* The paper's level in the shipped cards (grey, their mean): the card's
+ * colour (frame_colour) takes its place, the relief and the dust stay. */
+#define PAPER 220.0f
 
 /* --- chance --------------------------------------------------------------- */
 static uint32_t rnd_u32(uint32_t *s) { uint32_t x = *s; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
@@ -109,6 +112,80 @@ static void tile_make(float *t, float *tmp, float sigma, uint32_t *seed)
     for (k = 0; k < TILE * TILE; ++k) t[k] /= sq;
 }
 
+/* --- the picture's edge ---------------------------------------------------------
+ * Between the picture and the card, the scans show a dark line of about a
+ * tenth of a millimetre, never the same: another width and another strength on
+ * each side, now and then hardly there, a nick here and there; the card's thin
+ * shadow beside it; corners square on some, rounded on others. All of it is
+ * drawn by chance for each photo. In pixels of the new photo. */
+#define EDGE_KNOTS 160
+typedef struct {
+    float in[EDGE_KNOTS + 1];    /* how far the card comes over the picture, along the side */
+    float dark[EDGE_KNOTS + 1];  /* the line's strength along it, 0..1         */
+    float wide, soft;            /* the line's width, and how it ends          */
+    float shadow, fade;          /* the shadow's strength, and how far it goes */
+} side_t;
+typedef struct { side_t s[4]; float radius, reach; } edge_t;    /* left, right, top, bottom; nothing is drawn beyond reach */
+static void edge_make(edge_t *e, int strength, float mm, uint32_t *seed)
+{
+    const float amount = (float)strength / 50.0f;
+    const float photo = 0.55f + 0.45f * rnd(seed);       /* a photo's own share, over the sides' */
+    int i, k;
+    e->radius = rnd(seed) < 0.5f ? 0 : (0.15f + 0.45f * rnd(seed)) * mm;
+    e->reach = e->radius;
+    for (i = 0; i < 4; ++i) {
+        side_t *s = &e->s[i];
+        const float a = rnd(seed), b = rnd(seed), lean = (rnd(seed) - 0.5f) * 0.10f * mm;
+        const float dark = fminf(amount * photo * (0.08f + 1.05f * a), 1.0f);
+        const float rag = (0.003f + 0.010f * b * b) * mm;
+        float slow = rnd_normal(seed), nick = 0, far;
+        s->wide = (0.03f + 0.11f * rnd(seed)) * mm * (0.6f + 0.4f * amount);
+        s->soft = (0.03f + 0.04f * rnd(seed)) * mm;
+        s->shadow = fminf(0.30f * amount * rnd(seed), 0.6f);
+        s->fade = (0.10f + 0.25f * rnd(seed)) * mm;
+        for (k = 0; k <= EDGE_KNOTS; ++k) {
+            float v;
+            slow = 0.95f * slow + 0.31f * rnd_normal(seed);
+            /* a nick now and then, where the card was cut less clean */
+            nick = rnd(seed) < 0.02f ? (rnd(seed) - 0.3f) * 0.10f * mm : 0.35f * nick;
+            v = 0.03f * mm + lean * ((float)k / EDGE_KNOTS - 0.5f) + 0.006f * mm * slow + rag * rnd_normal(seed) + nick;
+            s->in[k] = v < 0 ? 0 : v;
+            s->dark[k] = fmaxf(0, fminf(dark * (1 + 0.22f * slow), 0.95f));
+        }
+        far = 0.3f * mm + s->wide + s->soft + 5 * s->fade;
+        if (far > e->reach) e->reach = far;
+    }
+}
+static float along(const float *v, float t)              /* t 0..1 along the side */
+{
+    const float x = t * EDGE_KNOTS;
+    const int i = x < 0 ? 0 : x >= EDGE_KNOTS ? EDGE_KNOTS - 1 : (int)x;
+    return v[i] + (v[i + 1] - v[i]) * (x - (float)i);
+}
+/* At px, py of a picture `side` wide: the share of the picture there (0: the
+ * card), and what the line and the shadow leave of its light. */
+static float edge_at(const edge_t *e, int px, int py, int side, float *light)
+{
+    const int right = px >= side / 2, low = py >= side / 2;
+    const side_t *v = &e->s[right], *h = &e->s[2 + low];
+    const float x = (float)px + 0.5f, y = (float)py + 0.5f, s = (float)side, r = e->radius;
+    float dx = right ? s - x : x, dy = low ? s - y : y;
+    const float tv = y / s, th = x / s;
+    float d, q, w;                                       /* w: the upright side's part, near a corner */
+    *light = 1;
+    if (dx > e->reach && dy > e->reach) return 1;
+    dx -= along(v->in, tv); dy -= along(h->in, th);
+    d = dx < r && dy < r ? r - hypotf(r - dx, r - dy) : fminf(dx, dy);
+    w = dx < r && dy < r && r > 0 ? (r - dx) / (2 * r - dx - dy) : dx < dy ? 1.0f : 0.0f;
+    if (d <= -0.5f) return 0;
+#define MIX(a, b) (w * (a) + (1 - w) * (b))
+    q = 1 - (d - MIX(v->wide, h->wide)) / MIX(v->soft, h->soft);
+    *light = 1 - MIX(along(v->dark, tv), along(h->dark, th)) * (q < 0 ? 0 : q > 1 ? 1 : q);
+    *light *= 1 - MIX(v->shadow, h->shadow) * expf(-fmaxf(d, 0) / MIX(v->fade, h->fade));
+#undef MIX
+    return d >= 0.5f ? 1 : d + 0.5f;
+}
+
 /* --- the picture --------------------------------------------------------------
  * Worked on as the sensor reads it (its turn comes with the card): side x side,
  * three planes of 16 bits, R, G, B, 0..65535 for 0..1. */
@@ -133,6 +210,8 @@ typedef struct {
     ir_yuv_t *out;
     const uint8_t *cardrgb;      /* the scanned one, cw x ch x 3, or NULL      */
     float cardc[3];
+    const edge_t *edge;          /* the dark line around the picture, or NULL */
+    int own;                     /* the card is one of the user's scans       */
     int left, top, quarter;
 } job_t;
 
@@ -315,17 +394,23 @@ static void card_rows(void *p, int r0, int r1)
         float su = 0, sv = 0;
         for (a = 0; a < 4; ++a) {
             const int X = x + (a & 1), Y = 2 * r + (a >> 1), px = X - j->left, py = Y - j->top;
-            float c[3];
+            float c[3], pic[3] = { 0, 0, 0 }, part = 0, light = 1;
             if (px >= 0 && py >= 0 && px < s && py < s) {
                 /* where the sensor has it: the photo is shown turned by
                  * quarter x 90 degrees clockwise */
                 const int sx = j->quarter == 0 ? px : j->quarter == 1 ? py : j->quarter == 2 ? s - 1 - px : s - 1 - py;
                 const int sy = j->quarter == 0 ? py : j->quarter == 1 ? s - 1 - px : j->quarter == 2 ? s - 1 - py : px;
-                for (k = 0; k < 3; ++k) c[k] = (float)j->pic[k][(size_t)sy * s + sx] / 257.0f;
-            } else if (j->cardrgb) {
+                for (k = 0; k < 3; ++k) pic[k] = (float)j->pic[k][(size_t)sy * s + sx] / 257.0f;
+                part = j->edge ? edge_at(j->edge, px, py, s, &light) : 1;
+                /* a user's scan still has its own picture there: never shown */
+                if (j->own) part = 1;
+            }
+            if (part >= 1) for (k = 0; k < 3; ++k) c[k] = 0;
+            else if (j->cardrgb) {
                 const uint8_t *q = j->cardrgb + ((size_t)Y * o->w + X) * 3;
                 for (k = 0; k < 3; ++k) c[k] = q[k];
             } else for (k = 0; k < 3; ++k) c[k] = j->cardc[k] * 255.0f;
+            if (part > 0) for (k = 0; k < 3; ++k) c[k] += part * (pic[k] * light - c[k]);
             o->y[(size_t)Y * o->w + X] = byte(0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]);
             su += -0.168736f * c[0] - 0.331264f * c[1] + 0.5f * c[2];
             sv += 0.5f * c[0] - 0.418688f * c[1] - 0.081312f * c[2];
@@ -376,14 +461,17 @@ static int is_jpeg_name(const char *n)
     return n[0] != '.' && dot && (!strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
 }
 /* One of the folder's scans, by chance, brought to w x h; NULL: none, or it
- * cannot be used (why said). */
-static uint8_t *card_scan(const char *dir, int w, int h, uint32_t *seed, char *name, size_t n, char *why, size_t m)
+ * cannot be used (why said). paper: NULL for the user's, left as they are; the
+ * card's colour for the shipped ones, which are grey: it takes the paper's
+ * place, and the card is turned over, left to right, one time in two. */
+static uint8_t *card_scan(const char *dir, int w, int h, const float *paper, uint32_t *seed, char *name, size_t n, char *why, size_t m)
 {
     DIR *d = dir ? opendir(dir) : NULL;
     struct dirent *e;
     char path[1400];
     uint8_t *src, *dst;
-    int count = 0, sw, sh, x, y, k;
+    float lift[3] = { 1, 1, 1 };
+    int count = 0, sw, sh, x, y, k, over = 0;
     if (!d) return NULL;
     /* one pass: the k-th file replaces the one held with a chance of 1 in k */
     while ((e = readdir(d))) if (is_jpeg_name(e->d_name) && strlen(e->d_name) < n && rnd_u32(seed) % (uint32_t)++count == 0)
@@ -397,13 +485,17 @@ static uint8_t *card_scan(const char *dir, int w, int h, uint32_t *seed, char *n
         free(src); name[0] = '\0';
         return NULL;
     }
+    if (paper) {
+        over = (int)(rnd_u32(seed) >> 9 & 1);
+        for (k = 0; k < 3; ++k) lift[k] = paper[k] * 255.0f / PAPER;
+    }
     for (y = 0; y < h; ++y) for (x = 0; x < w; ++x) {
         const float fx = fmaxf(((float)x + 0.5f) * (float)sw / (float)w - 0.5f, 0), fy = fmaxf(((float)y + 0.5f) * (float)sh / (float)h - 0.5f, 0);
         const int ix = (int)fx < sw - 2 ? (int)fx : sw - 2, iy = (int)fy < sh - 2 ? (int)fy : sh - 2;
         const float a = fminf(fx - (float)ix, 1), b = fminf(fy - (float)iy, 1);
         const uint8_t *q = src + ((size_t)iy * sw + ix) * 3, *t = q + (size_t)sw * 3;
         for (k = 0; k < 3; ++k)
-            dst[((size_t)y * w + x) * 3 + k] = byte(((float)q[k] * (1 - a) + (float)q[k + 3] * a) * (1 - b) + ((float)t[k] * (1 - a) + (float)t[k + 3] * a) * b);
+            dst[((size_t)y * w + (over ? w - 1 - x : x)) * 3 + k] = byte(lift[k] * (((float)q[k] * (1 - a) + (float)q[k + 3] * a) * (1 - b) + ((float)t[k] * (1 - a) + (float)t[k + 3] * a) * b));
     }
     free(src);
     return dst;
@@ -416,12 +508,13 @@ static int vary(int v, float by, uint32_t *s)
     return r < 0 ? 0 : r > 100 ? 100 : r;
 }
 
-int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const char *frames,
+int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const char *frames, const char *shipped,
                    const ir_yuv_t *in, ir_yuv_t *out, char *card, size_t n, char *why, size_t m)
 {
     job_t j;
     rolapoid_set_t s;
     map_t *maps = NULL;
+    edge_t edge;
     float *tile = NULL, weights[2 * BLUR_R + 1], by, scale, uneven;
     uint16_t *px = NULL;
     uint8_t *scan = NULL;
@@ -497,7 +590,14 @@ int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const
     j.out = out;
     j.quarter = ((in->orientation_deg % 360 + 360) % 360) / 90;
     for (k = 0; k < 3; ++k) j.cardc[k] = s.frame[k];
-    j.cardrgb = scan = card_scan(frames, w, h, &seed, card, n, why, m);
+    scan = card_scan(frames, w, h, NULL, &seed, card, n, why, m);
+    j.own = scan != NULL;
+    if (!scan) {                                          /* none of the user's: a shipped one */
+        char no[8];                                       /* what was said of the user's stays */
+        scan = card_scan(shipped, w, h, s.frame, &seed, card, n, why[0] ? no : why, why[0] ? sizeof no : m);
+    }
+    j.cardrgb = scan;
+    if (s.dark_edge > 0) { edge_make(&edge, s.dark_edge, (float)j.side * 10.0f / CARD_PIC, &seed); j.edge = &edge; }
     rows(card_rows, &j, h / 2);
     rc = 0;
 done:

@@ -33,9 +33,11 @@ static const char k_text[] =
     "unevenness = 50          # clouds, paler edges, a fine mottle (photo only)\n"
     "\n"
     "# --- the card ---\n"
-    "# Its colour. To use real cards instead, put their scans in the folder\n"
-    "# rolapoid/ beside this file (docs/FILTERS.md): each photo takes one of them.\n"
+    "# Its colour, given to a real card's paper, another one for each photo. To\n"
+    "# use your own, put their scans in the folder rolapoid/ beside this file\n"
+    "# (docs/FILTERS.md): they keep their colour.\n"
     "frame_colour = #F3EFE3\n"
+    "dark_edge = 50           # the thin dark line around the picture, never the same; 0: none (photo only)\n"
     "\n"
     "# --- from one photo to the next ---\n"
     "variation = 20           # how far the values above may move, in %; 0: never\n"
@@ -54,6 +56,7 @@ static const struct { const char *name; size_t at; int lo, hi; } k_keys[] = {
     { "glow",          offsetof(rolapoid_set_t, glow),          0, 100 },
     { "dark_corners",  offsetof(rolapoid_set_t, dark_corners),  0, 100 },
     { "unevenness",    offsetof(rolapoid_set_t, unevenness),    0, 100 },
+    { "dark_edge",     offsetof(rolapoid_set_t, dark_edge),     0, 100 },
     { "variation",     offsetof(rolapoid_set_t, variation),     0, 100 },
     { "size",          offsetof(rolapoid_set_t, size),          800, 3000 },
 };

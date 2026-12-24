@@ -391,6 +391,11 @@ JPG + DNG, the DNG is as always. Applied last, over any other effect.
 - a soft lens (a Gaussian blur) and a glow around the lights;
 - a development a little uneven: wide clouds of colour, paler edges, a fine
   mottle;
+- its card a real one's paper, relief and dust, one of nine, turned over one
+  time in two;
+- a dark line of about a tenth of a millimetre between the picture and the
+  card, as on the scans: by chance, another width and strength on each side,
+  a thin shadow beside it, the corners square or a little rounded;
 - no two alike: each photo moves these values a little, by chance.
 
 It and the Super 8 film each have their frame, so one turned on turns the
@@ -420,7 +425,8 @@ back to the front.
 | `glow` | 40 | the light around the lights (photo only) |
 | `dark_corners` | 45 | |
 | `unevenness` | 50 | clouds, paler edges, mottle (photo only) |
-| `frame_colour` | `#F3EFE3` | the card's colour |
+| `frame_colour` | `#F3EFE3` | the card's colour, given to a real card's paper |
+| `dark_edge` | 50 | the thin dark line between the picture and the card, another for each photo; 0: none (photo only) |
 | `variation` | 20 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
 | `size` | 2000 | the picture's side in pixels, without the card, 800 to 3000; never more than the photo has |
 
@@ -428,18 +434,23 @@ back to the front.
 its default, and the log says which (`# rolapoid:`). Delete the file to get
 the default one back.
 
-**Real cards.** Scans put in the folder `rolapoid/`, beside the file, are
-used instead of the plain colour: one, by chance, for each photo. Each is a
+**The cards.** Those shipped (`/usr/share/rawfish-ir/rolapoid/`) are the
+paper alone of nine scans of instant photos (`CREDITS.md`), the picture taken
+out, brought to one shape and to grey; `frame_colour` colours them. Without
+them, the card is that plain colour.
+
+**One's own cards.** Scans put in the folder `rolapoid/`, beside the file, are
+used instead, as they are: one, by chance, for each photo. Each is a
 `.jpg` of the whole card, upright, cropped to its edges (88 x 107 mm; the
 scan is brought to that shape); the photo covers the picture it has, 79 mm
 wide, 6.2 mm from the top. 1100 x 1340 pixels or more. Only scans one has the
 right to use. A file that cannot be read is said in the log, and the photo
-takes the plain card.
+takes a shipped card.
 
 **The viewfinder** shows the square, its colours and the card's colour above
 and below it (checked on a PC against the photo's colours: within 1 level of
-255 on average). The softness, the glow, the uneven development, the scanned
-cards and each photo's own differences are only in the photo.
+255 on average). The softness, the glow, the uneven development, the real
+cards, the dark edge and each photo's own differences are only in the photo.
 
 In the description: `; Rolapoid 80 %`; in the name (detailed log):
 `_rola80`. The reply of the `yuv` command carries `"rolapoid":{...}`, with

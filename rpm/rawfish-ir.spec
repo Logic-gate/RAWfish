@@ -165,6 +165,10 @@ install -m 644 android/data/lens-distortion/*.json %{buildroot}%{_datadir}/rawfi
 # the RAW size); the user's override-hal.json replaces any key it repeats.
 install -d %{buildroot}%{_datadir}/rawfish-ir/device-profiles
 install -m 644 android/data/device-profiles/*.json %{buildroot}%{_datadir}/rawfish-ir/device-profiles/
+# The cards of the Rolapoid filter (docs/FILTERS.md; CREDITS.md: their
+# photographers); the user's own, in his rolapoid/ folder, win.
+install -d %{buildroot}%{_datadir}/rawfish-ir/rolapoid
+install -m 644 android/data/rolapoid/*.jpg %{buildroot}%{_datadir}/rawfish-ir/rolapoid/
 # --- the app (rawfish-ir only) ---
 cd app
 %qmake5_install
@@ -216,3 +220,4 @@ cd ..
 %{_datadir}/rawfish-ir/lens-shading
 %{_datadir}/rawfish-ir/lens-distortion
 %{_datadir}/rawfish-ir/device-profiles
+%{_datadir}/rawfish-ir/rolapoid

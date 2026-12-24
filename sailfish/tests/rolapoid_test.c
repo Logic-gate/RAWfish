@@ -124,7 +124,7 @@ int main(void)
     /* the photo */
     s = d; s.size = 800;
     in = frame(1200, 900, 0);
-    rc = rolapoid_photo(&s, 0, 5, NULL, &in, &a, card, sizeof card, why, sizeof why);
+    rc = rolapoid_photo(&s, 0, 5, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why);
     left = (a.w - 800) / 2; top = 62;
     CHECK(rc == 0 && a.w == 892 && a.h == 1084 && a.orientation_deg == 0 && a.iso == 100 && !card[0] && !why[0], "its size: the picture and its card");
     CHECK(abs(a.y[2 * a.w + 2] - 239) <= 1 && abs(a.y[(a.h - 3) * a.w + a.w / 2] - 239) <= 1 && a.u[0] < 128, "the card's colour, down to the wide edge");
@@ -138,20 +138,20 @@ int main(void)
     drop(&a);
     for (ok = 1, k = 0; k < 4; ++k) {                      /* turned: the mark goes round, the card stays upright */
         ir_yuv_t q = frame(1200, 900, 90 * k);
-        rc = rolapoid_photo(&s, 0, 5, NULL, &q, &a, card, sizeof card, why, sizeof why);
+        rc = rolapoid_photo(&s, 0, 5, NULL, NULL, &q, &a, card, sizeof card, why, sizeof why);
         if (rc || a.w != 892 || a.h != 1084 || mark(&a, left, top, 800) != k) ok = 0;
         drop(&a); drop(&q);
     }
     CHECK(ok, "upright for each of the phone's four turns");
-    rc = rolapoid_photo(&s, 100, 5, NULL, &in, &a, card, sizeof card, why, sizeof why)
-         | rolapoid_photo(&s, 100, 5, NULL, &in, &b, card, sizeof card, why, sizeof why);
+    rc = rolapoid_photo(&s, 100, 5, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why)
+         | rolapoid_photo(&s, 100, 5, NULL, NULL, &in, &b, card, sizeof card, why, sizeof why);
     CHECK(!rc && !memcmp(a.y, b.y, (size_t)a.w * a.h) && !memcmp(a.u, b.u, (size_t)a.w * a.h / 4), "the same seed: the same photo");
     drop(&b);
-    rc = rolapoid_photo(&s, 100, 6, NULL, &in, &b, card, sizeof card, why, sizeof why);
+    rc = rolapoid_photo(&s, 100, 6, NULL, NULL, &in, &b, card, sizeof card, why, sizeof why);
     CHECK(!rc && memcmp(a.y, b.y, (size_t)a.w * a.h) && a.y[5] == b.y[5], "another seed: another photo, the same card");
     drop(&a); drop(&b);
     s.size = 3000;
-    rc = rolapoid_photo(&s, 100, 6, NULL, &in, &a, card, sizeof card, why, sizeof why);
+    rc = rolapoid_photo(&s, 100, 6, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why);
     CHECK(!rc && a.w - 2 * ((a.w - 900) / 2) == 900, "a small photo is not enlarged");
     drop(&a);
     s.size = 800;
@@ -159,21 +159,49 @@ int main(void)
     snprintf(cards, sizeof cards, "%s/rolapoid", dir);
     mkdir(cards, 0755);
     snprintf(path, sizeof path, "%s/notes.txt", cards); { FILE *f = fopen(path, "w"); fputs("x", f); fclose(f); }
-    rc = rolapoid_photo(&s, 50, 6, cards, &in, &a, card, sizeof card, why, sizeof why);
+    rc = rolapoid_photo(&s, 50, 6, cards, NULL, &in, &a, card, sizeof card, why, sizeof why);
     CHECK(!rc && !card[0] && !why[0], "a folder without a scan: the plain card");
     drop(&a); remove(path);
     snprintf(path, sizeof path, "%s/green.JPG", cards); write_jpeg(path, 440, 535, 40, 200, 60);
-    rc = rolapoid_photo(&s, 50, 6, cards, &in, &a, card, sizeof card, why, sizeof why);
+    rc = rolapoid_photo(&s, 50, 6, cards, NULL, &in, &a, card, sizeof card, why, sizeof why);
     CHECK(!rc && !strcmp(card, "green.JPG") && !why[0] && abs(a.y[2 * a.w + 2] - 136) <= 3 && a.v[1] < 100, "a scanned card is used");
     drop(&a); remove(path);
     snprintf(path, sizeof path, "%s/broken.jpg", cards); { FILE *f = fopen(path, "w"); fputs("not a picture", f); fclose(f); }
-    rc = rolapoid_photo(&s, 50, 6, cards, &in, &a, card, sizeof card, why, sizeof why);
+    rc = rolapoid_photo(&s, 50, 6, cards, NULL, &in, &a, card, sizeof card, why, sizeof why);
     CHECK(!rc && !card[0] && strstr(why, "broken.jpg") && abs(a.y[2 * a.w + 2] - 239) <= 1, "a file that is no JPEG: said, and the plain card");
     drop(&a); remove(path); rmdir(cards);
+    /* the shipped cards: grey, given the card's colour; the user's come first */
+    mkdir(cards, 0755);
+    snprintf(path, sizeof path, "%s/grey.jpg", cards); write_jpeg(path, 440, 535, 220, 220, 220);
+    rc = rolapoid_photo(&s, 50, 6, NULL, cards, &in, &a, card, sizeof card, why, sizeof why);
+    CHECK(!rc && !strcmp(card, "grey.jpg") && !why[0] && abs(a.y[2 * a.w + 2] - 239) <= 2 && a.u[0] < 127, "a shipped card takes the card's colour");
+    drop(&a);
+    rc = rolapoid_photo(&s, 50, 6, cards, cards, &in, &a, card, sizeof card, why, sizeof why);
+    CHECK(!rc && abs(a.y[2 * a.w + 2] - 220) <= 2 && abs(a.u[0] - 128) <= 1, "the user's own come first, and keep their colour");
+    drop(&a); remove(path); rmdir(cards);
+    /* the dark edge: there, never the same, gone at 0, only at the edge */
+    {
+        double sum[4], mean = 0;
+        ir_yuv_t p;
+        s.dark_edge = 0;
+        rc = rolapoid_photo(&s, 0, 7, NULL, NULL, &in, &p, card, sizeof card, why, sizeof why);
+        s.dark_edge = 50;
+        for (ok = !rc, k = 0; k < 4; ++k) {
+            sum[k] = 0;
+            rc = rolapoid_photo(&s, 0, 7 + (uint32_t)k, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why);
+            if (rc) { ok = 0; continue; }
+            for (i = 100; i < 700; ++i) sum[k] += p.y[(top + i) * p.w + left + 1] - a.y[(top + i) * a.w + left + 1];
+            for (i = 100; i < 700; ++i) if (abs(p.y[(top + i) * p.w + left + 40] - a.y[(top + i) * a.w + left + 40]) > 1 || a.y[(top + i) * a.w + left - 2] != p.y[(top + i) * p.w + left - 2]) ok = 0;
+            sum[k] /= 600; mean += sum[k] / 4;
+            drop(&a);
+        }
+        CHECK(ok && mean > 5 && fabs(sum[0] - sum[1]) > 1 && fabs(sum[1] - sum[2]) > 1, "a dark edge, another for each photo, at the edge alone");
+        drop(&p);
+    }
     snprintf(path, sizeof path, "%s/rolapoid.conf", dir); remove(path); rmdir(dir);
     b = in; b.w = 63;
-    CHECK(rolapoid_photo(&s, 50, 6, NULL, &b, &a, card, sizeof card, why, sizeof why) == -1
-          && rolapoid_photo(NULL, 50, 6, NULL, &in, &a, card, sizeof card, why, sizeof why) == -1, "bad arguments refused");
+    CHECK(rolapoid_photo(&s, 50, 6, NULL, NULL, &b, &a, card, sizeof card, why, sizeof why) == -1
+          && rolapoid_photo(NULL, 50, 6, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why) == -1, "bad arguments refused");
     drop(&in);
     printf(fails ? "rolapoid: %d FAILED\n" : "rolapoid: all OK\n", fails);
     return fails != 0;

@@ -33,3 +33,5 @@ app/rpm/*.release-orig
 rpm/*.release-orig
 # the lens calibration guide's example photos (docs/LENS-CALIBRATION.md)
 !docs/calibration/examples/*.jpg
+# the Rolapoid filter's cards are part of the source
+!/android/data/rolapoid/*.jpg

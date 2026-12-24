@@ -14,7 +14,12 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0703)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0705)
+- The Rolapoid's card is a real one's paper, with its relief and its dust: one
+  of nine, by chance, in the colour `frame_colour` gives (patch 0705; the scans'
+  photographers: CREDITS.md). A thin dark line runs between the picture and
+  the card, never the same from a photo to the next nor from a side to
+  another: `dark_edge` in rolapoid.conf, 50 by default, 0 for none.
 - The Rolapoid turned off brings back the camera and the zoom of before it,
   unless another camera was chosen meanwhile (patch 0703).
 - On the Jolla Phone 2 the Super 8 film moves in the viewfinder by default,

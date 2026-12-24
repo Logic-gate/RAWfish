@@ -3149,7 +3149,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     }
     /* The Rolapoid, over whatever other effects are on: the square in the
      * middle of the frame, its colours, its card. Its settings are read again
-     * for each photo (rolapoid.conf), and one of the user's own cards taken. */
+     * for each photo (rolapoid.conf), and one of the user's own cards taken, else
+     * one of those shipped (docs/FILTERS.md). */
     if (FX_ROLAPOID) {
         char path[1200], cards[1200], bad[200] = "", say[640];
         rolapoid_set_t rs;
@@ -3160,7 +3161,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             log_line("# rolapoid: ", say);
         }
         if (rolapoid_path(cards, sizeof cards, 1)) cards[0] = '\0';
-        if (rolapoid_photo(&rs, g_fx_rolapoid, (uint32_t)now.tv_nsec ^ (uint32_t)now.tv_sec, cards[0] ? cards : NULL,
+        if (rolapoid_photo(&rs, g_fx_rolapoid, (uint32_t)now.tv_nsec ^ (uint32_t)now.tv_sec, cards[0] ? cards : NULL, "/usr/share/rawfish-ir/rolapoid",
                            lensfixed ? &lfx : denoise ? &dn : &f, &rola, rola_card, sizeof rola_card, rola_why, sizeof rola_why) == 0) rolapoided = 1;
         else log_line("# rolapoid: ", "out of memory: the photo without it");
         if (rola_why[0]) log_line("# rolapoid: ", rola_why);
