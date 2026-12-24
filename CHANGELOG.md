@@ -14,7 +14,10 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0689)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0691)
+- Settings: "Back to the camera's default" takes the camera's current default,
+  and the sliders follow what the app changed, even when the page stayed open
+  while the app ran (patch 0691). It kept the values read when it was opened.
 - What 0 means on a camera's warmth and tint sliders (Settings) can be moved
   by hand in rawfish-ir.conf (patch 0689): `whiteBaseWarmth` and `whiteBaseTint`
   in its [camera_N], added to the sliders, 0 by default.

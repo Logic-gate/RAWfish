@@ -55,6 +55,11 @@ Page {
         path: "/apps/rawfish-ir/wb"
         property string cameras: "[]"           // [{"id","facing","mm"}], written by the app
     }
+    // The same group, opened anew for each read (see reload() below).
+    Component {
+        id: wbFresh
+        ConfigurationGroup { path: "/apps/rawfish-ir/wb" }
+    }
     // The cameras the app has opened, for the white balance section.
     readonly property var wbCameras: {
         var l = []
@@ -320,10 +325,27 @@ Page {
                     property int warmth: Number(wb.value("warmth_" + camId, 0)) || 0
                     property int tint: Number(wb.value("tint_" + camId, 0)) || 0
                     property bool custom: wb.value("set_" + camId, false) === true
-                    // the device profile's default (written by the app at
-                    // each open of the camera; 0 if it never wrote one)
-                    readonly property int defWarmth: Number(wb.value("default_warmth_" + camId, 0)) || 0
-                    readonly property int defTint: Number(wb.value("default_tint_" + camId, 0)) || 0
+                    // Reads this camera's white again. A value() read is
+                    // done once, when the page is built: a page left open
+                    // while the app ran would keep the old values, and the
+                    // reset would bring back an old default (patch 0691).
+                    // toDefault: takes the device profile's default instead
+                    // (written by the app at each open of the camera; 0 if
+                    // it never wrote one).
+                    function reload(toDefault) {
+                        var c = wbFresh.createObject(page), k = toDefault ? "default_" : ""
+                        warmth = Number(c.value(k + "warmth_" + camId, 0)) || 0
+                        tint = Number(c.value(k + "tint_" + camId, 0)) || 0
+                        custom = !toDefault && c.value("set_" + camId, false) === true
+                        c.destroy()
+                        // (a slider once moved no longer follows its binding)
+                        warmthSlider.value = warmth; tintSlider.value = tint
+                    }
+                    // Back from the app (not over an edit still to be written).
+                    Connections {
+                        target: Qt.application
+                        onActiveChanged: if (Qt.application.active && !saveTimer.running) camBlock.reload(false)
+                    }
                     // An edit by a slider: shown at once, written a moment later
                     // (a drag gives one value per step) and pushed to the
                     // disk (sync), so that the app finds it even if Settings
@@ -404,9 +426,7 @@ Page {
                         // showed 0 at first, and moving one then saved 0
                         // over the default).
                         onClicked: {
-                            camBlock.warmth = camBlock.defWarmth; camBlock.tint = camBlock.defTint; camBlock.custom = false
-                            // (a slider once moved no longer follows its binding)
-                            warmthSlider.value = camBlock.warmth; tintSlider.value = camBlock.tint
+                            camBlock.reload(true)
                             camBlock.save()
                             camBlock.open = false
                         }
