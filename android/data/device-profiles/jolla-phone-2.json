@@ -18,6 +18,7 @@
       "overrides": {
         "_photo_white_note": "The user's white (Settings) asked of the camera itself for our JPG, before its tone curve (docs/DEVICE-PROFILES.md). Each photo is checked; one without it is corrected afterwards.",
         "photo_white_in_camera": 1,
+        "film_animate": 1,
         "photo_white_effect": 185,
         "_jpg_note": "Our JPG's defaults on the 26 mm (the user's choice, judged on the phone, 26 Nov 2026): 2 frames merged by tiles, colour NR 3, no moire filter, the luminance filter at 2, sharpening 2.",
         "jpg_method": "tiles",
@@ -68,6 +69,7 @@
       "overrides": {
         "_photo_white_note": "The user's white (Settings) asked of the camera itself for our JPG, before its tone curve (docs/DEVICE-PROFILES.md). Each photo is checked; one without it is corrected afterwards.",
         "photo_white_in_camera": 1,
+        "film_animate": 1,
         "_note": "Tested on a JP2 (November 2026): a manual exposure is taken up to ISO 16000 and 0.5 s, beyond the declared range; the camera's own automatic exposure goes to ISO 15537.",
         "observed_iso_max": 16000,
         "observed_exposure_max_ns": 500000000
@@ -78,6 +80,7 @@
       "overrides": {
         "_photo_white_note": "The user's white (Settings) asked of the camera itself for our JPG, before its tone curve (docs/DEVICE-PROFILES.md). Each photo is checked; one without it is corrected afterwards.",
         "photo_white_in_camera": 1,
+        "film_animate": 1,
         "photo_white_effect": 185,
         "_jpg_colour_fix_note": "A white only, no shading: matches the 26 mm (its note; patch 0683).",
         "jpg_colour_fix": "warmth=-4 tint=2",

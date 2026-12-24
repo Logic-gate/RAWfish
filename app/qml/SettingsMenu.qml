@@ -180,9 +180,14 @@ Item {
     // panel's choices
     // [filters] filterAnimate (patch 0599): the moving effects -- grain,
     // Super 8 film, light leaks -- animated in the viewfinder (1), or each
-    // frozen on the moment drawn when it was turned on (0, the default);
-    // a new moment at every turning on, either way
-    property bool filterAnimate: false
+    // frozen on the moment drawn when it was turned on (0); a new moment at
+    // every turning on, either way. "default" (patch 0701): frozen, except
+    // while the Super 8 film is on, on a phone whose device profile says
+    // film_animate (the JP2); the grain and the leaks then move with it.
+    property string filterAnimate: "default"
+    property bool super8Animate: false             // the profile's (filterDefaults)
+    readonly property bool viewAnimated: filterAnimate === "default" ? super8Animate && effectOn("super8") : filterAnimate === "1"
+    onViewAnimatedChanged: if (viewfinder) viewfinder.setViewAnimate(viewAnimated)
     property int filterTone: 0
     property string filterToner: "sepia"
     property int filterSplit: 0
@@ -213,7 +218,7 @@ Item {
         viewfinder.setViewAdjust(v("haze"), v("contrast"), v("vibrance"), v("saturation"))
         viewfinder.setViewTone(v("tone"), filterToner, v("split"), filterPair)
         viewfinder.setViewGrainSize(filterGrainSize)
-        viewfinder.setViewAnimate(filterAnimate)
+        viewfinder.setViewAnimate(viewAnimated)
     }
     onYuvColumnsOffChanged: viewLookUpdate()
     // The panel's effects by their key ("lut", "bleach", "vignette"): the
@@ -721,7 +726,7 @@ Item {
         // a list that names every effect there was before the Rolapoid is the
         // default of before: nothing was hidden, it is not either
         if (filterShown.length === allFilters.length - 1 && filterShown.indexOf("rolapoid") < 0) filterShown = allFilters
-        filterAnimate = num("filterAnimate", 0, 0, 1) === 1
+        filterAnimate = pick("filterAnimate", "default", ["default", "0", "1"])
         filterTone = num("filterTone", 0, 0, 100)
         filterToner = pick("filterToner", "sepia", toners)
         filterSplit = num("filterSplit", 0, 0, 100)
@@ -933,6 +938,7 @@ Item {
     }
     onAdvancedChanged: applyLive()
     Connections { target: viewfinder; onRunningChanged: if (viewfinder.running) menu.applyLive() }
+    Connections { target: viewfinder; onFilterDefaults: menu.super8Animate = super8Animate }
     Connections { target: viewfinder; onLensFixState: { menu.lensFixState = state; menu.lensFixAny = anyProfile; menu.lensFixDefault = defaultOn } }
 
     function mp(sz) { if (sz === "") return qsTr("max"); var p = sz.split("x"); return qsTr("%1 MP").arg(Math.round(p[0] * p[1] / 1e5) / 10) }

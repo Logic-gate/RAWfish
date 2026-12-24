@@ -1504,6 +1504,8 @@ void IndrawPreview::parseEvent(const QByteArray &line)
          * warmth and tint), which the interface answers with the user's
          * (rawfish-ir.qml, "colourfix base"). */
         emit wbBaseDefault(QString::fromLatin1(f.value("camera")), f.value("warmth").toInt(), f.value("tint").toInt());
+    } else if (name == "filterbase") {
+        emit filterDefaults(f.value("film_animate").toInt() == 1);
     } else if (name == "lensfix") {
         /* The lens distortion fix as the engine applies it: on (with the
          * camera's model, bound to the active array: the viewfinder is

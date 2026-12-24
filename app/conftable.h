@@ -120,11 +120,12 @@ static const conf_section_t k_conf_sections[] = {
  * 0.3.13 (patch 0657): the warmth shift counted in % of the red/blue ratio
  * (it was steps of 5 %), the warmth and tint buttons' steps 2 %
  * and 1 % by default (fineWarmthStep 1 meant 5 %, now 1 %; fineTintStep was 5); patch
- * 0671: filterShown, whose list of before would hide the new squares. */
+ * 0671: filterShown, whose list of before would hide the new squares; patch
+ * 0701: filterAnimate, whose 0 was the default, now "default". */
 #define CONF_RESET_VERSION "0.3.13"
 static const char *const k_conf_reset_at_version[] = {
     "white_balance/wbShift", "white_balance/fineWarmthStep", "white_balance/fineTintStep",
-    "filters/filterShown", NULL
+    "filters/filterShown", "filters/filterAnimate", NULL
 };
 
 static const conf_key_t k_conf_keys[] = {
@@ -341,11 +342,13 @@ static const conf_key_t k_conf_keys[] = {
         "grain, soft, super8, rolapoid, leaks. One left out is not shown and\n"
         "stays off; read at the app's start.\n"
         "                                              e.g. lut,tone,grain     default all\n" },
-    { "filters", "filterAnimate", "0", "range:0..1",
+    { "filters", "filterAnimate", "default", "list:default,0,1",
         "The filter's moving effects in the viewfinder (grain, Super 8 film, light\n"
         "leaks): 0 frozen, each on the moment drawn when it was turned on (a new\n"
-        "one at every turning on); 1 animated, a new frame at every camera frame.\n"
-        "The photo shows what the viewfinder shows.     range 0..1              default 0\n" },
+        "one at every turning on); 1 animated, a new frame at every camera frame;\n"
+        "default: frozen, but on the Jolla Phone 2 animated while the Super 8 film\n"
+        "is on. The photo shows what the viewfinder shows.\n"
+        "                                              values: default, 0, 1   default: default\n" },
     { "filters", "filterTone", "0", "range:0..100",
         "The filter's toning: the picture in black and white, toned with the toner\n"
         "of filterToner, right after the colour table. 0 off .. 100 full.\n"

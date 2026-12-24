@@ -478,6 +478,10 @@ signals:
      * ("wbbase" event; warmth and tint, % each), to be answered with the
      * user's (Settings) by "colourfix base W T". */
     void wbBaseDefault(const QString &camera, int warmth, int tint);
+    /* This phone's default for the filters ("filterbase" event, at each start
+     * of the engine): the Super 8 film animated in the viewfinder (its
+     * device profile's film_animate), or frozen. */
+    void filterDefaults(bool super8Animate);
     /* The lens-shading calibration (engine 'shading calibrate'): its
      * progress (captures done / total), the exposure it settled on, and
      * its outcome (the file written, or why it failed). */

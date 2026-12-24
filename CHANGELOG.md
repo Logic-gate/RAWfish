@@ -14,7 +14,13 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0699)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0701)
+- On the Jolla Phone 2 the Super 8 film moves in the viewfinder by default,
+  with its grain and its light leaks (patch 0701); elsewhere it stays frozen on
+  a moment, as before. `filterAnimate` in rawfish-ir.conf: `default` (this),
+  0 always frozen, 1 always animated. The default comes from the device
+  profile's `film_animate`. A `filterAnimate=0` written by an earlier build
+  of 0.3.13 is kept: set it to `default` by hand.
 - The Rolapoid turned on from a back camera goes to the wide one (the JP2's
   18 mm), zoomed by one step (patch 0699); both can be changed after. In the
   filters' panel, "Haze" is now "Haze removal", as what it does.

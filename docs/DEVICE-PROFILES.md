@@ -338,6 +338,9 @@ cause can be looked for and a shipped profile written.
   (1) or off (0, also when absent) on this camera while the user has not
   chosen for it (`lensFix=default` in its `[camera_N]`;
   `docs/LENS-DISTORTION.md`). 1 on the JP2's 18 mm.
+- `"film_animate": 0 | 1` (patch 0701): 1, the Super 8 film moves in the
+  viewfinder by default (`filterAnimate=default`; docs/FILTERS.md); 0 or
+  absent, it is frozen on a moment. 1 on the Jolla Phone 2's three cameras.
 - `"photo_white_in_camera": 0 | 1` (patch 0677): 1, our JPG's white (the
   user's warmth and tint, below) is asked of the camera itself; 0 or
   absent, the finished picture is corrected and the camera's requests are

@@ -469,6 +469,7 @@ static const ov_field_t k_ov_fields[] = {
     { "focus_max_diopters",      1, 100 },                      /* the lens' real closest stop (HAL units), below the declared one */
     { "focus_step_percent",      1, 49 },                       /* manual steps above 1 D as a % of the value */
     { "lens_fix_default",        0, 1 },                        /* the lens fix on by default on this camera (0.3.11-563) */
+    { "film_animate",            0, 1 },                        /* 1: the Super 8 film moves in the viewfinder by default (the app; docs/FILTERS.md) */
     { "photo_white_in_camera",   0, 1 },                        /* 1: our JPG's white asked of the camera itself (android/photowhite.h) */
     { "photo_white_effect",      100, 300 },                    /* how strong that white comes out in the picture, % (colourfix.h, effect=) */
     /* our JPG's processing by default on this camera (jpg_default_csv;
@@ -2231,6 +2232,7 @@ static int g_cfix_prof_warmth, g_cfix_prof_tint;  /* the profile's warmth and ti
 static int g_cfix_base_on, g_cfix_base_warmth, g_cfix_base_tint;  /* the user's, when sent */
 static int g_cfix_effect = 100;              /* the profile's photo_white_effect: drawn so in the viewfinder */
 static char g_cfix_cam[32];                  /* the open camera's id, for "wbbase" */
+static int g_film_animate;                 /* its profile's film_animate, told with it ("filterbase") */
 
 static int colourfix_active(void) { return g_cfix.on; }
 
@@ -2277,6 +2279,9 @@ static void colourfix_emit_default(void)
     indraw_emit_fn em = g_bridge_for_vendor ? (indraw_emit_fn)a_dlsym(g_bridge_for_vendor, "indraw_emit") : NULL;
     char ev[160];
     if (!em || !g_cfix_cam[0]) return;
+    /* the filters' default on this phone, by the same way (patch 0701) */
+    snprintf(ev, sizeof ev, "filterbase film_animate=%d\n", g_film_animate);
+    em(ev);
     snprintf(ev, sizeof ev, "wbbase camera=%s warmth=%d tint=%d\n", g_cfix_cam, g_cfix_prof_warmth, g_cfix_prof_tint);
     em(ev);
 }
@@ -2308,6 +2313,8 @@ static void colourfix_load(const char *id)
             log_line("# ", msg);
         }
     }
+    g_film_animate = 0;
+    if (id) ov_int(id, "film_animate", &g_film_animate);
     if (id) ov_int(id, "photo_white_in_camera", &in_camera);
     /* A camera that applies the white itself applies it before its colour
      * matrix: stronger in the picture than the same gains on the finished

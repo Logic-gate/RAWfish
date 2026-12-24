@@ -296,8 +296,8 @@ for the next time. The CLI's `fx` turns nothing on by itself.
 
 What a Super 8 film looks like as it runs, made by a simulation, never a
 loop (`sailfish/super8.c`); in the viewfinder held still on one moment,
-a new one at each turning on, unless animated (`filterAnimate=1`, patch
-0599):
+a new one at each turning on, unless animated (the default on the
+Jolla Phone 2; "Frozen or animated" below):
 
 - its colour: a fifth less saturated, the blacks lifted (0.06), warm (red
   up, blue down);
@@ -462,14 +462,20 @@ description: `; light leaks 50 %`; in the name (detailed log): `_leak50`.
 ## Frozen or animated (patch 0599)
 
 The moving effects -- the grain, the Super 8 film, the light leaks -- are
-**frozen** in the viewfinder by default: each shows one moment, drawn when
+**frozen** in the viewfinder by default, except on the Jolla Phone 2 while the
+Super 8 film is on (see below): each shows one moment, drawn when
 it is turned on (from off: its square, or its slider up from 0), and holds
 it; turned off and on again, it draws a new one. The film and the leaks
 are run at once from a fresh seed for 30 to 900 frames (one to thirty
 seconds of film, as a photo's chance moment) and held there; the grain
 keeps the pattern drawn. `[filters]` `filterAnimate=1` animates them
 instead: a new frame of each at every camera frame, as before (a new start
-at every turning on too).
+at every turning on too); `filterAnimate=0` freezes them always.
+
+`filterAnimate=default` (patch 0701) leaves it to the phone: the device
+profile's `"film_animate": 1`, set on the Jolla Phone 2 only, animates them
+while the Super 8 film is on -- the film, and the grain and the leaks it
+brings; without the film they are frozen. On another phone: frozen.
 
 Either way the photo shows what the viewfinder shows (`fx moment`, patch
 0588: the seed and the frames run). One difference, frozen: the film is
