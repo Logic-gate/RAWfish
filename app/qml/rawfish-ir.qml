@@ -1245,8 +1245,12 @@ ApplicationWindow {
             // square keeps only the middle of the frame. Nothing moves on the
             // front camera, on a phone without a wide one (or never opened:
             // the focal lengths come from noteCamera's list), or while a
-            // photo is taken or computed. Turned off, the camera and the zoom
-            // stay as they are.
+            // photo is taken or computed. Turned off (patch 0703), the camera
+            // and the zoom of before come back (rolapoidBack), unless another
+            // camera was chosen meanwhile.
+            property var rolapoidBefore: null           // { camera, zoom, wide }: before it, and where it went
+            readonly property bool cameraBusy: page.stacking || viewfinder.processing
+            onCameraBusyChanged: if (!cameraBusy && !settingsMenu.rolapoidOn) rolapoidBack()   // turned off during a photo
             function wideCamera() {
                 var list = []
                 try { list = JSON.parse(wbConf.cameras) } catch (e) { list = [] }
@@ -1259,14 +1263,25 @@ ApplicationWindow {
                 return wide && here && here.facing !== "front" ? wide.id : ""
             }
             function rolapoidFrame() {
-                if (page.stacking || viewfinder.processing) return
+                if (page.cameraBusy) return
                 var id = page.wideCamera()
                 if (id === "") return
+                // (off then on again during a photo: what was kept still holds)
+                if (!page.rolapoidBefore) page.rolapoidBefore = { camera: viewfinder.cameraId, zoom: page.zoomValue, wide: id }
                 viewfinder.sendCommand("# rolapoid: camera " + id + ", zoomed one step")
                 if (viewfinder.cameraId !== id)
                     viewfinder.cameraId = id                  // restarts the engine; the zoom back to 1
                 // sent to the new engine when it runs (applyZoom)
                 if (page.zoomValue < 1 + page.zoomTapStep) page.zoomValue = Math.min(page.zoomMax, 1 + page.zoomTapStep)
+            }
+            function rolapoidBack() {
+                var b = page.rolapoidBefore
+                if (!b || page.cameraBusy) return             // busy: when the photo is done (onCameraBusyChanged)
+                page.rolapoidBefore = null
+                if (viewfinder.cameraId !== b.wide) return    // another camera chosen: it stays
+                viewfinder.sendCommand("# rolapoid off: back to camera " + b.camera + ", zoom " + b.zoom.toFixed(2))
+                viewfinder.cameraId = b.camera
+                page.zoomValue = b.zoom
             }
             // Each camera's white (Settings page; wbConf): at each camera
             // open the engine gives the device profile's default ("wbbase");
@@ -2612,11 +2627,11 @@ ApplicationWindow {
                     }
                 }
             }
-            // The Rolapoid turned on: its camera and zoom (rolapoidFrame). A
-            // colour table that cannot be used, said in the viewfinder.
+            // The Rolapoid turned on: its camera and zoom (rolapoidFrame);
+            // off: those of before (rolapoidBack). A colour table that cannot be used, said in the viewfinder.
             Connections {
                 target: settingsMenu
-                onRolapoidOnChanged: if (settingsMenu.rolapoidOn) page.rolapoidFrame()
+                onRolapoidOnChanged: if (settingsMenu.rolapoidOn) page.rolapoidFrame(); else page.rolapoidBack()
                 onLutProblem: { page.noticeText = qsTr("Filter not usable: %1").arg(why); noticeTimer.restart() }
             }
 

@@ -371,8 +371,9 @@ JP2's 18 mm), zoomed by one step of the zoom button (x1.25): the square keeps
 only the middle of the frame. Nothing changes from the front camera, on a
 phone without a back camera under 22 mm, or while a photo is being made; a
 wide camera has to have been opened once to be known. The camera and the
-zoom can be changed after, and stay as they are when the filter is turned
-off.
+zoom can be changed after. Turned off, it brings back the camera and the zoom
+of before (once the photo being made is done), unless another camera was
+chosen meanwhile.
 
 **What the photo becomes.** The square is the middle of the picture, the
 whole of its short side. Its JPG is the card and the picture in it, 2228 x
