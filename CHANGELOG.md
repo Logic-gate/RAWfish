@@ -14,7 +14,10 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0697)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0699)
+- The Rolapoid turned on from a back camera goes to the wide one (the JP2's
+  18 mm), zoomed by one step (patch 0699); both can be changed after. In the
+  filters' panel, "Haze" is now "Haze removal", as what it does.
 - Documentation brought up to date after a review of the version (patch 0697):
   the ranges of `wb shift= tint=` (README), the filters' arrow and the name
   of the settings' reference, `rawfish-ir.conf.readme` (user guide), the tint

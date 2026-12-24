@@ -1240,6 +1240,34 @@ ApplicationWindow {
                 }
                 if (backs.length > 1) viewfinder.cameraId = backs[(backs.indexOf(cur)+1) % backs.length]
             }
+            // The Rolapoid turned on (patch 0699) goes to the back wide camera
+            // (the JP2's 18 mm), zoomed by one step of the zoom button: its
+            // square keeps only the middle of the frame. Nothing moves on the
+            // front camera, on a phone without a wide one (or never opened:
+            // the focal lengths come from noteCamera's list), or while a
+            // photo is taken or computed. Turned off, the camera and the zoom
+            // stay as they are.
+            function wideCamera() {
+                var list = []
+                try { list = JSON.parse(wbConf.cameras) } catch (e) { list = [] }
+                if (!Array.isArray(list)) return ""
+                var wide = null, here = null
+                for (var i = 0; i < list.length; ++i) {
+                    if (list[i].id === viewfinder.cameraId) here = list[i]
+                    if (list[i].facing !== "front" && list[i].mm > 0 && list[i].mm < 22 && (!wide || list[i].mm < wide.mm)) wide = list[i]
+                }
+                return wide && here && here.facing !== "front" ? wide.id : ""
+            }
+            function rolapoidFrame() {
+                if (page.stacking || viewfinder.processing) return
+                var id = page.wideCamera()
+                if (id === "") return
+                viewfinder.sendCommand("# rolapoid: camera " + id + ", zoomed one step")
+                if (viewfinder.cameraId !== id)
+                    viewfinder.cameraId = id                  // restarts the engine; the zoom back to 1
+                // sent to the new engine when it runs (applyZoom)
+                if (page.zoomValue < 1 + page.zoomTapStep) page.zoomValue = Math.min(page.zoomMax, 1 + page.zoomTapStep)
+            }
             // Each camera's white (Settings page; wbConf): at each camera
             // open the engine gives the device profile's default ("wbbase");
             // the first time a camera opens, that default becomes its setting
@@ -2584,9 +2612,11 @@ ApplicationWindow {
                     }
                 }
             }
-            // A colour table that cannot be used, said in the viewfinder.
+            // The Rolapoid turned on: its camera and zoom (rolapoidFrame). A
+            // colour table that cannot be used, said in the viewfinder.
             Connections {
                 target: settingsMenu
+                onRolapoidOnChanged: if (settingsMenu.rolapoidOn) page.rolapoidFrame()
                 onLutProblem: { page.noticeText = qsTr("Filter not usable: %1").arg(why); noticeTimer.restart() }
             }
 

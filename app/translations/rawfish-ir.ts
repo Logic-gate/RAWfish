@@ -234,10 +234,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Haze</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Haze removal</source>
         <translation type="unfinished"></translation>
     </message>
@@ -274,7 +270,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The photo as an old instant one: square, in its card, blue blacks and cream whites. Its settings: rolapoid.conf. The Super 8 film goes off.</source>
+        <source>The photo as an old instant one: square, in its card, blue blacks and cream whites. Goes to the wide camera, zoomed one step. Its settings: rolapoid.conf. The Super 8 film goes off.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

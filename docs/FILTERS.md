@@ -88,7 +88,7 @@ back).
 
 It has two positions (patch 0580):
 - **open**: at its left the strength slider, then the effects as small
-  squares -- the adjustments **Haze**, **Contrast**, **Vibrance**,
+  squares -- the adjustments **Haze removal**, **Contrast**, **Vibrance**,
   **Saturation**, then **Colour**, **Toning**, **Split**, **Bleach**,
   **Vignette**, **Grain**, **Soft**, **Super 8**, **Rolapoid**, **Leaks**, a dot on those
   that are on -- and the chosen effect's choices: for Colour, "none" and the
@@ -174,7 +174,7 @@ colour table and the effects (`android/adjust.h`, `sailfish/adjust.c`).
 Earlier would do harm: haze removal and contrast amplify the noise that is
 still there, saturation the colour cast not yet corrected.
 
-- **Haze** (0 to 100 %): removes the veil of mist, distance or a window. The
+- **Haze removal** (0 to 100 %): removes the veil of mist, distance or a window. The
   method is He, Sun and Tang's "dark channel" (CVPR 2009): in a clear
   picture nearly every small area holds something dark in some colour; where
   nothing is dark, the lightness that remains is haze, and it is taken away,
@@ -365,6 +365,14 @@ from another noise, the same kind).
 old instant one found in a drawer: square, in its pale card, wider at the
 bottom. At 0 % (the filter on), the plain square in its card; the rest
 comes in with the slider.
+
+**The camera.** Turned on from a back camera, it goes to the wide one (the
+JP2's 18 mm), zoomed by one step of the zoom button (x1.25): the square keeps
+only the middle of the frame. Nothing changes from the front camera, on a
+phone without a back camera under 22 mm, or while a photo is being made; a
+wide camera has to have been opened once to be known. The camera and the
+zoom can be changed after, and stay as they are when the filter is turned
+off.
 
 **What the photo becomes.** The square is the middle of the picture, the
 whole of its short side. Its JPG is the card and the picture in it, 2228 x
