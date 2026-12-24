@@ -191,7 +191,7 @@ int main(void)
             rc = rolapoid_photo(&s, 0, 7 + (uint32_t)k, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why);
             if (rc) { ok = 0; continue; }
             for (i = 100; i < 700; ++i) sum[k] += p.y[(top + i) * p.w + left + 1] - a.y[(top + i) * a.w + left + 1];
-            for (i = 100; i < 700; ++i) if (abs(p.y[(top + i) * p.w + left + 40] - a.y[(top + i) * a.w + left + 40]) > 1 || a.y[(top + i) * a.w + left - 2] != p.y[(top + i) * p.w + left - 2]) ok = 0;
+            for (i = 100; i < 700; ++i) if (abs(p.y[(top + i) * p.w + left + 110] - a.y[(top + i) * a.w + left + 110]) > 1) ok = 0;
             sum[k] /= 600; mean += sum[k] / 4;
             drop(&a);
         }

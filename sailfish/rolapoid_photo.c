@@ -303,22 +303,24 @@ static void card_rows(void *p, int r0, int r1)
         float su = 0, sv = 0;
         for (a = 0; a < 4; ++a) {
             const int X = x + (a & 1), Y = 2 * r + (a >> 1), px = X - j->left, py = Y - j->top;
-            float c[3], pic[3] = { 0, 0, 0 }, part = 0, light = 1;
-            if (px >= 0 && py >= 0 && px < s && py < s) {
+            float c[3], pic[3] = { 0, 0, 0 }, part = 0, light = 1, gain = 1;
+            const int in = px >= 0 && py >= 0 && px < s && py < s;
+            if (j->edge) part = edge_at(j->edge, px, py, s, &light, &gain);
+            if (!in) part = 0;
+            else {
                 /* where the sensor has it: the photo is shown turned by
                  * quarter x 90 degrees clockwise */
                 const int sx = j->quarter == 0 ? px : j->quarter == 1 ? py : j->quarter == 2 ? s - 1 - px : s - 1 - py;
                 const int sy = j->quarter == 0 ? py : j->quarter == 1 ? s - 1 - px : j->quarter == 2 ? s - 1 - py : px;
                 for (k = 0; k < 3; ++k) pic[k] = (float)j->pic[k][(size_t)sy * s + sx] / 257.0f;
-                part = j->edge ? edge_at(j->edge, px, py, s, &light) : 1;
                 /* a user's scan still has its own picture there: never shown */
-                if (j->own) part = 1;
+                if (j->own || !j->edge) part = 1;
             }
             if (part >= 1) for (k = 0; k < 3; ++k) c[k] = 0;
             else if (j->cardrgb) {
                 const uint8_t *q = j->cardrgb + ((size_t)Y * o->w + X) * 3;
-                for (k = 0; k < 3; ++k) c[k] = q[k];
-            } else for (k = 0; k < 3; ++k) c[k] = j->cardc[k] * 255.0f;
+                for (k = 0; k < 3; ++k) c[k] = j->own ? q[k] : fminf(q[k] * gain, 255);
+            } else for (k = 0; k < 3; ++k) c[k] = fminf(j->cardc[k] * 255.0f * gain, 255);
             if (part > 0) for (k = 0; k < 3; ++k) c[k] += part * (pic[k] * light - c[k]);
             o->y[(size_t)Y * o->w + X] = byte(0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]);
             su += -0.168736f * c[0] - 0.331264f * c[1] + 0.5f * c[2];
@@ -372,8 +374,9 @@ static int is_jpeg_name(const char *n)
 /* One of the folder's scans, by chance, brought to w x h; NULL: none, or it
  * cannot be used (why said). paper: NULL for the user's, left as they are; the
  * card's colour for the shipped ones, which are grey: it takes the paper's
- * place, and the card is turned over, left to right, one time in two. */
-static uint8_t *card_scan(const char *dir, int w, int h, const float *paper, uint32_t *seed, char *name, size_t n, char *why, size_t m)
+ * place, and the card is turned over, left to right, one time in two. rim:
+ * its outline, *rimmed 1 if it has one (rolapoid_card.h). */
+static uint8_t *card_scan(const char *dir, int w, int h, const float *paper, rim_t *rim, int *rimmed, uint32_t *seed, char *name, size_t n, char *why, size_t m)
 {
     DIR *d = dir ? opendir(dir) : NULL;
     struct dirent *e;
@@ -397,6 +400,7 @@ static uint8_t *card_scan(const char *dir, int w, int h, const float *paper, uin
     if (paper) {
         over = (int)(rnd_u32(seed) >> 9 & 1);
         for (k = 0; k < 3; ++k) lift[k] = paper[k] * 255.0f / PAPER;
+        *rimmed = rim_load(path, over, rim) == 0;
     }
     for (y = 0; y < h; ++y) for (x = 0; x < w; ++x) {
         const float fx = fmaxf(((float)x + 0.5f) * (float)sw / (float)w - 0.5f, 0), fy = fmaxf(((float)y + 0.5f) * (float)sh / (float)h - 0.5f, 0);
@@ -423,7 +427,9 @@ int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const
     job_t j;
     rolapoid_set_t s;
     map_t *maps = NULL;
-    edge_t edge;
+    edge_t *edge = NULL;
+    rim_t *rim = NULL;
+    int rimmed = 0;
     float *tile = NULL, weights[2 * BLUR_R + 1], by, scale, uneven;
     uint16_t *px = NULL;
     uint8_t *scan = NULL;
@@ -458,7 +464,8 @@ int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const
     px = malloc(area * 7 * sizeof(uint16_t));
     maps = malloc(2 * sizeof(map_t));
     tile = malloc((size_t)TILE * TILE * 2 * sizeof(float));
-    if (!out->y || !out->u || !out->v || !px || !maps || !tile) goto done;
+    edge = malloc(sizeof *edge); rim = malloc(sizeof *rim);
+    if (!out->y || !out->u || !out->v || !px || !maps || !tile || !edge || !rim) goto done;
     for (k = 0; k < 3; ++k) { j.pic[k] = px + (size_t)k * area; j.soft[k] = px + (size_t)(3 + k) * area; }
     j.bmid = px + 6 * area;
     rows(take_rows, &j, j.side);
@@ -499,17 +506,19 @@ int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const
     j.out = out;
     j.quarter = ((in->orientation_deg % 360 + 360) % 360) / 90;
     for (k = 0; k < 3; ++k) j.cardc[k] = s.frame[k];
-    scan = card_scan(frames, w, h, NULL, &seed, card, n, why, m);
+    scan = card_scan(frames, w, h, NULL, NULL, NULL, &seed, card, n, why, m);
     j.own = scan != NULL;
     if (!scan) {                                          /* none of the user's: a shipped one */
         char no[8];                                       /* what was said of the user's stays */
-        scan = card_scan(shipped, w, h, s.frame, &seed, card, n, why[0] ? no : why, why[0] ? sizeof no : m);
+        scan = card_scan(shipped, w, h, s.frame, rim, &rimmed, &seed, card, n, why[0] ? no : why, why[0] ? sizeof no : m);
     }
     j.cardrgb = scan;
-    if (s.dark_edge > 0) { edge_make(&edge, s.dark_edge, (float)j.side * 10.0f / CARD_PIC, &seed); j.edge = &edge; }
+    /* (dark_edge 0: no line, no shadow, but the card's own outline still) */
+    if (s.dark_edge > 0 || rimmed) { edge_make(edge, s.dark_edge, (float)j.side * 10.0f / CARD_PIC, rimmed ? rim : NULL, &seed); j.edge = edge; }
     rows(card_rows, &j, h / 2);
     rc = 0;
 done:
+    free(edge); free(rim);
     free(px); free(maps); free(tile); free(scan); free(j.glow);
     if (rc) { free(out->y); free(out->u); free(out->v); memset(out, 0, sizeof *out); }
     return rc;

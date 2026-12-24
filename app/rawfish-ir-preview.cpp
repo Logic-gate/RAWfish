@@ -1148,7 +1148,7 @@ static quint32 freshSeed();
 void IndrawPreview::pickCard()
 {
     static const QStringList kinds = QStringList() << "*.jpg" << "*.jpeg" << "*.JPG" << "*.JPEG";
-    m_cardPaper = QImage(); m_cardOwn = false;
+    m_cardPaper = QImage(); m_cardOwn = false; m_cardFile.clear();
     m_cardSeed = freshSeed() | 1u;
     char conf[1200];
     QStringList dirs;
@@ -1158,12 +1158,14 @@ void IndrawPreview::pickCard()
     for (int k = 0; k < dirs.size() && m_cardPaper.isNull(); ++k) {
         const QStringList names = dirs[k].isEmpty() ? QStringList() : QDir(dirs[k]).entryList(kinds, QDir::Files);
         if (names.isEmpty()) continue;
-        QImageReader rd(dirs[k] + "/" + names[int(m_cardSeed % quint32(names.size()))]);
+        const QString file = dirs[k] + "/" + names[int(m_cardSeed % quint32(names.size()))];
+        QImageReader rd(file);
         rd.setAutoTransform(true);
         const QSize full = rd.size();                    /* a large scan: read at the size of a screen */
         if (full.width() > 2 * CARD_W) rd.setScaledSize(full.scaled(2 * CARD_W, 2 * CARD_H, Qt::KeepAspectRatio));
         m_cardPaper = rd.read();
         m_cardOwn = k == 0 && !m_cardPaper.isNull();
+        if (k == 1 && !m_cardPaper.isNull()) m_cardFile = file;   /* its outline is beside it */
     }
     ++m_cardSerial;
 }
@@ -1171,7 +1173,7 @@ void IndrawPreview::pickCard()
 /* The card as drawn over the picture: width x height pixels upright, then
  * turned with the sensor; its paper around a clear square, the dark edge
  * on that square's rim (rolapoid_card.h, as the photo). */
-static QImage cardImage(const QImage &paper, bool own, const float *colour, int edgeStrength, quint32 seed, int width, int rotation)
+static QImage cardImage(const QImage &paper, const QString &file, bool own, const float *colour, int edgeStrength, quint32 seed, int width, int rotation)
 {
     const int w = qMax(width, 88), h = qRound(w * qreal(CARD_H) / CARD_W);
     const float s = float(w) / CARD_W;
@@ -1180,8 +1182,11 @@ static QImage cardImage(const QImage &paper, bool own, const float *colour, int 
     const QImage src = paper.isNull() ? QImage()
                      : paper.scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
     edge_t edge;
+    rim_t rim;
     uint32_t chance = seed;
-    if (edgeStrength > 0) edge_make(&edge, edgeStrength, s * 10.0f, &chance);
+    const bool rimmed = !file.isEmpty() && rim_load(QFile::encodeName(file).constData(), 0, &rim) == 0;
+    const bool edged = edgeStrength > 0 || rimmed;
+    if (edged) edge_make(&edge, edgeStrength, s * 10.0f, rimmed ? &rim : nullptr, &chance);
     /* the paper's grey times the card's colour; the user's scan as it is */
     float k[3];
     for (int i = 0; i < 3; ++i) k[i] = src.isNull() ? colour[i] * 255.0f : own ? 1.0f : colour[i] * 255.0f / PAPER;
@@ -1191,15 +1196,17 @@ static QImage cardImage(const QImage &paper, bool own, const float *colour, int 
         const int py = y - top;
         for (int x = 0; x < w; ++x) {
             const int px = x - left;
-            float part = 0.0f, light = 1.0f;             /* the picture's share here, the light left to it */
-            if (px >= 0 && py >= 0 && px < side && py < side) {
-                part = edgeStrength > 0 ? edge_at(&edge, px, py, side, &light) : 1.0f;
-                if (own) part = 1.0f;                    /* the scan's own picture: never shown */
+            float part = 0.0f, light = 1.0f, gain = 1.0f;   /* the picture's share here, the light left to it, the card's swell */
+            if (edged) part = edge_at(&edge, px, py, side, &light, &gain);
+            if (px < 0 || py < 0 || px >= side || py >= side) part = 0.0f;
+            else {
+                if (own || !edged) part = 1.0f;                    /* the scan's own picture: never shown */
                 if (part >= 1.0f && light >= 1.0f) { o[x] = 0; continue; }
             }
             const float c = 1.0f - part;                 /* the card's share; the rest of the alpha is shade */
             const QRgb v = p ? p[x] : 0;
-            const float red = p ? qRed(v) * k[0] : k[0], green = p ? qGreen(v) * k[1] : k[1], blue = p ? qBlue(v) * k[2] : k[2];
+            if (own) gain = 1.0f;
+            const float red = gain * (p ? qRed(v) * k[0] : k[0]), green = gain * (p ? qGreen(v) * k[1] : k[1]), blue = gain * (p ? qBlue(v) * k[2] : k[2]);
             const int a = qBound(0, int((c + part * (1.0f - light)) * 255.0f + 0.5f), 255);
             o[x] = qRgba(qMin(a, int(c * qMin(red, 255.0f) + 0.5f)), qMin(a, int(c * qMin(green, 255.0f) + 0.5f)),
                          qMin(a, int(c * qMin(blue, 255.0f) + 0.5f)), a);
@@ -4143,7 +4150,7 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         const bool odd = (m_photoRotation / 90) & 1;
         const int cardWidth = qRound(odd ? place.card.height() : place.card.width());
         if (!root->card || root->cardSerial != m_cardSerial || root->cardWidth != cardWidth || root->cardRotation != m_photoRotation) {
-            root->card.reset(window()->createTextureFromImage(cardImage(m_cardPaper, m_cardOwn, m_rolaCard, m_rolaEdge, m_cardSeed, cardWidth, m_photoRotation)));
+            root->card.reset(window()->createTextureFromImage(cardImage(m_cardPaper, m_cardFile, m_cardOwn, m_rolaCard, m_rolaEdge, m_cardSeed, cardWidth, m_photoRotation)));
             root->cardSerial = m_cardSerial; root->cardWidth = cardWidth; root->cardRotation = m_photoRotation;
         }
         if (root->card) {

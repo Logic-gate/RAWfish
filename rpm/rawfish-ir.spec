@@ -168,7 +168,7 @@ install -m 644 android/data/device-profiles/*.json %{buildroot}%{_datadir}/rawfi
 # The cards of the Rolapoid filter (docs/FILTERS.md; CREDITS.md: their
 # photographers); the user's own, in his rolapoid/ folder, win.
 install -d %{buildroot}%{_datadir}/rawfish-ir/rolapoid
-install -m 644 android/data/rolapoid/*.jpg %{buildroot}%{_datadir}/rawfish-ir/rolapoid/
+install -m 644 android/data/rolapoid/*.jpg android/data/rolapoid/*.rim %{buildroot}%{_datadir}/rawfish-ir/rolapoid/
 # --- the app (rawfish-ir only) ---
 cd app
 %qmake5_install

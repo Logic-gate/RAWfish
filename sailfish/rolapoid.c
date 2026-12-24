@@ -37,7 +37,7 @@ static const char k_text[] =
     "# use your own, put their scans in the folder rolapoid/ beside this file\n"
     "# (docs/FILTERS.md): they keep their colour.\n"
     "frame_colour = #DDD9CD\n"
-    "dark_edge = 50           # the dark line and the shadow around the picture, never the same; 0: none\n"
+    "dark_edge = 50           # the line, the shadow and the light around the picture, never the same; 0: none\n"
     "\n"
     "# --- from one photo to the next ---\n"
     "variation = 20           # how far the values above may move, in %; 0: never\n"

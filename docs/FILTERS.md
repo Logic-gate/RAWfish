@@ -392,12 +392,13 @@ JPG + DNG, the DNG is as always. Applied last, over any other effect.
   mottle;
 - its card a real one's paper, relief and dust, one of nine, turned over one
   time in two;
-- a dark line of about a tenth of a millimetre between the picture and the
-  card, as on the scans: by chance, another width and strength on each side,
-  a thin shadow beside it, the corners square or a little rounded;
-- a wider, softer shadow along two sides that meet, as the card throws on a
-  picture set in it, the light coming from one corner: another one, another
-  strength for each photo;
+- the card's real cut around the picture: nibbled, its corners a little round,
+  the plastic's fine light rim; between it and the picture a dark line of
+  about a tenth of a millimetre, another width and strength on each side;
+- the light from one corner, another for each photo: the two sides towards it
+  throw a soft shadow on the picture, whose end is now and then a curve (the
+  plastic is not flat); the two sides across catch the light where the
+  plastic swells up to the picture;
 - no two alike: each photo moves these values a little, by chance.
 
 It and the Super 8 film each have their frame, so one turned on turns the
@@ -428,7 +429,7 @@ back to the front.
 | `dark_corners` | 45 | |
 | `unevenness` | 50 | clouds, paler edges, mottle (photo only) |
 | `frame_colour` | `#DDD9CD` | the card's colour, given to a real card's paper |
-| `dark_edge` | 50 | the dark line between the picture and the card, and the card's shadow on the picture; another for each photo; 0: none |
+| `dark_edge` | 50 | the dark line around the picture, the card's shadow on it, the light on the card's swell; another for each photo; 0: none |
 | `variation` | 20 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
 | `size` | 2000 | the picture's side in pixels, without the card, 800 to 3000; never more than the photo has |
 
@@ -440,7 +441,8 @@ the default one back.
 paper alone of nine scans of instant photos (`CREDITS.md`), the picture taken
 out, brought to one shape and to grey, the paper's relief made three times
 stronger, its shading never darker towards the picture (that would lift the
-picture off the card); `frame_colour` colours them. Without
+picture off the card); each has beside it its outline, `card-N.rim`, measured
+on the scan every tenth of a millimetre; `frame_colour` colours them. Without
 them, the card is that plain colour.
 
 **One's own cards.** Scans put in the folder `rolapoid/`, beside the file, are

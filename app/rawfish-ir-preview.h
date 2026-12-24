@@ -696,6 +696,7 @@ private:
     float m_rolaCard[3] = { 0, 0, 0 };      /* the card's colour, */
     int m_rolaEdge = 0;                     /* its dark edge (dark_edge), */
     QImage m_cardPaper;                     /* its paper: null, the plain colour, */
+    QString m_cardFile;                     /* a shipped one's file (its outline, .rim, is beside it), */
     bool m_cardOwn = false;                 /* the user's scan, shown in its own colours, */
     quint32 m_cardSeed = 1;                 /* and the chance its edge is drawn with */
     quint64 m_cardSerial = 0;               /* another at each change of these: drawn again */
