@@ -344,6 +344,15 @@ cause can be looked for and a shipped profile written.
   not touched. 1 on the Jolla Phone 2's three cameras only: it has not
   been tried on another phone. To try it, put it in your own
   `override-hal.json` and read `white_by` in the log.
+- `"photo_white_effect": 100-300` (patch 0685): with `photo_white_in_camera`,
+  how strong that white comes out in the picture, in % (a power of its
+  gains; default 100). The camera applies it before its own colour matrix,
+  which makes a cast stronger. The viewfinder draws the white that strong,
+  and so does the correction of a photo the camera did not do. 185 on the
+  JP2's rear cameras: a warmth of +18 % came out as +36 % red/blue and one of
+  +40 % as +88 % on the 26 mm (same scenes, 23 and 24 Dec 2026); the 18 mm
+  was measured on the tint only; the front camera was not measured and has
+  none.
 - `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
   (0.3.11, patches 0617-0629): the colour shading and vignetting fix of
   our JPG on this camera, applied while `jpgColourFix=1` in

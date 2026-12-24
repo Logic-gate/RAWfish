@@ -47,7 +47,9 @@ static double tint_gain(int t) { return t >= 0 ? 1.0 / (1.0 + t / 100.0) : 1.0 -
  * blue and green factors (the warmth, the tint) are the same everywhere. */
 static void build(colourfix_t *cf)
 {
-    const double s = cf->strength / 100.0, w = warmth_ratio(cf->warmth);
+    /* a structure zeroed, never read from a description: effect 0 is 100 */
+    const double s = cf->strength / 100.0, x = cf->effect > 0 ? cf->effect / 100.0 : 1.0;
+    const double w = pow(warmth_ratio(cf->warmth), x);
     int i;
     for (i = 0; i < COLOURFIX_LUT; ++i) {
         const double r2 = (double)i / (COLOURFIX_LUT - 1);
@@ -57,7 +59,7 @@ static void build(colourfix_t *cf)
         cf->red_lut[i] = (float)pow(lin, 1.0 / 2.2);
     }
     cf->blue = (float)pow(1.0 / sqrt(w), 1.0 / 2.2);
-    cf->green = (float)pow(tint_gain(cf->tint), 1.0 / 2.2);
+    cf->green = (float)pow(tint_gain(cf->tint), x / 2.2);
     /* The vignetting: where the light is v (fraction of the centre's), the
      * gain (v / ref)^-sv evens out the share sv of the fall, in EV. ref is
      * the light kept, vmin^pivot: pivot 0 keeps the centre (ref 1), 100 the
@@ -92,6 +94,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
     cf->strength = 100;
     cf->vignette = 100;
     cf->pivot = 50;
+    cf->effect = 100;
     if (err && errn) err[0] = '\0';
     if (!spec || strlen(spec) >= sizeof buf) { if (err) snprintf(err, errn, "missing or too long"); return -1; }
     snprintf(buf, sizeof buf, "%s", spec);
@@ -147,13 +150,17 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
             long v = strtol(tok + 5, &e, 10);
             if (e == tok + 5 || *e || v < -50 || v > 50) { if (err) snprintf(err, errn, "tint=: -50..50"); memset(cf, 0, sizeof *cf); return -1; }
             cf->tint = (int)v;
+        } else if (!strncmp(tok, "effect=", 7)) {
+            long v = strtol(tok + 7, &e, 10);
+            if (e == tok + 7 || *e || v < 100 || v > 300) { if (err) snprintf(err, errn, "effect=: 100..300"); memset(cf, 0, sizeof *cf); return -1; }
+            cf->effect = (int)v;
         } else if (!strncmp(tok, "array=", 6)) {
             if (sscanf(tok + 6, "%dx%d", &cf->aw, &cf->ah) != 2 || cf->aw < 16 || cf->ah < 16) {
                 if (err) snprintf(err, errn, "array=: WxH");
                 memset(cf, 0, sizeof *cf); return -1;
             }
         } else {
-            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, tint=, vig=, vignette=, pivot=, array=)", tok);
+            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, tint=, effect=, vig=, vignette=, pivot=, array=)", tok);
             memset(cf, 0, sizeof *cf); return -1;
         }
     }
@@ -255,6 +262,7 @@ void colourfix_words(const colourfix_t *cf, char *out, size_t n)
         if (l < n) l += (size_t)snprintf(out + l, n - l, " ");
     }
     if (l < n) l += (size_t)snprintf(out + l, n - l, "strength=%d warmth=%d tint=%d", cf->strength, cf->warmth, cf->tint);
+    if (l < n && cf->effect > 100) l += (size_t)snprintf(out + l, n - l, " effect=%d", cf->effect);
     if (cf->vig_rings > 0 && l < n) {
         l += (size_t)snprintf(out + l, n - l, " vig=");
         for (i = 0; i < cf->vig_rings && l < n; ++i)

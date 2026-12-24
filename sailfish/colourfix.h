@@ -26,6 +26,10 @@
  *              0): + is magenta (green divided by 1 + T/100), - green
  *              (multiplied by 1 + |T|/100), the same rule as the camera's
  *              manual tint;
+ *   effect=    how strong the warmth and the tint come out, 100..300 %
+ *              (default 100), as a power of their gains: a camera asked
+ *              for a white applies it before its own colour matrix, which
+ *              makes it stronger in the picture (the JP2: about 185);
  *   vig=       the light measured on the same rings, % of the centre's;
  *   vignette=  the part of its fall evened out, 0..100, in EV (default
  *              100);
@@ -82,6 +86,7 @@ typedef struct {
     int strength;                  /* 0..100                                       */
     int warmth;                    /* -50..50                                      */
     int tint;                      /* -50..50 (+ magenta)                          */
+    int effect;                    /* 100..300: the strength of the two in the picture */
     int aw, ah;                    /* the active array (0: the frame)              */
     float red_lut[COLOURFIX_LUT];  /* the factor on R' by r^2 (warmth included)    */
     float blue;                    /* the factor on B' (the warmth)                */
@@ -103,8 +108,9 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn);
 void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb, float *kl);
 
 /* The warmth's and the tint's gains on LINEAR red, green and blue (the
- * whole picture's, without the cast and the vignetting): what the DNG's
- * as-shot white is divided by. 1, 1, 1 when off. */
+ * whole picture's, without the cast and the vignetting), as asked: before
+ * the colour matrix, so without the effect. What the camera is asked for
+ * and the DNG's as-shot white is divided by. 1, 1, 1 when off. */
 void colourfix_gains(const colourfix_t *cf, double *gr, double *gg, double *gb);
 
 /* cf in two: the white alone (the warmth and the tint) and the rest (the

@@ -14,7 +14,13 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0683)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0685)
+- On the Jolla Phone 2's rear cameras the viewfinder shows each camera's white
+  (Settings) as strong as the photo gets it (patch 0685): it drew about half of
+  it, so that the photo came out warmer (a third more red against blue at
+  +40). The photo is unchanged, except one the camera did not apply the white
+  to (the flash), now corrected as strongly as the others. The device
+  profile's `photo_white_effect`.
 - The JP2's two rear cameras get matching default whites (patch 0683): warmth
   +18 and tint +4 for the 26 mm (it was +26 and +2), -4 and +4 for the 18 mm
   (it had none). Settings shows them on the sliders; at 0 and 0 the picture

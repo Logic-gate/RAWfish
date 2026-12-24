@@ -469,6 +469,7 @@ static const ov_field_t k_ov_fields[] = {
     { "focus_step_percent",      1, 49 },                       /* manual steps above 1 D as a % of the value */
     { "lens_fix_default",        0, 1 },                        /* the lens fix on by default on this camera (0.3.11-563) */
     { "photo_white_in_camera",   0, 1 },                        /* 1: our JPG's white asked of the camera itself (android/photowhite.h) */
+    { "photo_white_effect",      100, 300 },                    /* how strong that white comes out in the picture, % (colourfix.h, effect=) */
     /* our JPG's processing by default on this camera (jpg_default_csv;
      * jpg_method is a word, below; luma_nr is jpg_luma_nr's name until 0.3.11-550) */
     { "jpg_frames",              1, 8 },                        /* 1, 2, 4, 8 */
@@ -2203,6 +2204,7 @@ static colourfix_t g_cfix;                   /* what is applied (rebuilt by colo
 static char g_cfix_profile[1024];            /* the open camera's jpg_colour_fix ("" none) */
 static int g_cfix_prof_warmth, g_cfix_prof_tint;  /* the profile's warmth and tint */
 static int g_cfix_base_on, g_cfix_base_warmth, g_cfix_base_tint;  /* the user's, when sent */
+static int g_cfix_effect = 100;              /* the profile's photo_white_effect: drawn so in the viewfinder */
 static char g_cfix_cam[32];                  /* the open camera's id, for "wbbase" */
 
 static int colourfix_active(void) { return g_cfix.on; }
@@ -2233,8 +2235,8 @@ static void colourfix_rebuild(void)
     neutral_scale_fn ns = g_bridge_for_vendor ? (neutral_scale_fn)a_dlsym(g_bridge_for_vendor, "indraw_neutral_scale") : NULL;
     char spec[1200], err[160];
     double gr, gg, gb;
-    snprintf(spec, sizeof spec, "%s warmth=%d tint=%d", g_cfix_wanted ? g_cfix_profile : "",
-             g_cfix_base_on ? g_cfix_base_warmth : g_cfix_prof_warmth, g_cfix_base_on ? g_cfix_base_tint : g_cfix_prof_tint);
+    snprintf(spec, sizeof spec, "%s warmth=%d tint=%d effect=%d", g_cfix_wanted ? g_cfix_profile : "",
+             g_cfix_base_on ? g_cfix_base_warmth : g_cfix_prof_warmth, g_cfix_base_on ? g_cfix_base_tint : g_cfix_prof_tint, g_cfix_effect);
     if (colourfix_parse(spec, &g_cfix, err, sizeof err)) memset(&g_cfix, 0, sizeof g_cfix);   /* checked at load: cannot fail */
     colourfix_gains(&g_cfix, &gr, &gg, &gb);
     if (ns) ns(gr, gg, gb);
@@ -2282,6 +2284,11 @@ static void colourfix_load(const char *id)
         }
     }
     if (id) ov_int(id, "photo_white_in_camera", &in_camera);
+    /* A camera that applies the white itself applies it before its colour
+     * matrix: stronger in the picture than the same gains on the finished
+     * one. The viewfinder, and a frame corrected afterwards, follow. */
+    g_cfix_effect = 100;
+    if (in_camera == 1) ov_int(id, "photo_white_effect", &g_cfix_effect);
     if (pw) pw(in_camera == 1);
     colourfix_rebuild();
     colourfix_emit_default();

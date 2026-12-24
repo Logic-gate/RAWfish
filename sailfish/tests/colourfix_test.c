@@ -92,6 +92,23 @@ int main(void)
     CHECK(red_minus_blue(&f, 2, 2) > 2 && red_minus_blue(&f, 32, 24) > 2, "warmer: %d %d", red_minus_blue(&f, 2, 2), red_minus_blue(&f, 32, 24));
     unframe(&f);
 
+    /* effect=: the white as strong as a camera's own (a power of its
+     * gains); not in the gains asked, kept by the words */
+    {
+        colourfix_t one, two;
+        double g1, g2, g3;
+        char words[400];
+        colourfix_parse("warmth=40 tint=4", &one, err, sizeof err);
+        CHECK(colourfix_parse("warmth=40 tint=4 effect=200", &two, err, sizeof err) == 0, "effect read: %s", err);
+        CHECK(fabsf(two.blue - one.blue * one.blue) < 1e-5f && fabsf(two.green - one.green * one.green) < 1e-5f &&
+              fabsf(two.red_lut[9] - one.red_lut[9] * one.red_lut[9]) < 1e-5f, "effect 200: each factor squared");
+        colourfix_gains(&two, &g1, &g2, &g3);
+        CHECK(fabs(g1 * g1 - 1.4) < 1e-9 && fabs(g2 * 1.04 - 1) < 1e-9, "the gains asked are without the effect");
+        colourfix_words(&two, words, sizeof words);
+        CHECK(colourfix_parse(words, &one, err, sizeof err) == 0 && one.effect == 200 && one.blue == two.blue, "effect read back: %s", words);
+        CHECK(colourfix_parse("effect=99", &one, err, sizeof err) != 0, "effect under 100 refused");
+    }
+
     /* each level its dose (patch 0677): against the light itself warmed
      * before the curve (hdrr_tone), at six levels; and in two halves
      * (colourfix_split) as in one */
