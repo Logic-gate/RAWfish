@@ -62,8 +62,8 @@ static const char *const k_conf_head =
         "choices, [shooting] how a photo is taken, [viewfinder], [white_balance],\n"
         "[lens_shading], [filters] the filter on our JPG, [kept] the values kept for\n"
         "a manual start, [advanced] tests and diagnostics, [internal] the app's own\n"
-        "bookkeeping, and one [camera_N] per camera for our JPG's processing and the\n"
-        "lens fix (see the end).\n"
+        "bookkeeping, and one [camera_N] per camera for our JPG's processing, the\n"
+        "lens fix and the white's base (see the end).\n"
         "\n"
         "Settings NOT in this file (dconf, from Settings > Apps > RAWfish-ir):\n"
         "  /apps/rawfish-ir/menu/startMode     last | simple | advanced   mode at start\n"
@@ -502,6 +502,14 @@ static const conf_key_t k_conf_keys[] = {
         "straight); DNGs are never touched. A camera without a profile is not\n"
         "corrected. A new version keeps it.\n"
         "                     values: default, 0, 1   default: the device profile's (1 on the JP2's 18 mm), else 0\n" },
+    { "camera", "whiteBaseWarmth", "0", "range:-50..50",
+        "The camera's white at 0 on the Settings page's warmth slider, in % of the\n"
+        "red/blue ratio (+ warmer): added to the slider, not shown there. For a\n"
+        "camera whose own white you find off. The two together are kept within\n"
+        "-50..50. A new version keeps it.              range -50..50           default 0\n" },
+    { "camera", "whiteBaseTint", "0", "range:-50..50",
+        "The same for the tint slider, in % of green (+ magenta).\n"
+        "                                              range -50..50           default 0\n" },
     /* The one-for-all JPG keys of before 0.3.11-551, at the top of the file:
      * carried as they are into a new file, until the menu has given each
      * camera its own (SettingsMenu jpgEnsureKeys) and removed them. Not in

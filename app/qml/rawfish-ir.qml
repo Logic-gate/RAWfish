@@ -1265,7 +1265,17 @@ ApplicationWindow {
                 var set = c.value("set_" + id, false) === true, edited = String(c.value("edited_" + id, "never"))
                 var w = Math.max(-50, Math.min(50, Number(c.value("warmth_" + id, 0)) || 0))
                 var t = Math.max(-50, Math.min(50, Number(c.value("tint_" + id, 0)) || 0))
+                if (!set) { w = Number(c.value("default_warmth_" + id, 0)) || 0; t = Number(c.value("default_tint_" + id, 0)) || 0 }
                 c.destroy()
+                // The white's base (rawfish-ir.conf [camera_N], by hand; patch
+                // 0689): what 0 on the sliders means, added to them.
+                var bw = settingsMenu.whiteBase(id, "whiteBaseWarmth"), bt = settingsMenu.whiteBase(id, "whiteBaseTint")
+                if (bw !== 0 || bt !== 0) {
+                    viewfinder.sendCommand("# camera white: camera " + id + ", base from rawfish-ir.conf: warmth " + bw + ", tint " + bt)
+                    w = Math.max(-50, Math.min(50, w + bw)); t = Math.max(-50, Math.min(50, t + bt))
+                    viewfinder.sendCommand("colourfix base " + Math.round(w) + " " + Math.round(t))
+                    return
+                }
                 viewfinder.sendCommand("# camera white: camera " + id + (set ? ", warmth " + w + ", tint " + t : ", the profile's default")
                                        + "; last edit in Settings: " + edited)
                 viewfinder.sendCommand("colourfix base " + (set ? Math.round(w) + " " + Math.round(t) : "off"))

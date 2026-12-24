@@ -47,6 +47,16 @@ Item {
     function lensFixCommand() { return "lensfix " + (lensFixChoice === "1" ? "on" : lensFixChoice === "0" ? "off" : "default") }
     // Its place in the file for camera `cam` (as jpgConfKey).
     function lensFixConfKey(cam) { return "camera_" + cam + "/lensFix" }
+    // The camera's white at 0 on the Settings page's sliders, set by hand in
+    // its section: whiteBaseWarmth, whiteBaseTint, -50..50 %, 0 by default.
+    function whiteBaseKey(cam, key) { return "camera_" + cam + "/" + key }
+    function whiteBase(cam, key) { return Math.max(-50, Math.min(50, Math.round(Number(viewfinder.setting(whiteBaseKey(cam, key), 0)) || 0))) }
+    // Written at 0 when absent, so that the file shows them (jpgEnsureKeys).
+    function whiteBaseEnsure(cam) {
+        var k = ["whiteBaseWarmth", "whiteBaseTint"]
+        for (var i = 0; i < k.length; ++i)
+            if (String(viewfinder.setting(whiteBaseKey(cam, k[i]), "")).trim() === "") save(whiteBaseKey(cam, k[i]), 0)
+    }
     // The filter's colour table (docs/FILTERS.md; patches
     // 0571, 0578): a LUT file of ~/.config/com.rawfish/rawfish-ir/luts (a
     // .cube or a Hald CLUT .png), applied by the CLI to our JPG just before
@@ -517,6 +527,7 @@ Item {
         // never released) is dropped by the file's rebuild at the next start.
         for (j = 0; j < all.length; ++j)
             if (String(viewfinder.setting(lensFixConfKey(all[j]), "")).trim() === "") save(lensFixConfKey(all[j]), "default")
+        for (j = 0; j < all.length; ++j) whiteBaseEnsure(all[j])
         jpgLoad()
     }
     onCurrentCameraChanged: { jpgLoad(); lensFixLoad() }
