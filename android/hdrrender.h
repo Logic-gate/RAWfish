@@ -10,16 +10,18 @@
  *   4. the sensor's colours turned into sRGB's;
  *   5. local tone mapping (below): the brightness of each area chosen so
  *      that both the window and the room behind it are seen;
- *   6. the tone curve, gamma, and the user's adjustments (adjust.h: haze
- *      removal, contrast, vibrance, saturation), so before anything is
- *      rounded to 8 bits, and before the sharpening and the filters.
+ *   6. the tone curve, gamma, the camera's darker shadows (below), and the
+ *      user's adjustments (adjust.h: haze removal, contrast, vibrance,
+ *      saturation), so before anything is rounded to 8 bits, and before the
+ *      sharpening and the filters.
  *
  * Local tone mapping: "exposure fusion" (T. Mertens, J. Kautz, F. Van Reeth,
  * Pacific Graphics 2007), as HDR+ finishes its photos (Hasinoff et al.,
  * 2016). From the one merged picture several exposures are made on the
  * computer, from two stops lighter than the viewfinder down to one dark
  * enough for the brightest light; at each place the well exposed ones count
- * most, blended scale by scale (Laplacian pyramid) so that no seam shows.
+ * most, the viewfinder's own exposure above all, blended scale by scale
+ * (Laplacian pyramid) so that no seam shows.
  * It is worked out on a small copy of the brightness; what comes out is by
  * how much each place is to be lightened or darkened, and that is applied to
  * the full picture following its edges (guided filter). The fine detail is
@@ -38,6 +40,14 @@
 #define HDRR_STEP 1.3            /* stops between two of the exposures blended */
 #define HDRR_CLIP 0.985f         /* a photosite from this share of its range on has clipped */
 
+/* The look, 0..100 each (rawfish-ir.conf: hdrShadows, hdrContrast, hdrColour). */
+typedef struct {
+    int shadows;                 /* how far the shadows open: 0 as an ordinary photo's */
+    int contrast;                /* an S curve on the brightness: 0 none      */
+    int colour;                  /* the colours' strength: 0 as developed, 100 doubled */
+} hdrr_look_t;
+#define HDRR_LOOK_DEFAULT { 50, 15, 30 }
+
 typedef struct {
     const uint16_t *px;          /* the mosaic, w x h, no padding            */
     int w, h;
@@ -49,6 +59,7 @@ typedef struct {
     int sr, sc;
     double stops;                /* how many stops the mosaic is under the viewfinder */
     int cx, cy, cw, ch;          /* the part to develop (the zoom, 4:3 or 16:9): even */
+    hdrr_look_t look;
     adjust_t adj;
     int threads;                 /* 0: one per processor, at most 8           */
 } hdrr_in_t;
@@ -68,7 +79,11 @@ typedef struct {
 #define HDRR_KNEE 0.45
 #define HDRR_TOP 16.0
 #define HDRR_N 4096
-typedef struct { float t[HDRR_N + 2]; } hdrr_curve_t;
+#define HDRR_CAM 256
+typedef struct {
+    float t[HDRR_N + 2];         /* hdrr_tone                                 */
+    float cam[HDRR_CAM + 2];     /* the camera's shadows, hdrr_camera         */
+} hdrr_curve_t;
 
 static inline double hdrr_tone(double v)
 {
@@ -87,9 +102,46 @@ static inline double hdrr_untone(double e)
     if (s > HDRR_KNEE) s = HDRR_KNEE - (1 - HDRR_KNEE) * log(1 - (s - HDRR_KNEE) / (1 - HDRR_KNEE));
     return s / HDRR_GAIN;
 }
+/* The camera's own JPEG is darker than hdrr_tone in the shadows (a dark grey
+ * of 50 out of 255 comes out near 16): without that the HDR photo looked
+ * veiled. Its levels against ours, both 0..1, at 0, 1/16 ... 1: measured on
+ * eight scenes shot both ways with the Jolla Phone 2's 26 mm (24 Dec 2026).
+ * Between them, a curve through the points that never goes down (F. Fritsch,
+ * J. Butland, SIAM J. Sci. Stat. Comput. 1984: the slope at a point is the
+ * harmonic mean of the slopes on its two sides). */
+static inline double hdrr_camera(double v)
+{
+    static const double k[17] = { 0, .007, .024, .054, .098, .163, .240, .323, .403, .475, .542, .609, .671, .738, .805, .881, .992 };
+    double x = (v <= 0 ? 0 : v >= 1 ? 1 : v) * 16, a, b, s0, s1, d;
+    int i = (int)x;
+    if (i > 15) i = 15;
+    x -= i;
+    d = k[i + 1] - k[i];
+    a = i > 0 ? k[i] - k[i - 1] : 0; b = i < 15 ? k[i + 2] - k[i + 1] : d;
+    s0 = a > 0 ? 2 * a * d / (a + d) : a; s1 = 2 * b * d / (b + d);
+    return k[i] + x * (s0 + x * (3 * d - 2 * s0 - s1 + x * (s0 + s1 - 2 * d)));
+}
+/* A table of HDRR_CAM steps read at v, 0..1. */
+static inline float hdrr_cam_read(const float *t, float v)
+{
+    const float x = adjust_clamp(v, 0.0f, 1.0f) * HDRR_CAM;
+    const int i = (int)x;
+    return t[i] + (x - i) * (t[i + 1] - t[i]);
+}
+/* The way back: what the table takes to v. */
+static inline float hdrr_uncam(const float *t, float v)
+{
+    int lo = 0, hi = HDRR_CAM;
+    if (v >= t[HDRR_CAM]) return 1;
+    if (v <= 0) return 0;
+    while (hi - lo > 1) { const int m = (lo + hi) / 2; if (t[m] <= v) lo = m; else hi = m; }
+    return (lo + (v - t[lo]) / (t[hi] - t[lo])) / HDRR_CAM;
+}
 static inline void hdrr_curve_make(hdrr_curve_t *c)
 {
     int i;
+    for (i = 0; i <= HDRR_CAM; ++i) c->cam[i] = (float)hdrr_camera((double)i / HDRR_CAM);
+    c->cam[HDRR_CAM + 1] = c->cam[HDRR_CAM];
     for (i = 0; i <= HDRR_N + 1; ++i) { const double r = (double)i / HDRR_N; c->t[i] = (float)hdrr_tone(HDRR_TOP * r * r); }
 }
 /* hdrr_tone from the table, read in square roots (fine steps in the dark). */
@@ -147,6 +199,19 @@ static inline void hdrr_colour(const hdrr_in_t *in, float c[3], int clip, float 
 static inline float hdrr_lum(const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
 static const float hdrr_601[3] = { 0.299f, 0.587f, 0.114f };     /* the weights of a JPEG's Y */
 
+/* A developed colour (0..1, gamma included) given the camera's shadows and
+ * the look; its new luminance is returned. The colour follows its brightness
+ * (a darker shadow is not more coloured), times the look's strength. */
+static inline float hdrr_finish(const hdrr_curve_t *cv, const hdrr_look_t *lk, float o[3])
+{
+    const float s = 1.0f + lk->colour / 100.0f, Y = hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
+    const float Y2 = adjust_curve(hdrr_cam_read(cv->cam, Y), lk->contrast / 100.0f);
+    const float q = fminf(Y2 / fmaxf(Y, 1e-3f), 1.1f) * s;
+    int i;
+    for (i = 0; i < 3; ++i) o[i] = adjust_clamp(Y2 + (o[i] - Y) * q, 0.0f, 1.0f);
+    return hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
+}
+
 /* ---- the maps, on a small copy ------------------------------------------- */
 
 /* One step down (half the size, a 1 3 3 1 filter) and up of a pyramid. */
@@ -175,16 +240,21 @@ static inline float hdrr_up(const float *s, int w2, int h2, int x, int y)
          + (s[(size_t)y1 * w2 + x0] * (1 - ax) + s[(size_t)y1 * w2 + x1] * ax) * ay;
 }
 
-/* The exposures blended: Y (w x h, the light) into F (0..1, gamma included).
- * top: how many stops the brightest light is over the viewfinder's white. */
+/* The exposures blended: Y (w x h, the light) into F (0..1, gamma and the
+ * camera's shadows included). top: how many stops the brightest light is over
+ * the viewfinder's white; shadows: the look's. */
 #define HDRR_LEVELS 5            /* the pyramid's scales: more and the shadows open less, fewer and halos show */
 #define HDRR_MAX_EXP 7
-static inline int hdrr_fuse(const float *Y, int w, int h, double top, const hdrr_curve_t *cv, float *F)
+static inline int hdrr_fuse(const float *Y, int w, int h, double top, int shadows, const hdrr_curve_t *cv, float *F)
 {
     const size_t n = (size_t)w * h;
     int nexp = 2 + (int)ceil((top > 0 ? top : 0) / HDRR_STEP), lw[HDRR_LEVELS], lh[HDRR_LEVELS], nl = 1, l, j;
     size_t off[HDRR_LEVELS + 1], i;
     float *buf, *e, *wt, *acc, *sum;
+    /* How much the lighter exposure counts: more in a scene of strong
+     * contrast, whose dark side needs it, than in an even one, which it
+     * would only flatten. */
+    const float sh = shadows / 100.0f, light = 0.6f * sh + 0.9f * sh / (sh + 0.5f) * adjust_clamp((float)top, 0.0f, 2.0f);
     if (nexp > HDRR_MAX_EXP) nexp = HDRR_MAX_EXP;
     lw[0] = w; lh[0] = h; off[0] = 0; off[1] = n;
     while (nl < HDRR_LEVELS && (lw[nl - 1] > 4 || lh[nl - 1] > 4)) {
@@ -196,18 +266,18 @@ static inline int hdrr_fuse(const float *Y, int w, int h, double top, const hdrr
     e = buf; wt = e + off[nl]; acc = wt + off[nl]; sum = acc + off[nl];
     memset(acc, 0, off[nl] * sizeof(float));
     /* the weights' sum first: each exposure counts by how near the middle
-     * of the scale it puts the place. The lighter one (j = 0) counts for
-     * less: it opens the shadows without greying them. */
+     * of the scale it puts the place. The viewfinder's (j = 1) counts for
+     * more: the photo stays near what it showed. */
 #define HDRR_EXP(j) ((float)((j) == 0 ? 4.0 : exp2(-((j) - 1) * HDRR_STEP)))    /* + 2 stops, 0, - 1.3, - 2.6 ... */
-#define HDRR_WT(v, j) (((j) == 0 ? 0.7f : 1.0f) * expf(-12.5f * ((v) - 0.5f) * ((v) - 0.5f)) + 1e-5f)
+#define HDRR_WT(v, j) (((j) == 0 ? light : (j) == 1 ? 4.0f : 1.0f) * expf(-12.5f * ((v) - 0.5f) * ((v) - 0.5f)) + 1e-5f)
     memset(sum, 0, n * sizeof(float));
     for (j = 0; j < nexp; ++j) {
         const float k = HDRR_EXP(j);
-        for (i = 0; i < n; ++i) { const float v = hdrr_curve(cv, Y[i] * k); sum[i] += HDRR_WT(v, j); }
+        for (i = 0; i < n; ++i) { const float v = hdrr_cam_read(cv->cam, hdrr_curve(cv, Y[i] * k)); sum[i] += HDRR_WT(v, j); }
     }
     for (j = 0; j < nexp; ++j) {
         const float k = HDRR_EXP(j);
-        for (i = 0; i < n; ++i) { e[i] = hdrr_curve(cv, Y[i] * k); wt[i] = HDRR_WT(e[i], j) / sum[i]; }
+        for (i = 0; i < n; ++i) { e[i] = hdrr_cam_read(cv->cam, hdrr_curve(cv, Y[i] * k)); wt[i] = HDRR_WT(e[i], j) / sum[i]; }
         for (l = 1; l < nl; ++l) {
             hdrr_down(e + off[l - 1], lw[l - 1], lh[l - 1], e + off[l]);
             hdrr_down(wt + off[l - 1], lw[l - 1], lh[l - 1], wt + off[l]);
@@ -313,7 +383,7 @@ static inline void hdrr_rows(void *p, int r0, int r1)
                 L = hdrr_lum(o);
                 g = exp2f(hdrr_read(c->tone, u, v, hdrr_log(L)));
                 for (m = 0; m < 3; ++m) o[m] = hdrr_curve(c->cv, o[m] * g);
-                Y = hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
+                Y = hdrr_finish(c->cv, &in->look, o);
                 if (c->haze) {
                     const float t = 1.0f / haze_t(c->haze, u, v, Y);
                     for (m = 0; m < 3; ++m) o[m] = adjust_clamp((o[m] - c->haze->air[m]) * t + c->haze->air[m], 0, 1);
@@ -358,7 +428,8 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     size_t n, p;
     if (!in || !in->px || !y || !u || !v || !rep || in->cw < 32 || in->ch < 32 || (in->cw & 1) || (in->ch & 1) || (in->cx & 1) || (in->cy & 1) ||
         in->cx < 0 || in->cy < 0 || in->cx + in->cw > in->w || in->cy + in->ch > in->h || (in->w & 1) || (in->h & 1) ||
-        (in->shade && (in->sr < 2 || in->sc < 2)))
+        (in->shade && (in->sr < 2 || in->sc < 2)) || in->look.shadows < 0 || in->look.shadows > 100 ||
+        in->look.contrast < 0 || in->look.contrast > 100 || in->look.colour < 0 || in->look.colour > 100)
         return -1;
     for (i = 0; i < 4; ++i) if (!(in->black[i] < in->white)) return -1;
     if (nt <= 0) { const long np = sysconf(_SC_NPROCESSORS_ONLN); nt = np > 0 ? (int)np : 4; }
@@ -400,10 +471,10 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     rep->range_stops = log2(fmaxf(F[(size_t)((double)(n - 1) * 0.999)], 0.05f));
     /* the tone map: the exposures blended, what that adds to each place in
      * stops, then as a line of the logarithm of the light (guided filter) */
-    if (hdrr_fuse(Y, w, h, rep->range_stops, cv, F)) goto done;
+    if (hdrr_fuse(Y, w, h, rep->range_stops, in->look.shadows, cv, F)) goto done;
     for (p = 0; p < n; ++p) {
         l[p] = hdrr_log(Y[p]);
-        t[p] = adjust_clamp(log2f((float)hdrr_untone(F[p]) + HDRR_LOG_FLOOR) - l[p], -5.0f, 1.5f);
+        t[p] = adjust_clamp(log2f((float)hdrr_untone(hdrr_uncam(cv->cam, F[p])) + HDRR_LOG_FLOOR) - l[p], -5.0f, 1.5f);
         lt[p] = l[p] * t[p]; ll[p] = l[p] * l[p];
         if (t[p] > rep->lift) rep->lift = t[p];
         if (t[p] < rep->cut) rep->cut = t[p];
@@ -422,6 +493,7 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
             p = (size_t)Z * w + X;
             g = exp2f(hdrr_read(&tone, (X + 0.5f) / w, (Z + 0.5f) / h, hdrr_log(Y[p])));
             for (i = 0; i < 3; ++i) rgb[3 * p + i] = hdrr_curve(cv, rgb[3 * p + i] * g);
+            hdrr_finish(cv, &in->look, rgb + 3 * p);
         }
         if (haze_build(rgb, w, h, hdrr_601, in->adj.haze, &haze)) goto done;
         rep->haze_t = haze.mean_t;

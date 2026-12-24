@@ -6814,6 +6814,16 @@ static void yuv_frame_maker(ir_yuv_t *f)
     snprintf(f->model, sizeof f->model, "%s", g.model);
 }
 
+/* The look of the HDR photo's JPG (hdrrender.h, hdrr_look_t), 0..100 each;
+ * a value out of range is brought back to the nearest. Kept until changed. */
+static hdrr_look_t g_hdr_look = HDRR_LOOK_DEFAULT;
+IR_API void indraw_set_hdr_look(int shadows, int contrast, int colour)
+{
+#define HDR_LOOK(v) ((v) < 0 ? 0 : (v) > 100 ? 100 : (v))
+    g_hdr_look.shadows = HDR_LOOK(shadows); g_hdr_look.contrast = HDR_LOOK(contrast); g_hdr_look.colour = HDR_LOOK(colour);
+#undef HDR_LOOK
+}
+
 /* The HDR photo's JPG: the merged mosaic dp describes, `stops` under the
  * viewfinder, developed (hdrrender.h) into the frame f, which the CLI then
  * finishes and compresses as any photo of ours. The part shown is the
@@ -6833,6 +6843,7 @@ static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj
     for (k = 0; k < 4; ++k) in.black[k] = dp->have_black4 ? dp->black4[k] : dp->black;
     if (!dng_colour(dp, &in.wb_r, &in.wb_b, in.m)) { memset(in.m, 0, sizeof in.m); in.m[0] = in.m[4] = in.m[8] = 1; }
     if (adj) in.adj = *adj;
+    in.look = g_hdr_look;
     in.cw = w; in.ch = h;
     /* Which pixels of the RAW: the photo's field is in pixels of the active
      * array. A RAW of nearly its size holds it with its borders, the array
@@ -7048,8 +7059,8 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     jw_add(&w_, "{\"ok\":true,");
     if (path && !f) { jw_add(&w_, "\"path\":"); jw_str(&w_, path); jw_add(&w_, ","); }
     else if (path) { jw_add(&w_, "\"dng\":{\"path\":"); jw_str(&w_, path); jw_add(&w_, ",\"state\":\"ok\"},"); }   /* "path" will be the JPG's */
-    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
-                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, rr.ms_maps, rr.ms_render);
+    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"shadows\":%d,\"contrast\":%d,\"colour\":%d,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
+                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, g_hdr_look.shadows, g_hdr_look.contrast, g_hdr_look.colour, rr.ms_maps, rr.ms_render);
     jw_add(&w_, "\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
                 "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
                 "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",

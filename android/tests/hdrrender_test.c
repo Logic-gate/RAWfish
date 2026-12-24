@@ -8,7 +8,7 @@
  *   - the tone curve always rises, and its inverse is its inverse;
  *   - a bright window and a dark room are both seen, the window's detail
  *     kept where the viewfinder's exposure would show white;
- *   - an ordinary scene keeps its brightness;
+ *   - an ordinary scene keeps its brightness; the look's values act;
  *   - the zoom's part is the same picture; no seam between the tiles; the
  *     result does not depend on the number of threads;
  *   - the adjustments act, noise near black does no harm, bad arguments are
@@ -44,6 +44,7 @@ static void shoot(hdrr_in_t *in, int cfa, double stops, int shaded, double noise
     memset(in, 0, sizeof *in);
     in->px = raw; in->w = in->cw = W_; in->h = in->ch = H_; in->white = WHITE; in->cfa = cfa; in->stops = stops;
     for (k = 0; k < 4; ++k) in->black[k] = BLACK;
+    in->look.shadows = 50; in->look.contrast = 15; in->look.colour = 30;
     in->wb_r = WB_R; in->wb_b = WB_B; in->m[0] = in->m[4] = in->m[8] = 1; in->threads = 2;
     if (shaded) { in->shade = shade; in->sr = 5; in->sc = 7; }
     for (y = 0; y < 5; ++y) for (x = 0; x < 7; ++x) for (k = 0; k < 4; ++k)
@@ -69,6 +70,8 @@ static double mean(const uint8_t *p, int w, int x0, int y0, int x1, int y1)
     for (y = y0; y < y1; ++y) for (x = x0; x < x1; ++x) s += p[y * w + x];
     return s / ((x1 - x0) * (double)(y1 - y0));
 }
+/* A light developed alone, no tone mapping: 0..255. */
+static double plain(double v) { return 255 * adjust_curve((float)hdrr_camera(hdrr_tone(v)), 0.15f); }
 static int worst(const uint8_t *p, int n, int v)
 {
     int i, m = 0;
@@ -133,6 +136,12 @@ int main(void)
         hdrr_curve_make(&cv);
         for (ok = 1, a = 0; a < 16; a += 0.0007) if (fabs(hdrr_curve(&cv, (float)a) - hdrr_tone(a)) > 1e-3) ok = 0;
         CHECK(ok, "its table is the curve, to 0.001");
+        for (ok = 1, b = -1, a = 0; a <= 1; a += 0.0007) {
+            const float t = hdrr_cam_read(cv.cam, (float)a);
+            if (t <= b || fabs(t - hdrr_camera(a)) > 1e-3 || fabs(hdrr_uncam(cv.cam, t) - a) > 1e-3) ok = 0;
+            b = t;
+        }
+        CHECK(ok && fabs(255 * hdrr_camera(50 / 255.0) - 15) < 3, "the camera's shadows: always rising, 50 comes out near 15, and back");
     }
 
     for (ok = 1, c = 0; c < 4; ++c) for (a = 0.02; a < 5; a *= 2.4) {
@@ -153,7 +162,7 @@ int main(void)
         scene[(y * W_ + x) * 3 + i] = (float)(0.18 * exp2(1.2 * sin(x / 40.0) * cos(y / 33.0)));
     shoot(&in, 1, 0.0, 0, 0);
     rc = hdrr_render(&in, Y, U, V, &rep);
-    a = mean(Y, W_, 0, 0, W_, H_); b = 255 * hdrr_tone(0.18);
+    a = mean(Y, W_, 0, 0, W_, H_); b = plain(0.18);
     snprintf(msg, sizeof msg, "an ordinary scene keeps its brightness (%.0f, a plain development %.0f)", a, b);
     CHECK(!rc && fabs(a - b) < 25, msg);
 
@@ -169,12 +178,28 @@ int main(void)
         double hi = 0, lo = 0; int nh = 0, nl = 0;
         for (y = 130; y < 260; ++y) for (x = 210; x < 330; ++x) if (x % 6 == 3 && y % 6 == 3) { if ((x / 6 + y / 6) & 1) { hi += Y[y * W_ + x]; ++nh; } else { lo += Y[y * W_ + x]; ++nl; } }
         hi /= nh; lo /= nl;
-        a = 255 * (hdrr_tone(5.0) - hdrr_tone(3.0));
+        a = plain(5.0) - plain(3.0);
         snprintf(msg, sizeof msg, "the window: its detail is %.0f levels, %.0f without tone mapping", hi - lo, a);
         CHECK(!rc && hi - lo > 15 && hi - lo > 4 * a && hi < 253, msg);
-        a = mean(Y, W_, 20, 20, 140, 360); b = 255 * 0.5 * (hdrr_tone(0.09) + hdrr_tone(0.054));
+        a = mean(Y, W_, 20, 20, 140, 360); b = 0.5 * (plain(0.09) + plain(0.054));
         snprintf(msg, sizeof msg, "the room: lighter than without (%.0f, %.0f), still darker than the window", a, b);
         CHECK(a > b + 5 && a < mean(Y, W_, 210, 130, 330, 260), msg);
+    }
+    {   /* the look: the shadows' value opens the room, the contrast darkens its dark squares */
+        const double room = mean(Y, W_, 20, 20, 140, 360);
+        in.look.shadows = 100;
+        rc = hdrr_render(&in, Y2, U2, V2, &rep);
+        a = mean(Y2, W_, 20, 20, 140, 360);
+        in.look.shadows = 0;
+        rc |= hdrr_render(&in, Y2, U2, V2, &rep);
+        b = mean(Y2, W_, 20, 20, 140, 360);
+        snprintf(msg, sizeof msg, "the look's shadows: 0, 50, 100 give %.0f, %.0f, %.0f in the room", b, room, a);
+        CHECK(!rc && b + 3 < room && room + 3 < a, msg);
+        in.look.shadows = 50; in.look.contrast = 100;
+        rc = hdrr_render(&in, Y2, U2, V2, &rep);
+        CHECK(!rc && mean(Y2, W_, 20, 20, 140, 360) < room - 3, "the look's contrast: a dark room darker");
+        in.look.contrast = 15;
+        rc = hdrr_render(&in, Y2, U2, V2, &rep);
     }
     CHECK(rep.range_stops > 1.8 && rep.range_stops < 2.8 && rep.lift > 0 && rep.cut < -1, "the report: range, lightening, darkening");
 
@@ -236,6 +261,7 @@ int main(void)
     in.cx = 1; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.cx = 0;
     in.cx = 2; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.cx = 0;
     in.white = 10; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.white = WHITE;
+    in.look.colour = 101; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.look.colour = 30;
     in.shade = shade; in.sr = 1; in.sc = 7; ok &= hdrr_render(&in, Y, U, V, &rep) == -1;
     CHECK(ok, "bad arguments refused");
 

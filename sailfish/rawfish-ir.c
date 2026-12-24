@@ -1949,6 +1949,26 @@ static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
     return 0;
 }
 
+/* "hdrlook SHADOWS CONTRAST COLOUR", 0..100 each: the look of the next HDR
+ * photos' JPGs (android/hdrrender.h). Sent by the app before each one, from
+ * rawfish-ir.conf. */
+static int cmd_hdrlook(void *bridge, char **save)
+{
+    typedef void (*look_fn)(int, int, int);
+    look_fn fn = (look_fn)a_dlsym(bridge, "indraw_set_hdr_look");
+    int v[3], i;
+    for (i = 0; i < 3; ++i) {
+        char *tok = strtok_r(NULL, " \t\r\n", save), *end = NULL;
+        const long x = tok ? strtol(tok, &end, 10) : -1;
+        if (!tok || *end || x < 0 || x > 100) { emit("{\"ok\":false,\"error\":\"hdrlook: three numbers, 0..100\"}"); return 1; }
+        v[i] = (int)x;
+    }
+    if (!fn) { emit("{\"ok\":false,\"error\":\"hdrlook: not in this engine\"}"); return 1; }
+    fn(v[0], v[1], v[2]);
+    emit("{\"ok\":true,\"hdrlook\":\"set\"}");
+    return 0;
+}
+
 /* Handles one "raw ..." line. */
 static int cmd_raw(void *bridge, indraw_raw_fn raw, char **save, char *out)
 {
@@ -4305,6 +4325,7 @@ int main(int argc, char **argv)
             else if (!strcmp(cmd, "colourfix")) failures += cmd_colourfix(&save, out);
             else if (!strcmp(cmd, "lut")) failures += cmd_lut(&save, out);
             else if (!strcmp(cmd, "fx")) failures += cmd_fx(&save, out);
+            else if (!strcmp(cmd, "hdrlook")) failures += cmd_hdrlook(bridge, &save);
             else emit("{\"ok\":false,\"error\":\"unknown command\"}");
             ctl_unlock();
         }

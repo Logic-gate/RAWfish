@@ -427,6 +427,12 @@ Item {
     // one long exposure).
     property bool hdrMenu: false
     property bool hdrChosen: false
+    // Its JPG's look, from rawfish-ir.conf only: the engine's command, sent
+    // before each HDR photo (rawfish-ir.qml, shoot).
+    property int hdrShadows: 50
+    property int hdrContrast: 15
+    property int hdrColour: 30
+    function hdrLookCommand() { return "hdrlook " + hdrShadows + " " + hdrContrast + " " + hdrColour }
     property bool rawHere: true                    // this camera gives RAW (from the page)
     readonly property bool hdrOn: hdrMenu && hdrChosen && rawHere && !stackSelected
     onHdrOnChanged: {
@@ -678,6 +684,9 @@ Item {
         if (bracket === "0") bracket = "0x3"           // its name until 0.3.11-551
         jpgLoad()                                  // our JPG's processing: this camera's (per camera)
         hdrMenu = num("hdrMenu", 0, 0, 1) === 1
+        hdrShadows = num("hdrShadows", 50, 0, 100)
+        hdrContrast = num("hdrContrast", 15, 0, 100)
+        hdrColour = num("hdrColour", 30, 0, 100)
         stackDenoise = pick("stackDenoise", "1", ["1", "2", "4"]) * 1
         menuDiscovered = num("menuDiscovered", 0, 0, 1) === 1
         galleryDiscovered = num("galleryDiscovered", 0, 0, 1) === 1
