@@ -32,6 +32,11 @@ static const char k_text[] =
     "dark_corners = 45\n"
     "unevenness = 50          # clouds, paler edges, a fine mottle (photo only)\n"
     "\n"
+    "# --- its surface, a clear film (photo only) ---\n"
+    "reflections = 50         # the light on the film, where it has buckled a little; 0: none\n"
+    "scratches = 50           # fine ones, best seen in the dark tones; 0: none\n"
+    "folds = 12               # how many photos in 100 have a fold across a corner; 0: never\n"
+    "\n"
     "# --- the card ---\n"
     "# Its colour, given to a real card's paper, another one for each photo. To\n"
     "# use your own, put their scans in the folder rolapoid/ beside this file\n"
@@ -57,6 +62,9 @@ static const struct { const char *name; size_t at; int lo, hi; } k_keys[] = {
     { "dark_corners",  offsetof(rolapoid_set_t, dark_corners),  0, 100 },
     { "unevenness",    offsetof(rolapoid_set_t, unevenness),    0, 100 },
     { "dark_edge",     offsetof(rolapoid_set_t, dark_edge),     0, 100 },
+    { "reflections",   offsetof(rolapoid_set_t, reflections),   0, 100 },
+    { "scratches",     offsetof(rolapoid_set_t, scratches),     0, 100 },
+    { "folds",         offsetof(rolapoid_set_t, folds),         0, 100 },
     { "variation",     offsetof(rolapoid_set_t, variation),     0, 100 },
     { "size",          offsetof(rolapoid_set_t, size),          800, 3000 },
 };

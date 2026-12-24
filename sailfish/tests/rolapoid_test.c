@@ -5,6 +5,8 @@
  * the same again from the same seed; a scanned card, a file that is not one. */
 #define _POSIX_C_SOURCE 200809L
 #include "../rolapoid_photo.h"
+#pragma GCC diagnostic ignored "-Wunused-function"      /* the header is all static */
+#include "../rolapoid_surface.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -72,7 +74,7 @@ int main(void)
 
     /* the settings */
     rolapoid_defaults(&d);
-    CHECK(d.blue_blacks == 50 && d.yellow_whites == 35 && d.colours == 72 && d.variation == 20 && d.size == 2000
+    CHECK(d.blue_blacks == 50 && d.yellow_whites == 35 && d.colours == 72 && d.reflections == 50 && d.scratches == 50 && d.folds == 12 && d.variation == 20 && d.size == 2000
           && fabsf(d.frame[0] - 221 / 255.0f) < 1e-6f && fabsf(d.frame[2] - 205 / 255.0f) < 1e-6f, "the defaults, from the file's own text");
     rc = rolapoid_parse("# a comment\n[picture]\n  blue_blacks=80   # bluer\r\ncontrast = 0\nframe_colour=#102030\nsize = 1200", &s, bad, sizeof bad);
     CHECK(rc == 0 && !bad[0] && s.blue_blacks == 80 && s.contrast == 0 && s.size == 1200 && s.milky_blacks == 50
@@ -197,6 +199,38 @@ int main(void)
         }
         CHECK(ok && mean > 5 && fabs(sum[0] - sum[1]) > 1 && fabs(sum[1] - sum[2]) > 1, "a dark edge, another for each photo, at the edge alone");
         drop(&p);
+    }
+    /* the surface: each part alone, at 0 nothing; the fold on the card too */
+    {
+        ir_yuv_t p;
+        s.variation = 0; s.reflections = s.scratches = s.folds = 0;
+        rc = rolapoid_photo(&s, 100, 9, NULL, NULL, &in, &p, card, sizeof card, why, sizeof why);
+        for (ok = !rc, k = 0; k < 3; ++k) {
+            int inside = 0, outside = 0, worst = 0;
+            s.reflections = k == 0 ? 100 : 0; s.scratches = k == 1 ? 100 : 0; s.folds = k == 2 ? 100 : 0;
+            rc = rolapoid_photo(&s, 100, 9, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why);
+            if (rc) { ok = 0; continue; }
+            for (i = 0; i < a.w * a.h; ++i) {
+                const int x = i % a.w - left, y = i / a.w - top, q = abs(a.y[i] - p.y[i]);
+                if (q <= 1) continue;
+                if (x > 4 && y > 4 && x < 795 && y < 795) ++inside; else if (x < -4 || y < -4 || x > 804 || y > 804) ++outside;
+                if (q > worst) worst = q;
+            }
+            if (!inside || (k < 2 ? outside : !outside) || worst < 4 || worst > 180) ok = 0;
+            drop(&a);
+        }
+        CHECK(ok, "the film: reflections and scratches on the picture alone, a fold across the card too");
+        drop(&p);
+        for (ok = 1, k = 0; k < 400; ++k) {               /* drawn at any place, nothing out of its map (the sanitizers watch) */
+            static film_t film; static uint8_t map[64 * 64 + 1]; uint32_t seed = 77u + (uint32_t)k; fold_t fold;
+            film_draw(&film, &seed); if (k < 40) film_map(&film, 0, FILM + 1);
+            for (i = 0; i < (FILM + 1) * (FILM + 1); i += 101) if (!(film.veil[i] >= 0 && film.veil[i] <= 1)) ok = 0;
+            memset(map, 0, sizeof map); scratches_draw(map, 64, 0.8f, film.angle, &seed); if (map[64 * 64]) ok = 0;
+            fold_draw(&fold, &seed);
+            for (i = 0; i < 200; ++i) { float q[3] = { 0, 128, 255 }; fold_at(&fold, (float)(i % 20) / 19, (float)(i / 20) / 8, i & 1, 1, q); if (!(q[0] >= 0 && q[2] >= 0 && q[2] < 300)) ok = 0; }
+        }
+        CHECK(ok, "whatever chance gives, in range");
+        rolapoid_defaults(&s); s.size = 800;
     }
     snprintf(path, sizeof path, "%s/rolapoid.conf", dir); remove(path); rmdir(dir);
     b = in; b.w = 63;

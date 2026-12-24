@@ -6,7 +6,8 @@
  *    rolapoid_colour, which the interface's GPU repeats in the viewfinder
  *    (app/rawfish-ir-preview.cpp, kLutGlsl, rolapoidApply).
  *  - In the photo only (rolapoid_photo.c): a soft lens, a glow around the
- *    lights, a development a little uneven, the card.
+ *    lights, a development a little uneven, the card, and the clear film over
+ *    it all: its reflections, its scratches, a fold (rolapoid_surface.h).
  *
  * Its settings are the user's, in a file of their own, rolapoid.conf, beside
  * rawfish-ir.conf: read again at each photo, so that a value can be tried
@@ -37,6 +38,9 @@ typedef struct {
     int dark_corners;
     int unevenness;             /* clouds, paler edges, mottle (photo)        */
     int dark_edge;              /* the dark line between the picture and its card */
+    int reflections;            /* the film's, where it has buckled (photo)   */
+    int scratches;              /* the film's (photo)                         */
+    int folds;                  /* how many photos in 100 have a fold (photo) */
     float frame[3];             /* the card's colour, 0..1 (frame_colour=#RRGGBB) */
     int variation;              /* how far a photo's values may be from these, in % of them */
     int size;                   /* the picture's side in pixels, without the card: 800..3000 */

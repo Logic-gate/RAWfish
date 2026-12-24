@@ -14,7 +14,13 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0713)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0715)
+- The Rolapoid's picture lies under a clear film (patch 0715): it has buckled a
+  little and reflects the light in soft straight streaks, it is finely
+  scratched, and about one photo in eight has a fold across a corner, on the
+  card too. Another for each photo; `reflections`, `scratches` and `folds` in
+  rolapoid.conf, 0 for none (add them by hand to a file already there). In the
+  photo, not in the viewfinder.
 - The Rolapoid's cards keep their real cut around the picture (patch 0713): its
   irregular outline, its corners, the plastic's light rim, which the cards had
   lost. The card's shadow on the picture may follow a curve, and the two sides

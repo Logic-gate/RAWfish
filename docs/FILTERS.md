@@ -399,6 +399,12 @@ JPG + DNG, the DNG is as always. Applied last, over any other effect.
   throw a soft shadow on the picture, whose end is now and then a curve (the
   plastic is not flat); the two sides across catch the light where the
   plastic swells up to the picture;
+- its surface, a clear film that has lived (`rolapoid_surface.h`, patch 0715):
+  where it has buckled a little it reflects the light, in soft streaks, wide
+  or narrow, uneven along their length but always straight: a film bends one
+  way at a time; rarely, a small oval bump. Fine scratches, short and slightly
+  curved, several side by side, light, but dark within a reflection. On a few
+  photos, a fold that cuts a corner, across the card and the picture;
 - no two alike: each photo moves these values a little, by chance.
 
 It and the Super 8 film each have their frame, so one turned on turns the
@@ -412,7 +418,8 @@ other off. The other effects add up with it.
 ```
 
 Made, with a comment on each value, the first time the filter is turned on;
-never changed by RAWfish-ir after that, a new version included. **Read again at each photo**: change
+never changed by RAWfish-ir after that, a new version included (a setting a
+newer version brings has its default, and can be added by hand). **Read again at each photo**: change
 a value, save, take the photo again, the app open. The viewfinder follows
 when the slider moves, when the filter is turned on, or when the app comes
 back to the front.
@@ -428,6 +435,9 @@ back to the front.
 | `glow` | 40 | the light around the lights (photo only) |
 | `dark_corners` | 45 | |
 | `unevenness` | 50 | clouds, paler edges, mottle (photo only) |
+| `reflections` | 50 | the light on the film, where it has buckled (photo only); 0: none |
+| `scratches` | 50 | the film's (photo only); 0: none |
+| `folds` | 12 | how many photos in 100 have a fold across a corner (photo only); 0: never. Never with one's own cards, left as they are |
 | `frame_colour` | `#DDD9CD` | the card's colour, given to a real card's paper |
 | `dark_edge` | 50 | the dark line around the picture, the card's shadow on it, the light on the card's swell; another for each photo; 0: none |
 | `variation` | 20 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
@@ -459,7 +469,8 @@ level of 255 on average). The phone held flat, the card stands across the
 image and is smaller. A card and an edge are drawn by chance each time the
 filter is turned on: the photo draws its own. A touch on the card does
 nothing; the focus loupe shows the image without it. The softness, the glow,
-the uneven development and each photo's own differences are only in the photo.
+the uneven development, the film's reflections, scratches and folds, and each
+photo's own differences are only in the photo.
 
 In the description: `; Rolapoid 80 %`; in the name (detailed log):
 `_rola80`. The reply of the `yuv` command carries `"rolapoid":{...}`, with

@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "rolapoid_photo.h"
 #include "rolapoid_card.h"
+#include "rolapoid_surface.h"
 
 #include <dirent.h>
 #include <math.h>
@@ -122,6 +123,7 @@ typedef struct {
     const edge_t *edge;          /* the dark line around the picture, or NULL */
     int own;                     /* the card is one of the user's scans       */
     int left, top, quarter;
+    surface_t surface;           /* the film over the picture; the fold, over the card too */
 } job_t;
 
 /* The square out of the frame, brought to `side`: the mean of the pixels each
@@ -313,6 +315,8 @@ static void card_rows(void *p, int r0, int r1)
                 const int sx = j->quarter == 0 ? px : j->quarter == 1 ? py : j->quarter == 2 ? s - 1 - px : s - 1 - py;
                 const int sy = j->quarter == 0 ? py : j->quarter == 1 ? s - 1 - px : j->quarter == 2 ? s - 1 - py : px;
                 for (k = 0; k < 3; ++k) pic[k] = (float)j->pic[k][(size_t)sy * s + sx] / 257.0f;
+                surface_at(&j->surface, px, py, s, pic);
+                if (j->surface.folded) fold_at(&j->surface.fold, ((float)X + 0.5f) / (float)o->w, ((float)Y + 0.5f) / (float)o->w, 1, j->surface.fold_k, pic);
                 /* a user's scan still has its own picture there: never shown */
                 if (j->own || !j->edge) part = 1;
             }
@@ -321,6 +325,7 @@ static void card_rows(void *p, int r0, int r1)
                 const uint8_t *q = j->cardrgb + ((size_t)Y * o->w + X) * 3;
                 for (k = 0; k < 3; ++k) c[k] = j->own ? q[k] : fminf(q[k] * gain, 255);
             } else for (k = 0; k < 3; ++k) c[k] = fminf(j->cardc[k] * 255.0f * gain, 255);
+            if (part < 1 && j->surface.folded) fold_at(&j->surface.fold, ((float)X + 0.5f) / (float)o->w, ((float)Y + 0.5f) / (float)o->w, 0, j->surface.fold_k, c);
             if (part > 0) for (k = 0; k < 3; ++k) c[k] += part * (pic[k] * light - c[k]);
             o->y[(size_t)Y * o->w + X] = byte(0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]);
             su += -0.168736f * c[0] - 0.331264f * c[1] + 0.5f * c[2];
@@ -430,6 +435,8 @@ int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const
     edge_t *edge = NULL;
     rim_t *rim = NULL;
     int rimmed = 0;
+    film_t *film = NULL;
+    uint8_t *scratch = NULL;
     float *tile = NULL, weights[2 * BLUR_R + 1], by, scale, uneven;
     uint16_t *px = NULL;
     uint8_t *scan = NULL;
@@ -478,6 +485,7 @@ int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const
         s.contrast = vary(s.contrast, by * 0.5f, &seed); s.softness = vary(s.softness, by, &seed);
         s.glow = vary(s.glow, by, &seed); s.dark_corners = vary(s.dark_corners, by, &seed);
         s.unevenness = vary(s.unevenness, by, &seed);
+        s.reflections = vary(s.reflections, by, &seed); s.scratches = vary(s.scratches, by, &seed);
         for (k = 0; k < 3; ++k) j.tint[k] = 0.05f * by * rnd_normal(&seed);
         rolapoid_tone(&s, &j.tone);
         j.strength = strength > 100 ? 1.0f : (float)strength / 100.0f;
@@ -515,10 +523,28 @@ int rolapoid_photo(const rolapoid_set_t *set, int strength, uint32_t seed, const
     j.cardrgb = scan;
     /* (dark_edge 0: no line, no shadow, but the card's own outline still) */
     if (s.dark_edge > 0 || rimmed) { edge_make(edge, s.dark_edge, (float)j.side * 10.0f / CARD_PIC, rimmed ? rim : NULL, &seed); j.edge = edge; }
+    /* The surface, as strong as the filter is. Drawn upright, as the card. */
+    if (strength > 0) {
+        surface_t *f = &j.surface;
+        const float mm = (float)j.side * 10.0f / CARD_PIC;
+        const float angle = between(&seed, 0, TURN / 2);  /* the scratches' light, without waves */
+        if (s.reflections > 0) {
+            if (!(film = malloc(sizeof *film))) goto done;
+            film_draw(film, &seed); rows(film_map, film, FILM + 1);
+            f->film = film; f->waves = j.strength * (float)s.reflections / 50.0f;
+        }
+        if (s.scratches > 0) {
+            if (!(scratch = calloc(area, 1))) goto done;
+            scratches_draw(scratch, j.side, mm, film ? film->angle : angle, &seed);
+            f->scratch = scratch; f->scratches = j.strength * (float)s.scratches / 50.0f;
+        }
+        /* the user's own scans are left as they are: no fold across them */
+        if (rnd(&seed) * 100.0f < (float)s.folds && !j.own) { f->folded = 1; f->fold_k = j.strength; fold_draw(&f->fold, &seed); }
+    }
     rows(card_rows, &j, h / 2);
     rc = 0;
 done:
-    free(edge); free(rim);
+    free(edge); free(rim); free(film); free(scratch);
     free(px); free(maps); free(tile); free(scan); free(j.glow);
     if (rc) { free(out->y); free(out->u); free(out->v); memset(out, 0, sizeof *out); }
     return rc;
