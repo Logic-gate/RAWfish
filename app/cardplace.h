@@ -8,7 +8,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QSizeF>
-#include "rolapoid_card.h"
+#include "../sailfish/rolapoid_card.h"
 
 struct CardPlace {
     QRectF card;          /* the card                                        */
