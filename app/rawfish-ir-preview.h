@@ -145,6 +145,14 @@ class IndrawPreview : public QQuickItem
      * orientation locked or not. The filter's Super 8 film takes "up" from
      * it, as the photo does (patch 0592). Set by the QML. */
     Q_PROPERTY(int photoRotation READ photoRotation WRITE setPhotoRotation NOTIFY photoRotationChanged)
+    /* Where the whole frame is drawn, in fractions of the item as seen
+     * (0,0,1,1: it fills it). Else, the Rolapoid's card is shown whole and
+     * the picture is the middle square of this place (cardShown); what is
+     * drawn over the picture and the touches go through it. */
+    Q_PROPERTY(QRectF pictureRect READ pictureRect NOTIFY pictureRectChanged)
+    Q_PROPERTY(bool cardShown READ cardShown NOTIFY pictureRectChanged)
+    /* The focus loupe is open: the card steps aside. */
+    Q_PROPERTY(bool loupeOpen READ loupeOpen WRITE setLoupeOpen NOTIFY loupeOpenChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
     /* ~/.config/com.rawfish/rawfish-ir (settings, simple.json). */
     Q_PROPERTY(QString configDir READ configDir CONSTANT)
@@ -292,6 +300,10 @@ public:
     int displayRotation() const;
     int photoRotation() const { return m_photoRotation; }
     void setPhotoRotation(int d);
+    QRectF pictureRect() const { return m_pictureRect; }
+    bool cardShown() const { return m_viewRolaOn && !m_loupeOpen; }
+    bool loupeOpen() const { return m_loupeOpen; }
+    void setLoupeOpen(bool open);
     void setDisplayRotation(int degrees);
     QString errorString() const;
     QString configDir() const;
@@ -515,6 +527,8 @@ signals:
     void vfMeterChanged();
     void exposureStateChanged();
     void frameSizeChanged();
+    void pictureRectChanged();
+    void loupeOpenChanged();
     void focusStateChanged();
     void viewStateChanged();
     void histogramSourceChanged();
@@ -679,7 +693,16 @@ private:
     bool m_viewRolaOn = false;              /* setViewRolapoid: on, */
     qreal m_viewRola = 0.0;                 /* its strength, 0..1, */
     rolapoid_tone_t m_rolaTone;             /* its colours and its card's, from rolapoid.conf */
-    float m_rolaCard[3] = { 0, 0, 0 };
+    float m_rolaCard[3] = { 0, 0, 0 };      /* the card's colour, */
+    int m_rolaEdge = 0;                     /* its dark edge (dark_edge), */
+    QImage m_cardPaper;                     /* its paper: null, the plain colour, */
+    bool m_cardOwn = false;                 /* the user's scan, shown in its own colours, */
+    quint32 m_cardSeed = 1;                 /* and the chance its edge is drawn with */
+    quint64 m_cardSerial = 0;               /* another at each change of these: drawn again */
+    bool m_loupeOpen = false, m_cardWas = false;
+    QRectF m_pictureRect = QRectF(0, 0, 1, 1);
+    void pickCard();
+    void placePicture();
     qreal m_viewLeaks = 0.0;                /* the light leaks (patch 0586), the same way */
     qreal m_viewTone = 0.0, m_viewSplit = 0.0;   /* setViewTone (patch 0589), 0..1 */
     int m_viewGrainSize = 1;                /* setViewGrainSize: "400" (patch 0611) */

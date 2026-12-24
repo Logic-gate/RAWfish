@@ -36,7 +36,7 @@ typedef struct {
     int glow;                   /* the light around the lights (photo)        */
     int dark_corners;
     int unevenness;             /* clouds, paler edges, mottle (photo)        */
-    int dark_edge;              /* the dark line between the picture and its card (photo) */
+    int dark_edge;              /* the dark line between the picture and its card */
     float frame[3];             /* the card's colour, 0..1 (frame_colour=#RRGGBB) */
     int variation;              /* how far a photo's values may be from these, in % of them */
     int size;                   /* the picture's side in pixels, without the card: 800..3000 */

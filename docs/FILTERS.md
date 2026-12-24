@@ -367,8 +367,7 @@ bottom. At 0 % (the filter on), the plain square in its card; the rest
 comes in with the slider.
 
 **The camera.** Turned on from a back camera, it goes to the wide one (the
-JP2's 18 mm), zoomed by one step of the zoom button (x1.25): the square keeps
-only the middle of the frame. Nothing changes from the front camera, on a
+JP2's 18 mm), not zoomed: the square keeps only the middle of the frame. Nothing changes from the front camera, on a
 phone without a back camera under 22 mm, or while a photo is being made; a
 wide camera has to have been opened once to be known. The camera and the
 zoom can be changed after. Turned off, it brings back the camera and the zoom
@@ -425,8 +424,8 @@ back to the front.
 | `glow` | 40 | the light around the lights (photo only) |
 | `dark_corners` | 45 | |
 | `unevenness` | 50 | clouds, paler edges, mottle (photo only) |
-| `frame_colour` | `#F3EFE3` | the card's colour, given to a real card's paper |
-| `dark_edge` | 50 | the thin dark line between the picture and the card, another for each photo; 0: none (photo only) |
+| `frame_colour` | `#DDD9CD` | the card's colour, given to a real card's paper |
+| `dark_edge` | 50 | the thin dark line between the picture and the card, another for each photo; 0: none |
 | `variation` | 20 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
 | `size` | 2000 | the picture's side in pixels, without the card, 800 to 3000; never more than the photo has |
 
@@ -436,7 +435,8 @@ the default one back.
 
 **The cards.** Those shipped (`/usr/share/rawfish-ir/rolapoid/`) are the
 paper alone of nine scans of instant photos (`CREDITS.md`), the picture taken
-out, brought to one shape and to grey; `frame_colour` colours them. Without
+out, brought to one shape and to grey, the paper's relief made three times
+stronger; `frame_colour` colours them. Without
 them, the card is that plain colour.
 
 **One's own cards.** Scans put in the folder `rolapoid/`, beside the file, are
@@ -447,10 +447,13 @@ wide, 6.2 mm from the top. 1100 x 1340 pixels or more. Only scans one has the
 right to use. A file that cannot be read is said in the log, and the photo
 takes a shipped card.
 
-**The viewfinder** shows the square, its colours and the card's colour above
-and below it (checked on a PC against the photo's colours: within 1 level of
-255 on average). The softness, the glow, the uneven development, the real
-cards, the dark edge and each photo's own differences are only in the photo.
+**The viewfinder** shows the card whole, upright as the photo will be, the
+picture in it in its colours (checked on a PC against the photo's: within 1
+level of 255 on average). The phone held flat, the card stands across the
+image and is smaller. A card and an edge are drawn by chance each time the
+filter is turned on: the photo draws its own. A touch on the card does
+nothing; the focus loupe shows the image without it. The softness, the glow,
+the uneven development and each photo's own differences are only in the photo.
 
 In the description: `; Rolapoid 80 %`; in the name (detailed log):
 `_rola80`. The reply of the `yuv` command carries `"rolapoid":{...}`, with

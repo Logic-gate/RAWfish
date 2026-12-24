@@ -73,7 +73,7 @@ int main(void)
     /* the settings */
     rolapoid_defaults(&d);
     CHECK(d.blue_blacks == 50 && d.yellow_whites == 35 && d.colours == 72 && d.variation == 20 && d.size == 2000
-          && fabsf(d.frame[0] - 243 / 255.0f) < 1e-6f && fabsf(d.frame[2] - 227 / 255.0f) < 1e-6f, "the defaults, from the file's own text");
+          && fabsf(d.frame[0] - 221 / 255.0f) < 1e-6f && fabsf(d.frame[2] - 205 / 255.0f) < 1e-6f, "the defaults, from the file's own text");
     rc = rolapoid_parse("# a comment\n[picture]\n  blue_blacks=80   # bluer\r\ncontrast = 0\nframe_colour=#102030\nsize = 1200", &s, bad, sizeof bad);
     CHECK(rc == 0 && !bad[0] && s.blue_blacks == 80 && s.contrast == 0 && s.size == 1200 && s.milky_blacks == 50
           && fabsf(s.frame[1] - 32 / 255.0f) < 1e-6f, "values read, comments and sections passed over, the missing ones at their default");
@@ -127,7 +127,7 @@ int main(void)
     rc = rolapoid_photo(&s, 0, 5, NULL, NULL, &in, &a, card, sizeof card, why, sizeof why);
     left = (a.w - 800) / 2; top = 62;
     CHECK(rc == 0 && a.w == 892 && a.h == 1084 && a.orientation_deg == 0 && a.iso == 100 && !card[0] && !why[0], "its size: the picture and its card");
-    CHECK(abs(a.y[2 * a.w + 2] - 239) <= 1 && abs(a.y[(a.h - 3) * a.w + a.w / 2] - 239) <= 1 && a.u[0] < 128, "the card's colour, down to the wide edge");
+    CHECK(abs(a.y[2 * a.w + 2] - 217) <= 1 && abs(a.y[(a.h - 3) * a.w + a.w / 2] - 217) <= 1 && a.u[0] < 128, "the card's colour, down to the wide edge");
     /* at 0 %: the frame's own values, the square in its middle */
     ok = 1;
     for (i = 100; i < 700; i += 50) {
@@ -168,13 +168,13 @@ int main(void)
     drop(&a); remove(path);
     snprintf(path, sizeof path, "%s/broken.jpg", cards); { FILE *f = fopen(path, "w"); fputs("not a picture", f); fclose(f); }
     rc = rolapoid_photo(&s, 50, 6, cards, NULL, &in, &a, card, sizeof card, why, sizeof why);
-    CHECK(!rc && !card[0] && strstr(why, "broken.jpg") && abs(a.y[2 * a.w + 2] - 239) <= 1, "a file that is no JPEG: said, and the plain card");
+    CHECK(!rc && !card[0] && strstr(why, "broken.jpg") && abs(a.y[2 * a.w + 2] - 217) <= 1, "a file that is no JPEG: said, and the plain card");
     drop(&a); remove(path); rmdir(cards);
     /* the shipped cards: grey, given the card's colour; the user's come first */
     mkdir(cards, 0755);
     snprintf(path, sizeof path, "%s/grey.jpg", cards); write_jpeg(path, 440, 535, 220, 220, 220);
     rc = rolapoid_photo(&s, 50, 6, NULL, cards, &in, &a, card, sizeof card, why, sizeof why);
-    CHECK(!rc && !strcmp(card, "grey.jpg") && !why[0] && abs(a.y[2 * a.w + 2] - 239) <= 2 && a.u[0] < 127, "a shipped card takes the card's colour");
+    CHECK(!rc && !strcmp(card, "grey.jpg") && !why[0] && abs(a.y[2 * a.w + 2] - 217) <= 2 && a.u[0] < 127, "a shipped card takes the card's colour");
     drop(&a);
     rc = rolapoid_photo(&s, 50, 6, cards, cards, &in, &a, card, sizeof card, why, sizeof why);
     CHECK(!rc && abs(a.y[2 * a.w + 2] - 220) <= 2 && abs(a.u[0] - 128) <= 1, "the user's own come first, and keep their colour");

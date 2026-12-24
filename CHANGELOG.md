@@ -14,7 +14,12 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0705)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0707)
+- The Rolapoid's card is seen whole in the viewfinder, upright as in the
+  photo, a real paper and its dark edge too (patch 0707): it was a plain colour
+  above and below the square. The cards are a little darker, their relief three
+  times stronger; `frame_colour` is `#DDD9CD` by default (a rolapoid.conf
+  already there keeps its own). The wide camera is no longer zoomed.
 - The Rolapoid's card is a real one's paper, with its relief and its dust: one
   of nine, by chance, in the colour `frame_colour` gives (patch 0705; the scans'
   photographers: CREDITS.md). A thin dark line runs between the picture and
@@ -29,7 +34,7 @@ repository). Newest first.
   profile's `film_animate`. A `filterAnimate=0` written by an earlier build
   of 0.3.13 is kept: set it to `default` by hand.
 - The Rolapoid turned on from a back camera goes to the wide one (the JP2's
-  18 mm), zoomed by one step (patch 0699); both can be changed after. In the
+  18 mm) (patch 0699); it can be changed after. In the
   filters' panel, "Haze" is now "Haze removal", as what it does.
 - Documentation brought up to date after a review of the version (patch 0697):
   the ranges of `wb shift= tint=` (README), the filters' arrow and the name

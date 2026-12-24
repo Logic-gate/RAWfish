@@ -269,8 +269,8 @@
         <translation>Rolapoid</translation>
     </message>
     <message>
-        <source>The photo as an old instant one: square, in its card, blue blacks and cream whites. Goes to the wide camera, zoomed one step. Its settings: rolapoid.conf. The Super 8 film goes off.</source>
-        <translation>La photo comme un vieil instantané : carrée, dans son cadre, noirs bleutés et blancs crème. Passe à la caméra grand-angle, zoomée d’un cran. Ses réglages : rolapoid.conf. Le film Super 8 s&apos;éteint.</translation>
+        <source>The photo as an old instant one: square, in its card, blue blacks and cream whites. Goes to the wide camera. Its settings: rolapoid.conf. The Super 8 film goes off.</source>
+        <translation>La photo comme un vieil instantané : carrée, dans son cadre, noirs bleutés et blancs crème. Passe à la caméra grand-angle. Ses réglages : rolapoid.conf. Le film Super 8 s&apos;éteint.</translation>
     </message>
 </context>
 <context>

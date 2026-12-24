@@ -88,7 +88,7 @@ Item {
         { key: "super8", word: qsTr("Super 8"), name: qsTr("Super 8 film"),
           what: qsTr("Its colours, flicker, scratches, dust or a hair, in the gate's frame. Turning it on also sets grain, leaks, soft focus and vignette. A new moment at each turning on, kept in the photo.") },
         { key: "rolapoid", word: qsTr("Rolapoid"), name: qsTr("Rolapoid"),
-          what: qsTr("The photo as an old instant one: square, in its card, blue blacks and cream whites. Goes to the wide camera, zoomed one step. Its settings: rolapoid.conf. The Super 8 film goes off.") },
+          what: qsTr("The photo as an old instant one: square, in its card, blue blacks and cream whites. Goes to the wide camera. Its settings: rolapoid.conf. The Super 8 film goes off.") },
         { key: "leaks", word: qsTr("Leaks"), name: qsTr("Light leaks"),
           what: qsTr("Warm glows from an edge, as light in an old camera. A new moment at each turning on, kept in the photo.") }
     ]

@@ -419,6 +419,20 @@ ApplicationWindow {
                 // sweep must not flicker), not for the whole loupe (ui 126).
                 if (exposure.fullAuto && !page.lightRef) viewfinder.sendCommand(loupeGesture ? "aelock on" : "aelock off")
             }
+            // Where the frame is drawn, in fractions of the image's place: all of
+            // it, or, in the Rolapoid's card, a smaller one whose middle square
+            // alone is seen (picSide its side, in pixels).
+            readonly property rect pic: viewfinder.pictureRect
+            readonly property real picSide: Math.min(pic.width * viewfinderZone.width, pic.height * viewfinderZone.height)
+            onPicChanged: placeCircle()
+            function picU(px) { return (px / viewfinderZone.width - pic.x) / pic.width }
+            function picV(py) { return (py / viewfinderZone.height - pic.y) / pic.height }
+            function picX(u) { return (pic.x + u * pic.width) * viewfinderZone.width }
+            function picY(v) { return (pic.y + v * pic.height) * viewfinderZone.height }
+            // A touch on the card, beside the picture: nothing there to focus on.
+            function onCard(px, py) {
+                return viewfinder.cardShown && (Math.abs(px - picX(0.5)) > picSide / 2 || Math.abs(py - picY(0.5)) > picSide / 2)
+            }
             // Display (item pixels) <-> the display window's own 0..1 axes,
             // through the view rotation.
             function unrotate(u, v) {
@@ -439,8 +453,8 @@ ApplicationWindow {
             function placeCircle() {
                 if (!vws.hasRef) return
                 var p = rotate(vws.refU, vws.refV)
-                meterCircle.x = p.u * viewfinderZone.width - meterCircle.width / 2
-                meterCircle.y = p.v * viewfinderZone.height - meterCircle.height / 2
+                meterCircle.x = picX(p.u) - meterCircle.width / 2
+                meterCircle.y = picY(p.v) - meterCircle.height / 2
             }
             onVwsChanged: {
                 placeCircle()
@@ -492,6 +506,7 @@ ApplicationWindow {
             Timer { id: touchHintTimer; interval: 2000; onTriggered: page.touchHintShown = false }
             function showTouchHint() { page.touchHintShown = true; touchHintTimer.restart() }
             function tapAt(px, py) {
+                if (page.onCard(px, py)) return
                 if (page.flashAuto) { page.flashLockedNotice(); return }   // the flash: full auto, no focus point
                 page.showTouchHint()
                 // A camera whose device profile says a touch cannot focus it (the
@@ -507,7 +522,7 @@ ApplicationWindow {
                 }
                 page.circleShown = true
                 meterCircle.opacity = 1.0
-                var q = unrotate(px / viewfinderZone.width, py / viewfinderZone.height)
+                var q = unrotate(page.picU(px), page.picV(py))
                 viewfinder.sendCommand("vw tap " + q.u.toFixed(4) + " " + q.v.toFixed(4))
             }
             // Pans the loupe by a display move (pixels): a fraction of the display
@@ -666,8 +681,9 @@ ApplicationWindow {
             // The exposure's point (a long press), its own marker and command.
             readonly property bool lightShown: !!page.vws.hasLight && !!page.fcs.light
             function lightAt(px, py) {
+                if (page.onCard(px, py)) return
                 if (page.flashAuto) { page.flashLockedNotice(); return }   // the flash: full auto, no exposure point
-                var q = unrotate(px / viewfinderZone.width, py / viewfinderZone.height)
+                var q = unrotate(page.picU(px), page.picV(py))
                 page.showTouchHint()
                 viewfinder.sendCommand("vw light " + q.u.toFixed(4) + " " + q.v.toFixed(4))
             }
@@ -1241,8 +1257,8 @@ ApplicationWindow {
                 if (backs.length > 1) viewfinder.cameraId = backs[(backs.indexOf(cur)+1) % backs.length]
             }
             // The Rolapoid turned on (patch 0699) goes to the back wide camera
-            // (the JP2's 18 mm), zoomed by one step of the zoom button: its
-            // square keeps only the middle of the frame. Nothing moves on the
+            // (the JP2's 18 mm), not zoomed (patch 0707): its square keeps
+            // only the middle of the frame. Nothing moves on the
             // front camera, on a phone without a wide one (or never opened:
             // the focal lengths come from noteCamera's list), or while a
             // photo is taken or computed. Turned off (patch 0703), the camera
@@ -1268,11 +1284,10 @@ ApplicationWindow {
                 if (id === "") return
                 // (off then on again during a photo: what was kept still holds)
                 if (!page.rolapoidBefore) page.rolapoidBefore = { camera: viewfinder.cameraId, zoom: page.zoomValue, wide: id }
-                viewfinder.sendCommand("# rolapoid: camera " + id + ", zoomed one step")
+                viewfinder.sendCommand("# rolapoid: camera " + id + ", no zoom")
                 if (viewfinder.cameraId !== id)
                     viewfinder.cameraId = id                  // restarts the engine; the zoom back to 1
-                // sent to the new engine when it runs (applyZoom)
-                if (page.zoomValue < 1 + page.zoomTapStep) page.zoomValue = Math.min(page.zoomMax, 1 + page.zoomTapStep)
+                page.zoomValue = 1
             }
             function rolapoidBack() {
                 var b = page.rolapoidBefore
@@ -1747,7 +1762,8 @@ ApplicationWindow {
                     histogramSource: page.imageType === "raw" ? "raw" : "vf"
                     rotation: page.viewRotation()
                     displayRotation: page.viewRotation()   // so fill fits the rotated frame
-                    photoRotation: page.photoRotation()    // up for the Super 8 film, as the photo's
+                    photoRotation: page.photoRotation()    // up for the Super 8 film and the Rolapoid's card, as the photo's
+                    loupeOpen: page.loupeOpen              // the card steps aside
                     // The focus point's 2x magnifier, inside the focus circle while
                     // the point stands (not for a light-only reference, the sun);
                     // the centre mapped into this item (its rotation undone).
@@ -1946,7 +1962,10 @@ ApplicationWindow {
                 // lens points plumb when that mark sits on the centre cross.
                 Item {
                     id: levelOverlay
-                    anchors.fill: parent
+                    // over the frame as drawn (the whole place, or the Rolapoid's
+                    // picture): its centre and its scale
+                    x: page.picX(0); y: page.picY(0)
+                    width: page.pic.width * parent.width; height: page.pic.height * parent.height
                     visible: page.levelOn && levelLoader.item && levelLoader.item.valid
                     // The readings minus the recorded zero (settings; long press on "level").
                     readonly property real roll: levelLoader.item ? levelLoader.item.roll - settingsMenu.levelRoll0 : 0
@@ -2125,10 +2144,13 @@ ApplicationWindow {
                     model: page.gridOn ? 4 : 0
                     Rectangle {
                         readonly property bool vertical: index < 2
-                        x: vertical ? parent.width * (index + 1) / 3 : 0
-                        y: vertical ? 0 : parent.height * (index - 1) / 3
-                        width: vertical ? 1 : parent.width
-                        height: vertical ? parent.height : 1
+                        // over the photo: in the Rolapoid's card, its square
+                        readonly property real gw: viewfinder.cardShown ? page.picSide : parent.width
+                        readonly property real gh: viewfinder.cardShown ? page.picSide : parent.height
+                        x: page.picX(0.5) - gw / 2 + (vertical ? gw * (index + 1) / 3 : 0)
+                        y: page.picY(0.5) - gh / 2 + (vertical ? 0 : gh * (index - 1) / 3)
+                        width: vertical ? 1 : gw
+                        height: vertical ? gh : 1
                         color: "white"; opacity: 0.5
                     }
                 }
@@ -2267,12 +2289,12 @@ ApplicationWindow {
                     id: wbZone
                     readonly property bool onLight: page.lightShown
                     visible: page.pickProgress > 0 || page.pickMeasuring
-                    width: Math.min(viewfinderZone.width, viewfinderZone.height) * (onLight ? 0.05 : 0.12) * 1.414
+                    width: page.picSide * (onLight ? 0.05 : 0.12) * 1.414
                     height: width; radius: width / 2
                     color: "transparent"
                     border.color: "#80d8ff"; border.width: 2
-                    x: (onLight ? page.rotate(page.vws.lightU, page.vws.lightV).u : 0.5) * viewfinderZone.width - width / 2
-                    y: (onLight ? page.rotate(page.vws.lightU, page.vws.lightV).v : 0.5) * viewfinderZone.height - height / 2
+                    x: page.picX(onLight ? page.rotate(page.vws.lightU, page.vws.lightV).u : 0.5) - width / 2
+                    y: page.picY(onLight ? page.rotate(page.vws.lightU, page.vws.lightV).v : 0.5) - height / 2
                 }
 
                 // Metering/focus circle: shown where the user tapped, for a
@@ -2483,7 +2505,7 @@ ApplicationWindow {
                     // zone on the subject shrinks, the marker on the screen does not).
                     // The marker is the circle around that square, and inside it
                     // the viewfinder shows the point at 2x (bubble*, below).
-                    regionSide: 0.15 * Math.min(viewfinderZone.width, viewfinderZone.height)
+                    regionSide: 0.15 * page.picSide
                     // Red, and it stays so, after a manual search that did not lock
                     // (until a lock, a volume step or a mode change).
                     colour: page.focusUnlocked ? "#ff4040" : "white"
@@ -2516,7 +2538,7 @@ ApplicationWindow {
                     // coordinates), so it follows the zoom and the loupe's pans
                     readonly property var lp: page.rotate(page.vws.lightU !== undefined ? page.vws.lightU : 0.5, page.vws.lightV !== undefined ? page.vws.lightV : 0.5)
                     visible: !!page.vws.hasLight && !!page.fcs.light
-                    x: lp.u * viewfinderZone.width - width / 2; y: lp.v * viewfinderZone.height - height / 2
+                    x: page.picX(lp.u) - width / 2; y: page.picY(lp.v) - height / 2
                     MouseArea { anchors.fill: parent; onClicked: page.clearLight() }
                     Label {
                         anchors { bottom: parent.top; horizontalCenter: parent.horizontalCenter }

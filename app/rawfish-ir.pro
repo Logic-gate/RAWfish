@@ -37,6 +37,8 @@ HEADERS += \
     ../sailfish/lut3d.h \
     ../sailfish/super8.h \
     ../sailfish/rolapoid.h \
+    ../sailfish/rolapoid_card.h \
+    cardplace.h \
     ../sailfish/leaks.h \
     ../sailfish/tones.h \
     ../sailfish/grain.h \

@@ -6,12 +6,14 @@
 #include "hwframes.h"
 #include "hwegl.h"
 #include "procstats.h"
+#include "cardplace.h"            /* the Rolapoid's card in the viewfinder */
 #include "conftable.h"   /* every key of rawfish-ir.conf: section, default, values, text */
 #include "../sailfish/lut3d.h"   /* the filter's colour table: .cube and Hald CLUT */
 #include "../sailfish/tones.h"   /* the filter's toning and split toning (patch 0589) */
 #include "../sailfish/grain.h"   /* the filter's film grain: its tile (patch 0611) */
 #include "../sailfish/super8.h"  /* the filter's Super 8 film: its frames, made afresh */
 #include "../sailfish/leaks.h"   /* the filter's light leaks: their glows, moving */
+#include <QImageReader>
 #include <QTimer>
 #include <QFileSystemWatcher>
 #include <QElapsedTimer>
@@ -64,6 +66,8 @@ static const int SF2M_HEADER = 8;
 IndrawPreview::IndrawPreview(QQuickItem *parent)
     : QQuickItem(parent)
 {
+    connect(this, &QQuickItem::widthChanged, this, &IndrawPreview::placePicture);
+    connect(this, &QQuickItem::heightChanged, this, &IndrawPreview::placePicture);
     setOutput(QString(), QString(), QString());   /* the defaults until the QML sets them */
     memset(&m_cfix, 0, sizeof m_cfix);            /* no colour fix until the CLI sends one */
     /* We draw with the scene graph, so mark the item as having visual content. */
@@ -217,6 +221,7 @@ void IndrawPreview::setPhotoRotation(int d)
     if (m_photoRotation == d) return;
     m_photoRotation = d;
     emit photoRotationChanged();
+    placePicture();
     update();
 }
 void IndrawPreview::setDisplayRotation(int d)
@@ -225,6 +230,7 @@ void IndrawPreview::setDisplayRotation(int d)
     if (m_displayRotation == d) return;
     m_displayRotation = d;
     emit displayRotationChanged();
+    placePicture();
     update();
 }
 
@@ -1134,15 +1140,114 @@ void IndrawPreview::setViewLook(int bleach, int vignette, int grain, int soft, i
     update();
 }
 
-/* The Rolapoid in the viewfinder: its colours at strength %, the square and
- * the card's colour around it; its settings read again (a small file, at a
- * tap or a move of the slider). What only the photo has: the soft lens, the
- * glow, the uneven development, the photo's own variation. GUI thread. */
+static quint32 freshSeed();
+
+/* A card for the viewfinder: one of the user's scans, else one of those
+ * shipped, else none (the plain colour); by chance, each time the filter is
+ * turned on. The photo draws its own: they need not be the same. */
+void IndrawPreview::pickCard()
+{
+    static const QStringList kinds = QStringList() << "*.jpg" << "*.jpeg" << "*.JPG" << "*.JPEG";
+    m_cardPaper = QImage(); m_cardOwn = false;
+    m_cardSeed = freshSeed() | 1u;
+    char conf[1200];
+    QStringList dirs;
+    if (rolapoid_path(conf, sizeof conf, 0) == 0) dirs << QFileInfo(QFile::decodeName(conf)).absolutePath() + "/rolapoid";
+    else dirs << QString();
+    dirs << "/usr/share/rawfish-ir/rolapoid";
+    for (int k = 0; k < dirs.size() && m_cardPaper.isNull(); ++k) {
+        const QStringList names = dirs[k].isEmpty() ? QStringList() : QDir(dirs[k]).entryList(kinds, QDir::Files);
+        if (names.isEmpty()) continue;
+        QImageReader rd(dirs[k] + "/" + names[int(m_cardSeed % quint32(names.size()))]);
+        rd.setAutoTransform(true);
+        const QSize full = rd.size();                    /* a large scan: read at the size of a screen */
+        if (full.width() > 2 * CARD_W) rd.setScaledSize(full.scaled(2 * CARD_W, 2 * CARD_H, Qt::KeepAspectRatio));
+        m_cardPaper = rd.read();
+        m_cardOwn = k == 0 && !m_cardPaper.isNull();
+    }
+    ++m_cardSerial;
+}
+
+/* The card as drawn over the picture: width x height pixels upright, then
+ * turned with the sensor; its paper around a clear square, the dark edge
+ * on that square's rim (rolapoid_card.h, as the photo). */
+static QImage cardImage(const QImage &paper, bool own, const float *colour, int edgeStrength, quint32 seed, int width, int rotation)
+{
+    const int w = qMax(width, 88), h = qRound(w * qreal(CARD_H) / CARD_W);
+    const float s = float(w) / CARD_W;
+    const int left = qRound(CARD_SIDE * s), top = qRound(CARD_TOP * s), side = qRound(CARD_PIC * s);
+    QImage out(w, h, QImage::Format_ARGB32_Premultiplied);
+    const QImage src = paper.isNull() ? QImage()
+                     : paper.scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    edge_t edge;
+    uint32_t chance = seed;
+    if (edgeStrength > 0) edge_make(&edge, edgeStrength, s * 10.0f, &chance);
+    /* the paper's grey times the card's colour; the user's scan as it is */
+    float k[3];
+    for (int i = 0; i < 3; ++i) k[i] = src.isNull() ? colour[i] * 255.0f : own ? 1.0f : colour[i] * 255.0f / PAPER;
+    for (int y = 0; y < h; ++y) {
+        QRgb *o = reinterpret_cast<QRgb *>(out.scanLine(y));
+        const QRgb *p = src.isNull() ? nullptr : reinterpret_cast<const QRgb *>(src.constScanLine(y));
+        const int py = y - top;
+        for (int x = 0; x < w; ++x) {
+            const int px = x - left;
+            float part = 0.0f, light = 1.0f;             /* the picture's share here, the light left to it */
+            if (px >= 0 && py >= 0 && px < side && py < side) {
+                part = edgeStrength > 0 ? edge_at(&edge, px, py, side, &light) : 1.0f;
+                if (own) part = 1.0f;                    /* the scan's own picture: never shown */
+                if (part >= 1.0f && light >= 1.0f) { o[x] = 0; continue; }
+            }
+            const float c = 1.0f - part;                 /* the card's share; the rest of the alpha is shade */
+            const QRgb v = p ? p[x] : 0;
+            const float red = p ? qRed(v) * k[0] : k[0], green = p ? qGreen(v) * k[1] : k[1], blue = p ? qBlue(v) * k[2] : k[2];
+            const int a = qBound(0, int((c + part * (1.0f - light)) * 255.0f + 0.5f), 255);
+            o[x] = qRgba(qMin(a, int(c * qMin(red, 255.0f) + 0.5f)), qMin(a, int(c * qMin(green, 255.0f) + 0.5f)),
+                         qMin(a, int(c * qMin(blue, 255.0f) + 0.5f)), a);
+        }
+    }
+    return rotation % 360 ? out.transformed(QTransform().rotate(-rotation)) : out;
+}
+
+/* pictureRect, again after anything it depends on changed. */
+void IndrawPreview::placePicture()
+{
+    QRectF at(0, 0, 1, 1);
+    const bool swap = m_displayRotation == 90 || m_displayRotation == 270;
+    if (cardShown() && width() > 0 && height() > 0 && !m_frameSize.isEmpty()) {
+        const QSizeF area = swap ? QSizeF(height(), width()) : QSizeF(width(), height()), source = m_frameSize;
+        const CardPlace c = cardPlace(QPointF(0, 0), area, source, m_photoRotation / 90);
+        const QPointF mid = turned(c.window.center(), m_displayRotation);
+        const QSizeF size = swap ? QSizeF(source.height() * c.scale, source.width() * c.scale) : source * c.scale;
+        at = QRectF((mid.x() - size.width() / 2) / width() + 0.5, (mid.y() - size.height() / 2) / height() + 0.5,
+                    size.width() / width(), size.height() / height());
+    }
+    if (at == m_pictureRect && cardShown() == m_cardWas) return;
+    m_pictureRect = at; m_cardWas = cardShown();
+    emit pictureRectChanged();
+}
+void IndrawPreview::setLoupeOpen(bool open)
+{
+    if (m_loupeOpen == open) return;
+    m_loupeOpen = open;
+    emit loupeOpenChanged();
+    placePicture();
+    update();
+}
+
+/* The Rolapoid in the viewfinder: its colours at strength %, in its card,
+ * whole; its settings read again (a small file, at a tap or a move of the
+ * slider). What only the photo has: the soft lens, the glow, the uneven
+ * development, the photo's own variation. GUI thread. */
 void IndrawPreview::setViewRolapoid(bool on, int strength)
 {
     const qreal s = qBound(0, strength, 100) / 100.0;
     if (!on) {
-        if (m_viewRolaOn) { m_viewRolaOn = false; update(); }
+        if (m_viewRolaOn) {
+            m_viewRolaOn = false;
+            m_cardPaper = QImage();                      /* another at the next turning on */
+            placePicture();
+            update();
+        }
         return;
     }
     rolapoid_set_t set;
@@ -1151,8 +1256,11 @@ void IndrawPreview::setViewRolapoid(bool on, int strength)
     if (rolapoid_path(path, sizeof path, 0) == 0) rolapoid_load(path, &set, nullptr, 0);
     else rolapoid_defaults(&set);
     rolapoid_tone(&set, &m_rolaTone);
-    for (int k = 0; k < 3; ++k) m_rolaCard[k] = set.frame[k];
+    if (!m_viewRolaOn) pickCard();
+    if (m_rolaEdge != set.dark_edge) { m_rolaEdge = set.dark_edge; ++m_cardSerial; }
+    for (int k = 0; k < 3; ++k) if (m_rolaCard[k] != set.frame[k]) { m_rolaCard[k] = set.frame[k]; ++m_cardSerial; }
     m_viewRolaOn = true; m_viewRola = s;
+    placePicture();
     update();
 }
 
@@ -1406,6 +1514,7 @@ void IndrawPreview::parseFrames()
         if (m_frameSize != QSize(int(newestW), int(newestH))) {     /* the page sizes the viewfinder from it */
             m_frameSize = QSize(int(newestW), int(newestH));
             emit frameSizeChanged();
+            placePicture();
         }
     }
     if (pos >= size) m_buffer.clear();
@@ -2879,8 +2988,8 @@ struct LutDraw {
     super8_frame_t s8;                 /* and the frame of it drawn now */
     bool rolaOn = false;               /* the Rolapoid (rolapoid.h): on, its strength, */
     float rola = 0.0f;
-    rolapoid_tone_t rolaTone;          /* its colours, its card's */
-    float rolaCard[3] = { 0, 0, 0 };
+    rolapoid_tone_t rolaTone;          /* its colours, */
+    QRectF rolaView = QRectF(0, 0, 1, 1);   /* its square in the frame, 0..1 */
     float leaks = 0.0f;                /* the light leaks' strength (patch 0586), */
     leaks_frame_t lf;                  /* and their glows now */
     /* patch 0589: the toning, the split toning (tones.h): their strengths,
@@ -3159,9 +3268,9 @@ static const char kLutGlsl[] =
         "    }\n"
         "    return c;\n"
         "}\n"
-        /* the Rolapoid, last (sailfish/rolapoid.c, rolapoid_colour): the
-         * square in the middle of the frame, the card's colour around it;
-         * rpA: the colours kept, the S curve's slope and foot, the corners */
+        /* the Rolapoid, last (sailfish/rolapoid.c, rolapoid_colour); its
+         * card is drawn over (cardImage). rpView: the square in the frame
+         * (its corner, its size), for the dark corners; rpA: the colours kept, the S curve's slope and foot, the corners */
         "uniform lowp float rpOn;\n"
         "uniform mediump float rpStrength;\n"
         "uniform LUTP vec4 rpA;\n"
@@ -3169,10 +3278,9 @@ static const char kLutGlsl[] =
         "uniform mediump vec3 rpHi;\n"
         "uniform mediump vec3 rpGamma;\n"
         "uniform mediump vec3 rpShade;\n"
-        "uniform mediump vec3 rpCard;\n"
+        "uniform LUTP vec4 rpView;\n"
         "mediump vec3 rolapoidApply(mediump vec3 c, LUTP vec2 f) {\n"
-        "    LUTP vec2 p = (f - 0.5) * (frameAspect > 1.0 ? vec2(frameAspect, 1.0) : vec2(1.0, 1.0 / frameAspect));\n"
-        "    if (max(abs(p.x), abs(p.y)) > 0.5) return rpCard;\n"
+        "    LUTP vec2 p = clamp((f - rpView.xy) / rpView.zw - 0.5, -0.5, 0.5);\n"
         "    c = clamp(c, 0.0, 1.0);\n"
         "    LUTP vec3 v = c * pow(1.0 - rpA.w * pow(2.0 * dot(p, p), 1.2), 1.0 / 2.2);\n"
         "    LUTP float y = dot(v, vec3(0.299, 0.587, 0.114));\n"
@@ -3266,7 +3374,7 @@ static const char kSoftGlsl[] =
 struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = -1, adjust = -1, sub = -1,
                  grain = -1, soft = -1, seed = -1, aspect = -1,
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
-                 rpon = -1, rpstrength = -1, rpa = -1, rplo = -1, rphi = -1, rpgamma = -1, rpshade = -1, rpcard = -1,
+                 rpon = -1, rpstrength = -1, rpa = -1, rplo = -1, rphi = -1, rpgamma = -1, rpshade = -1, rpview = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
                  grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
                  cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, cfgreen = -1, cfl0 = -1, cfl1 = -1; };
@@ -3302,7 +3410,7 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.rphi = prog->uniformLocation("rpHi");
     l.rpgamma = prog->uniformLocation("rpGamma");
     l.rpshade = prog->uniformLocation("rpShade");
-    l.rpcard = prog->uniformLocation("rpCard");
+    l.rpview = prog->uniformLocation("rpView");
     l.lk = prog->uniformLocation("lkStrength");
     l.lkpos = prog->uniformLocation("lkPos");
     l.lkcol = prog->uniformLocation("lkCol");
@@ -3379,7 +3487,7 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         prog->setUniformValue(loc.rphi, QVector3D(t.hi[0], t.hi[1], t.hi[2]));
         prog->setUniformValue(loc.rpgamma, QVector3D(t.gamma[0], t.gamma[1], t.gamma[2]));
         prog->setUniformValue(loc.rpshade, QVector3D(t.shade[0], t.shade[1], t.shade[2]));
-        prog->setUniformValue(loc.rpcard, QVector3D(d.rolaCard[0], d.rolaCard[1], d.rolaCard[2]));
+        prog->setUniformValue(loc.rpview, QVector4D(d.rolaView.x(), d.rolaView.y(), d.rolaView.width(), d.rolaView.height()));
     }
     prog->setUniformValue(loc.lk, d.leaks);
     if (d.leaks > 0.0f) {                        /* the glows now */
@@ -3596,6 +3704,9 @@ public:
     QSharedPointer<LutTexture> lut;    /* the filter's colour table, on the GPU */
     quint64 lutUploaded = 0;       /* m_lutSerial of the table in it */
     QSharedPointer<GrainTexture> grain;   /* the film grain's tile, on the GPU (patch 0611) */
+    QSharedPointer<QSGTexture> card;      /* the Rolapoid's card, */
+    quint64 cardSerial = 0;               /* m_cardSerial of it, */
+    int cardWidth = 0, cardRotation = 0;  /* and the size and turn it was drawn for */
 };
 
 static QSGTextureMaterial *textureMaterial(QSGTexture *texture, bool linear)
@@ -3776,8 +3887,8 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
      * Whatever the HAL's latency in applying a new crop, the part of the
      * scene shown is the one asked for: the display magnification is derived
      * from the frame, never predicted. */
-    const QRectF sourceRect = sourceRectF(frameSize, m_viewWindow, m_frameCrop);
-    const QSizeF sourceSize = sourceRect.size();
+    const QRectF viewRect = sourceRectF(frameSize, m_viewWindow, m_frameCrop);
+    const QSizeF sourceSize = viewRect.size();
 
     /* Fit the source into the item: 'fill' covers the item (cropping overflow),
      * otherwise the whole frame fits inside (letterboxed). */
@@ -3787,13 +3898,23 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     const QRectF target(0, 0, width(), height());
     const qreal tw = swap ? target.height() : target.width();
     const qreal th = swap ? target.width()  : target.height();
-    const qreal scale = m_fill
+    /* The Rolapoid's card, whole (cardplace.h): the picture is smaller, and
+     * only the middle square of what is shown is drawn, in the card's window
+     * (a pixel over its rim: the card's edge covers it). Without the card,
+     * all of it, as large as the item. */
+    const bool card = cardShown();
+    const CardPlace place = cardPlace(target.center(), QSizeF(tw, th), sourceSize, m_photoRotation / 90);
+    const qreal scale = card ? place.scale : m_fill
             ? qMax(tw / sourceSize.width(), th / sourceSize.height())
             : qMin(tw / sourceSize.width(), th / sourceSize.height());
     const QSizeF drawSize(sourceSize.width() * scale, sourceSize.height() * scale);
-    const QRectF drawRect(target.center().x() - drawSize.width() / 2,
-                          target.center().y() - drawSize.height() / 2,
-                          drawSize.width(), drawSize.height());
+    const qreal shortSide = qMin(sourceSize.width(), sourceSize.height()), over = card ? 1.0 / scale : 0.0;
+    const QRectF squareRect(viewRect.center().x() - shortSide / 2, viewRect.center().y() - shortSide / 2, shortSide, shortSide);
+    const QRectF sourceRect = card ? squareRect.adjusted(-over, -over, over, over) : viewRect;
+    const QRectF drawRect = card ? place.window.adjusted(-1, -1, 1, 1)
+                                 : QRectF(target.center().x() - drawSize.width() / 2,
+                                          target.center().y() - drawSize.height() / 2,
+                                          drawSize.width(), drawSize.height());
 
     const ld_view_t *lens = lensViewFor(frameSize);     /* the lens fix: drawn corrected */
     /* The filter's colour table (setViewLut): uploaded when it changed,
@@ -3865,7 +3986,8 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     if (m_viewRolaOn) {
         lutDraw.rola = float(m_viewRola);
         lutDraw.rolaTone = m_rolaTone;
-        for (int k = 0; k < 3; ++k) lutDraw.rolaCard[k] = m_rolaCard[k];
+        lutDraw.rolaView = QRectF(squareRect.x() / frameSize.width(), squareRect.y() / frameSize.height(),
+                                  squareRect.width() / frameSize.width(), squareRect.height() / frameSize.height());
     }
     /* the light leaks: their next frame for each new camera frame */
     lutDraw.leaks = float(m_viewLeaks);
@@ -4015,6 +4137,24 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
             ovTexShown = ovTex;
         }
     }
+    /* The Rolapoid's card, over the picture and its aids: drawn once, again
+     * when its size, its turn or its settings change. */
+    if (card) {
+        const bool odd = (m_photoRotation / 90) & 1;
+        const int cardWidth = qRound(odd ? place.card.height() : place.card.width());
+        if (!root->card || root->cardSerial != m_cardSerial || root->cardWidth != cardWidth || root->cardRotation != m_photoRotation) {
+            root->card.reset(window()->createTextureFromImage(cardImage(m_cardPaper, m_cardOwn, m_rolaCard, m_rolaEdge, m_cardSeed, cardWidth, m_photoRotation)));
+            root->cardSerial = m_cardSerial; root->cardWidth = cardWidth; root->cardRotation = m_photoRotation;
+        }
+        if (root->card) {
+            QSGSimpleTextureNode *cn = new QSGSimpleTextureNode;
+            cn->setOwnsTexture(false);
+            cn->setTexture(root->card.data());
+            cn->setFiltering(QSGTexture::Linear);
+            cn->setRect(place.card);
+            root->appendChildNode(cn);
+        }
+    } else root->card.reset();
     /* The focus point's magnifier (bubbleRadius > 0): over everything, a disc
      * of the frame -- and of the aids, peaking included -- around the point,
      * at twice the scale it is shown at. The frame's own pixels: past the
