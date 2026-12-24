@@ -14,7 +14,14 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0691)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0695)
+- A new filter, Rolapoid (patch 0695): the photo as an old instant one, square,
+  in its card, with blue milky blacks, cream whites, a soft lens and a
+  development a little uneven, never twice the same. In the viewfinder: the
+  square and its colours. Its settings are in a file of their own,
+  `rolapoid.conf`, read again at each photo; one's own scanned cards can take
+  the place of the plain one (docs/FILTERS.md). It and the Super 8 film turn
+  each other off.
 - Settings: "Back to the camera's default" takes the camera's current default,
   and the sliders follow what the app changed, even when the page stayed open
   while the app ran (patch 0691). It kept the values read when it was opened.

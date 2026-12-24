@@ -17,6 +17,7 @@ in main since patch 0603; this page says what exists.
 | the film grain as a film's, its size chosen | 0611 |
 | example tables shipped | 0601 |
 | the adjustments: haze removal, contrast, vibrance, saturation | 0671 |
+| a Rolapoid: an old instant photo, square, in its card | 0695 |
 
 What a filter touches: **our JPG only** (type jpg, the frames from the
 camera's YUV stream). Not the camera's own JPEG (brackets, the camera's
@@ -89,7 +90,7 @@ It has two positions (patch 0580):
 - **open**: at its left the strength slider, then the effects as small
   squares -- the adjustments **Haze**, **Contrast**, **Vibrance**,
   **Saturation**, then **Colour**, **Toning**, **Split**, **Bleach**,
-  **Vignette**, **Grain**, **Soft**, **Super 8**, **Leaks**, a dot on those
+  **Vignette**, **Grain**, **Soft**, **Super 8**, **Rolapoid**, **Leaks**, a dot on those
   that are on -- and the chosen effect's choices: for Colour, "none" and the
   files of the folder, read again each time it opens; for Toning, the
   toners; for Split, the pairs of hues; for the others, what they do. While it is open the image under it takes no touch (no focus point
@@ -134,12 +135,13 @@ said in the viewfinder and in the log.
 **The effects shown** (patch 0613): `[filters]` `filterShown` lists the
 squares the panel shows, by key, comma-separated, in any order (the panel
 keeps its own): `haze`, `contrast`, `vibrance`, `saturation`, `lut` (Colour), `tone`, `split`, `bleach`, `vignette`,
-`grain`, `soft`, `super8`, `leaks`; all by default. One left out is not
+`grain`, `soft`, `super8`, `rolapoid`, `leaks`; all by default. One left out is not
 shown and stays off (whatever its level), so that effects one does not
 use are out of the way. Read at the app's start.
 
 **The dot** (patch 0601): while some effect of the filter is applied (a
-table chosen, or an effect on with a level, the Super 8 film even at 0 %),
+table chosen, or an effect on with a level, the Super 8 film and the
+Rolapoid even at 0 %),
 a small dot in the highlight colour sits at the image's top-right corner,
 so that a filter left on is not forgotten. Only when the filters apply
 (our JPG); it takes no touch.
@@ -357,6 +359,83 @@ The GPU draws the same frame with the same formulas (checked on a PC: the
 same scratches, dust, hair and frame; the grain and the gate's unevenness
 from another noise, the same kind).
 
+## Rolapoid (patch 0695)
+
+`[filters]` `filterRolapoid`, 0 to 100 % (100 by default). The photo as an
+old instant one found in a drawer: square, in its pale card, wider at the
+bottom. At 0 % (the filter on), the plain square in its card; the rest
+comes in with the slider.
+
+**What the photo becomes.** The square is the middle of the picture, the
+whole of its short side. Its JPG is the card and the picture in it, 2228 x
+2708 pixels with the default size, upright whatever way the phone was held
+(the wide edge is always at the bottom). The whole picture is not kept; with
+JPG + DNG, the DNG is as always. Applied last, over any other effect.
+
+**Its look** (`sailfish/rolapoid.c`, `rolapoid_photo.c`):
+
+- blacks that are never black: milky, and blue;
+- whites gone cream, a little yellow -- those of the picture only: the card
+  keeps its own colour, a creamy grey;
+- muted colours, a contrast in S;
+- darker corners;
+- a soft lens (a Gaussian blur) and a glow around the lights;
+- a development a little uneven: wide clouds of colour, paler edges, a fine
+  mottle;
+- no two alike: each photo moves these values a little, by chance.
+
+It and the Super 8 film each have their frame, so one turned on turns the
+other off. The other effects add up with it.
+
+**Its settings: `rolapoid.conf`**, a file of its own beside
+`rawfish-ir.conf`:
+
+```
+~/.config/com.rawfish/rawfish-ir/rolapoid.conf
+```
+
+Made, with a comment on each value, the first time the filter is turned on;
+never changed by RAWfish-ir after that, a new version included. **Read again at each photo**: change
+a value, save, take the photo again, the app open. The viewfinder follows
+when the slider moves, when the filter is turned on, or when the app comes
+back to the front.
+
+| Setting | Default | What |
+|---|---|---|
+| `blue_blacks` | 50 | how blue the blacks are |
+| `milky_blacks` | 50 | how light they are; 0: deep |
+| `yellow_whites` | 35 | the yellowing of the picture's whites |
+| `colours` | 72 | 100: the photo's own; 0: black and white |
+| `contrast` | 50 | |
+| `softness` | 50 | the lens's blur (photo only) |
+| `glow` | 40 | the light around the lights (photo only) |
+| `dark_corners` | 45 | |
+| `unevenness` | 50 | clouds, paler edges, mottle (photo only) |
+| `frame_colour` | `#F3EFE3` | the card's colour |
+| `variation` | 20 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
+| `size` | 2000 | the picture's side in pixels, without the card, 800 to 3000; never more than the photo has |
+
+0 to 100 where nothing else is said. A value missing or not understood takes
+its default, and the log says which (`# rolapoid:`). Delete the file to get
+the default one back.
+
+**Real cards.** Scans put in the folder `rolapoid/`, beside the file, are
+used instead of the plain colour: one, by chance, for each photo. Each is a
+`.jpg` of the whole card, upright, cropped to its edges (88 x 107 mm; the
+scan is brought to that shape); the photo covers the picture it has, 79 mm
+wide, 6.2 mm from the top. 1100 x 1340 pixels or more. Only scans one has the
+right to use. A file that cannot be read is said in the log, and the photo
+takes the plain card.
+
+**The viewfinder** shows the square, its colours and the card's colour above
+and below it (checked on a PC against the photo's colours: within 1 level of
+255 on average). The softness, the glow, the uneven development, the scanned
+cards and each photo's own differences are only in the photo.
+
+In the description: `; Rolapoid 80 %`; in the name (detailed log):
+`_rola80`. The reply of the `yuv` command carries `"rolapoid":{...}`, with
+the size and the card used.
+
 ## Light leaks (patch 0586)
 
 `[filters]` `filterLeaks`, 0 (off) to 100 %. Light that got into an old
@@ -449,6 +528,7 @@ fx super8on=0|1   the Super 8 film on even at 0 %: its gate's frame (patch 0590)
 fx [tone=0..100] [toner=sepia|selenium|blue|copper|green|platinum] [grainsize=100|400|1600|3200]
    [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta]   (patches 0589, 0611; with the others on one line)
 fx [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100]   the adjustments (patch 0671)
+fx [rolapoid=0..100] [rolapoidon=0|1]   the Rolapoid; rolapoidon=1: on even at 0 % (the Super 8 film is then not drawn)
 fx off | fx status
 fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]   the next press's photos take the viewfinder's frame (patch 0588)
 lut file=PATH.cube [strength=0..100] [name=NAME]   the table, kept until changed
@@ -463,9 +543,12 @@ why. The reply of each `yuv` photo carries `"lut":{"name":...,"strength":...,"ms
 
 Code: `sailfish/lut3d.c` (the tables, shared with the app), `sailfish/looks.c`
 (the effects in one pass), `sailfish/super8.c` (the Super 8 film, shared with
-the app), `sailfish/leaks.c` (the light leaks, shared with the app), `cmd_lut`, `cmd_fx` and `cmd_yuv` in
+the app), `sailfish/leaks.c` (the light leaks, shared with the app), `sailfish/rolapoid.c`
+(the Rolapoid's settings and colours, shared with the app), `sailfish/rolapoid_photo.c`
+(its photo), `cmd_lut`, `cmd_fx` and `cmd_yuv` in
 `sailfish/rawfish-ir.c`; the app's `lutFiles` / `prepareLut`
 (`app/rawfish-ir-preview.cpp`), the menu's `lutCommand`,
 `setFilterLut`, `setLutStrength` (`app/qml/SettingsMenu.qml`) and the panel
 (`app/qml/FiltersPanel.qml`). Tests: `sailfish/tests/lut3d_test.c`, `sailfish/tests/looks_test.c`,
-`sailfish/tests/super8_test.c`, `sailfish/tests/leaks_test.c`.
+`sailfish/tests/super8_test.c`, `sailfish/tests/leaks_test.c`,
+`sailfish/tests/rolapoid_test.c`.

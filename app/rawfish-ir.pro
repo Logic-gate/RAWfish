@@ -21,6 +21,7 @@ SOURCES += \
     procstats.cpp \
     ../sailfish/lut3d.c \
     ../sailfish/super8.c \
+    ../sailfish/rolapoid.c \
     ../sailfish/leaks.c \
     ../sailfish/tones.c \
     ../sailfish/grain.c \
@@ -35,6 +36,7 @@ HEADERS += \
     conftable.h \
     ../sailfish/lut3d.h \
     ../sailfish/super8.h \
+    ../sailfish/rolapoid.h \
     ../sailfish/leaks.h \
     ../sailfish/tones.h \
     ../sailfish/grain.h \

@@ -1134,6 +1134,28 @@ void IndrawPreview::setViewLook(int bleach, int vignette, int grain, int soft, i
     update();
 }
 
+/* The Rolapoid in the viewfinder: its colours at strength %, the square and
+ * the card's colour around it; its settings read again (a small file, at a
+ * tap or a move of the slider). What only the photo has: the soft lens, the
+ * glow, the uneven development, the photo's own variation. GUI thread. */
+void IndrawPreview::setViewRolapoid(bool on, int strength)
+{
+    const qreal s = qBound(0, strength, 100) / 100.0;
+    if (!on) {
+        if (m_viewRolaOn) { m_viewRolaOn = false; update(); }
+        return;
+    }
+    rolapoid_set_t set;
+    configDir();                                 /* made if it is not there */
+    char path[1200];
+    if (rolapoid_path(path, sizeof path, 0) == 0) rolapoid_load(path, &set, nullptr, 0);
+    else rolapoid_defaults(&set);
+    rolapoid_tone(&set, &m_rolaTone);
+    for (int k = 0; k < 3; ++k) m_rolaCard[k] = set.frame[k];
+    m_viewRolaOn = true; m_viewRola = s;
+    update();
+}
+
 /* The filter's moving effects (grain, Super 8 film, light leaks) animated
  * in the viewfinder, or frozen on one moment (the default; [filters]
  * filterAnimate; patch 0599). GUI thread. */
@@ -2853,6 +2875,10 @@ struct LutDraw {
     float super8 = 0.0f;               /* the Super 8 film's strength (patch 0584), */
     bool super8On = false;             /* on (its gate drawn even at 0 %; patch 0590), */
     super8_frame_t s8;                 /* and the frame of it drawn now */
+    bool rolaOn = false;               /* the Rolapoid (rolapoid.h): on, its strength, */
+    float rola = 0.0f;
+    rolapoid_tone_t rolaTone;          /* its colours, its card's */
+    float rolaCard[3] = { 0, 0, 0 };
     float leaks = 0.0f;                /* the light leaks' strength (patch 0586), */
     leaks_frame_t lf;                  /* and their glows now */
     /* patch 0589: the toning, the split toning (tones.h): their strengths,
@@ -3131,6 +3157,29 @@ static const char kLutGlsl[] =
         "    }\n"
         "    return c;\n"
         "}\n"
+        /* the Rolapoid, last (sailfish/rolapoid.c, rolapoid_colour): the
+         * square in the middle of the frame, the card's colour around it;
+         * rpA: the colours kept, the S curve's slope and foot, the corners */
+        "uniform lowp float rpOn;\n"
+        "uniform mediump float rpStrength;\n"
+        "uniform LUTP vec4 rpA;\n"
+        "uniform mediump vec3 rpLo;\n"
+        "uniform mediump vec3 rpHi;\n"
+        "uniform mediump vec3 rpGamma;\n"
+        "uniform mediump vec3 rpShade;\n"
+        "uniform mediump vec3 rpCard;\n"
+        "mediump vec3 rolapoidApply(mediump vec3 c, LUTP vec2 f) {\n"
+        "    LUTP vec2 p = (f - 0.5) * (frameAspect > 1.0 ? vec2(frameAspect, 1.0) : vec2(1.0, 1.0 / frameAspect));\n"
+        "    if (max(abs(p.x), abs(p.y)) > 0.5) return rpCard;\n"
+        "    c = clamp(c, 0.0, 1.0);\n"
+        "    LUTP vec3 v = c * pow(1.0 - rpA.w * pow(2.0 * dot(p, p), 1.2), 1.0 / 2.2);\n"
+        "    LUTP float y = dot(v, vec3(0.299, 0.587, 0.114));\n"
+        "    LUTP float dark = max(1.0 - 2.0 * y, 0.0);\n"
+        "    v = clamp(y + (v - y) * rpA.x, 0.0, 1.1);\n"
+        "    v = max((1.0 / (1.0 + exp(-rpA.y * (v - 0.5))) - rpA.z) / (1.0 - 2.0 * rpA.z), 0.0);\n"
+        "    v = rpLo + (rpHi - rpLo) * pow(v, rpGamma) + rpShade * dark * sqrt(dark);\n"
+        "    return mix(c, clamp(v, 0.0, 1.0), rpStrength);\n"
+        "}\n"
         "mediump vec3 lookApply(mediump vec3 c, LUTP vec2 t) {\n"
         "    LUTP vec2 f = (t - frameSub.xy) / frameSub.zw;\n"
         "    if (cfOn > 0.0) c = colourFix(c, f);\n"
@@ -3153,6 +3202,7 @@ static const char kLutGlsl[] =
         "    if (lkStrength > 0.0) o = leaksApply(o, f);\n"
         "    if (fxGrain > 0.0) o = grainApply(o, f);\n"
         "    if (s8On > 0.0) o = super8Apply(o, f);\n"
+        "    if (rpOn > 0.0) o = rolapoidApply(o, f);\n"
         "    return o;\n"
         "}\n";
 
@@ -3214,6 +3264,7 @@ static const char kSoftGlsl[] =
 struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = -1, adjust = -1, sub = -1,
                  grain = -1, soft = -1, seed = -1, aspect = -1,
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
+                 rpon = -1, rpstrength = -1, rpa = -1, rplo = -1, rphi = -1, rpgamma = -1, rpshade = -1, rpcard = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
                  grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
                  cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, cfgreen = -1, cfl0 = -1, cfl1 = -1; };
@@ -3242,6 +3293,14 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.s8hair1 = prog->uniformLocation("s8Hair1");
     l.s8hair2 = prog->uniformLocation("s8Hair2");
     l.s8gate = prog->uniformLocation("s8Gate");
+    l.rpon = prog->uniformLocation("rpOn");
+    l.rpstrength = prog->uniformLocation("rpStrength");
+    l.rpa = prog->uniformLocation("rpA");
+    l.rplo = prog->uniformLocation("rpLo");
+    l.rphi = prog->uniformLocation("rpHi");
+    l.rpgamma = prog->uniformLocation("rpGamma");
+    l.rpshade = prog->uniformLocation("rpShade");
+    l.rpcard = prog->uniformLocation("rpCard");
     l.lk = prog->uniformLocation("lkStrength");
     l.lkpos = prog->uniformLocation("lkPos");
     l.lkcol = prog->uniformLocation("lkCol");
@@ -3309,6 +3368,17 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
     prog->setUniformValue(loc.tntone, QVector4D(d.toneMid[0], d.toneMid[1], d.toneMid[2], d.tone));
     prog->setUniformValue(loc.spshadow, QVector4D(d.splitShadow[0], d.splitShadow[1], d.splitShadow[2], d.split));
     prog->setUniformValue(loc.splight, QVector3D(d.splitLight[0], d.splitLight[1], d.splitLight[2]));
+    prog->setUniformValue(loc.rpon, d.rolaOn ? 1.0f : 0.0f);
+    if (d.rolaOn) {                              /* the Rolapoid */
+        const rolapoid_tone_t &t = d.rolaTone;
+        prog->setUniformValue(loc.rpstrength, d.rola);
+        prog->setUniformValue(loc.rpa, QVector4D(t.keep, t.slope, t.foot, t.corner));
+        prog->setUniformValue(loc.rplo, QVector3D(t.lo[0], t.lo[1], t.lo[2]));
+        prog->setUniformValue(loc.rphi, QVector3D(t.hi[0], t.hi[1], t.hi[2]));
+        prog->setUniformValue(loc.rpgamma, QVector3D(t.gamma[0], t.gamma[1], t.gamma[2]));
+        prog->setUniformValue(loc.rpshade, QVector3D(t.shade[0], t.shade[1], t.shade[2]));
+        prog->setUniformValue(loc.rpcard, QVector3D(d.rolaCard[0], d.rolaCard[1], d.rolaCard[2]));
+    }
     prog->setUniformValue(loc.lk, d.leaks);
     if (d.leaks > 0.0f) {                        /* the glows now */
         QVector4D pos[LEAKS_N], col[LEAKS_N];
@@ -3789,6 +3859,12 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         lutDraw.s8 = m_s8.f;
         lutDraw.s8.quarter = m_s8.quarter;      /* turned since the last step: shown as now */
     }
+    lutDraw.rolaOn = m_viewRolaOn;               /* the Rolapoid (setViewRolapoid) */
+    if (m_viewRolaOn) {
+        lutDraw.rola = float(m_viewRola);
+        lutDraw.rolaTone = m_rolaTone;
+        for (int k = 0; k < 3; ++k) lutDraw.rolaCard[k] = m_rolaCard[k];
+    }
     /* the light leaks: their next frame for each new camera frame */
     lutDraw.leaks = float(m_viewLeaks);
     if (m_viewLeaks > 0) {
@@ -3838,7 +3914,7 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     /* the frame through the filter's materials when anything is on: the
      * table, an effect, or the colour shading fix */
     const bool lutDrawn = lutDraw.strength > 0.0f || lutDraw.bleach > 0.0f || lutDraw.vignette > 0.0f
-                          || lutDraw.grain > 0.0f || lutDraw.soft > 0.0f || lutDraw.super8On || lutDraw.leaks > 0.0f
+                          || lutDraw.grain > 0.0f || lutDraw.soft > 0.0f || lutDraw.super8On || lutDraw.rolaOn || lutDraw.leaks > 0.0f
                           || lutDraw.tone > 0.0f || lutDraw.split > 0.0f || lutDraw.cfix || !lutDraw.adjust.isNull();
     if (oesTex) {
         QSGGeometryNode *frame = new QSGGeometryNode;

@@ -79,6 +79,7 @@ Item {
     property bool grainOn: false
     property bool softOn: false
     property bool super8On: false
+    property bool rolapoidOn: false
     property bool leaksOn: false
     property bool toneOn: false
     property bool splitOn: false
@@ -167,6 +168,10 @@ Item {
     property int filterSoft: 0
     // patch 0584: the Super 8 film (filterSuper8); 0586: the light leaks
     property int filterSuper8: 0
+    // The Rolapoid (patch 0695): the photo as an old instant one, square, in its
+    // card (filterRolapoid: its strength; the rest in rolapoid.conf, which
+    // the CLI reads at each photo and the viewfinder at each viewLookUpdate).
+    property int filterRolapoid: 100
     property int filterLeaks: 0
     // patch 0589: the toning and its toner (sepia the first since patch
     // 0611), the split toning and its pair (filterTone, filterToner,
@@ -196,6 +201,7 @@ Item {
                + " haze=" + effectNow("haze") + " contrast=" + effectNow("contrast")
                + " vibrance=" + effectNow("vibrance") + " saturation=" + effectNow("saturation")
                + " super8on=" + (effectOn("super8") ? 1 : 0)       // its gate even at 0 % (patch 0590)
+               + " rolapoid=" + effectNow("rolapoid") + " rolapoidon=" + (effectOn("rolapoid") ? 1 : 0)
     }
     // the viewfinder's effects: o, an effect being chosen ({key: value}),
     // over what they give now
@@ -203,6 +209,7 @@ Item {
         o = o || {}
         function v(k) { return yuvColumnsOff ? 0 : (o[k] !== undefined ? o[k] : effectNow(k)) }
         viewfinder.setViewLook(v("bleach"), v("vignette"), v("grain"), v("soft"), v("super8"), v("leaks"), effectOn("super8") && !yuvColumnsOff)
+        viewfinder.setViewRolapoid((effectOn("rolapoid") || o.rolapoid !== undefined) && !yuvColumnsOff, v("rolapoid"))
         viewfinder.setViewAdjust(v("haze"), v("contrast"), v("vibrance"), v("saturation"))
         viewfinder.setViewTone(v("tone"), filterToner, v("split"), filterPair)
         viewfinder.setViewGrainSize(filterGrainSize)
@@ -215,19 +222,19 @@ Item {
     function effectStrength(key) {
         if (isAdjust(key)) return adjustLevel[key]
         return key === "lut" ? filterLutStrength : key === "bleach" ? filterBleach : key === "vignette" ? filterVignette
-             : key === "grain" ? filterGrain : key === "soft" ? filterSoft : key === "super8" ? filterSuper8
+             : key === "grain" ? filterGrain : key === "soft" ? filterSoft : key === "super8" ? filterSuper8 : key === "rolapoid" ? filterRolapoid
              : key === "tone" ? filterTone : key === "split" ? filterSplit : filterLeaks
     }
     // [filters] filterShown (patch 0613): the effects the panel shows, by
     // key, comma-separated; one left out is not shown and stays off
-    readonly property var allFilters: ["haze", "contrast", "vibrance", "saturation", "lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "leaks"]
+    readonly property var allFilters: ["haze", "contrast", "vibrance", "saturation", "lut", "tone", "split", "bleach", "vignette", "grain", "soft", "super8", "rolapoid", "leaks"]
     property var filterShown: allFilters
     function filterIsShown(key) { return filterShown.indexOf(key) >= 0 }
     function effectOn(key) {
         if (!filterIsShown(key)) return false
         if (isAdjust(key)) return adjustOn[key]
         return key === "lut" ? lutOn : key === "bleach" ? bleachOn : key === "vignette" ? vignetteOn
-             : key === "grain" ? grainOn : key === "soft" ? softOn : key === "super8" ? super8On
+             : key === "grain" ? grainOn : key === "soft" ? softOn : key === "super8" ? super8On : key === "rolapoid" ? rolapoidOn
              : key === "tone" ? toneOn : key === "split" ? splitOn : leaksOn
     }
     // on and doing something (the panel's dot)
@@ -235,15 +242,18 @@ Item {
     // level, or a table chosen): the viewfinder's dot (patch 0601)
     readonly property bool filtersActive: !yuvColumnsOff
         && allFilters.some(effectActive)
-    function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || effectStrength(key) !== 0) }   // the film: its gate even at 0 %
+    function effectActive(key) { return effectOn(key) && (key === "lut" ? filterLut !== "" : key === "super8" || key === "rolapoid" || effectStrength(key) !== 0) }   // the film, the Rolapoid: their frame even at 0 %
     // The Super 8 film turned on brings the rest of a Super 8 frame's look
     // with it (patch 0621): the grain at "3200" 60 %, the light leaks 100 %,
     // the soft focus 50 %, the vignette 80 % -- each can be changed or
     // turned off after. The film itself has no grain of its own.
     // Turned off, the film turns those four off too, whatever their state
     // before it (patch 0647; super8Stops); their levels are kept.
+    // The film and the Rolapoid each have their frame: one turned on turns
+    // the other off.
     function super8Starts() {
         if (super8On) return
+        rolapoidOn = false
         filterGrainSize = "3200"; save("filterGrainSize", "3200")
         filterGrain = 60; save("filterGrain", 60); grainOn = true
         filterLeaks = 100; save("filterLeaks", 100); leaksOn = true
@@ -254,6 +264,7 @@ Item {
         if (!super8On) return
         grainOn = false; leaksOn = false; softOn = false; vignetteOn = false
     }
+    function rolapoidStarts() { super8Stops(); super8On = false; rolapoidOn = true }
     // A tap on a square: the effect off, or on again at its level (the
     // table: only when one is chosen).
     function setEffectOn(key, on) {
@@ -270,6 +281,7 @@ Item {
         else if (key === "grain") grainOn = on
         else if (key === "soft") softOn = on
         else if (key === "super8") { if (on) super8Starts(); else super8Stops(); super8On = on }
+        else if (key === "rolapoid") { if (on) rolapoidStarts(); else rolapoidOn = false }
         else if (key === "tone") toneOn = on
         else if (key === "split") splitOn = on
         else leaksOn = on
@@ -285,6 +297,7 @@ Item {
         else if (key === "grain") { filterGrain = v; save("filterGrain", v); grainOn = true }
         else if (key === "soft") { filterSoft = v; save("filterSoft", v); softOn = true }
         else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8Starts(); super8On = true }
+        else if (key === "rolapoid") { filterRolapoid = v; save("filterRolapoid", v); rolapoidStarts() }
         else if (key === "tone") { filterTone = v; save("filterTone", v); toneOn = true }
         else if (key === "split") { filterSplit = v; save("filterSplit", v); splitOn = true }
         else { filterLeaks = v; save("filterLeaks", v); leaksOn = true }
@@ -701,9 +714,13 @@ Item {
         filterSoft = num("filterSoft", 0, 0, 100)
         filterSuper8 = num("filterSuper8", 0, 0, 100)
         filterLeaks = num("filterLeaks", 0, 0, 100)
+        filterRolapoid = num("filterRolapoid", 100, 0, 100)
         filterGrainSize = pick("filterGrainSize", "400", grainSizes)
         filterShown = String(viewfinder.setting("filterShown", allFilters.join(","))).split(",")
             .map(function (k) { return k.trim() }).filter(function (k) { return allFilters.indexOf(k) >= 0 })
+        // a list that names every effect there was before the Rolapoid is the
+        // default of before: nothing was hidden, it is not either
+        if (filterShown.length === allFilters.length - 1 && filterShown.indexOf("rolapoid") < 0) filterShown = allFilters
         filterAnimate = num("filterAnimate", 0, 0, 1) === 1
         filterTone = num("filterTone", 0, 0, 100)
         filterToner = pick("filterToner", "sepia", toners)

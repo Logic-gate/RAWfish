@@ -1298,7 +1298,10 @@ ApplicationWindow {
             // Settings changed while the app was away: sent again on return.
             Connections {
                 target: Qt.application
-                onActiveChanged: if (Qt.application.active && viewfinder.running) page.sendCameraWhite(viewfinder.cameraId)
+                onActiveChanged: if (Qt.application.active && viewfinder.running) {
+                    page.sendCameraWhite(viewfinder.cameraId)
+                    settingsMenu.viewLookUpdate()          // rolapoid.conf may have been edited
+                }
             }
             // The open camera in the Settings page's list (its facing and
             // focal length, for the page to name it).

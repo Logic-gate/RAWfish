@@ -15,6 +15,7 @@
 #define INDRAWPREVIEW_H
 
 #include "../sailfish/lut3d.h"   /* lut3d_t: the filter's colour table */
+#include "../sailfish/rolapoid.h"  /* rolapoid_tone_t: the Rolapoid filter's colours */
 #include "../sailfish/super8.h"  /* super8_state_t: the filter's Super 8 film */
 #include "../sailfish/leaks.h"   /* leaks_state_t: the filter's light leaks */
 #include "../android/lensdist.h"   /* the lens distortion fix: the viewfinder drawn corrected */
@@ -415,6 +416,10 @@ public:
     /* The filter's bleach bypass, vignette, film grain, soft focus and
      * Super 8 film in the viewfinder, 0..100 % each. */
     Q_INVOKABLE void setViewLook(int bleach, int vignette, int grain, int soft, int super8, int leaks, bool super8On);
+    /* The Rolapoid in the viewfinder (rolapoid.h): the square, its colours at
+     * strength % and the card's colour around it. rolapoid.conf is read
+     * again at each call. */
+    Q_INVOKABLE void setViewRolapoid(bool on, int strength);
     /* The filter's sepia, toning and split toning in the viewfinder, 0..100 %
      * each; the toner and the pair by name (tones.h; patch 0589). */
     Q_INVOKABLE void setViewTone(int tone, const QString &toner, int split, const QString &pair);
@@ -667,6 +672,10 @@ private:
     super8_state_t m_s8;                    /* its simulation (render thread),           */
     bool m_s8Started = false;
     quint64 m_s8Frame = 0;                  /* the camera frame it last stepped for      */
+    bool m_viewRolaOn = false;              /* setViewRolapoid: on, */
+    qreal m_viewRola = 0.0;                 /* its strength, 0..1, */
+    rolapoid_tone_t m_rolaTone;             /* its colours and its card's, from rolapoid.conf */
+    float m_rolaCard[3] = { 0, 0, 0 };
     qreal m_viewLeaks = 0.0;                /* the light leaks (patch 0586), the same way */
     qreal m_viewTone = 0.0, m_viewSplit = 0.0;   /* setViewTone (patch 0589), 0..1 */
     int m_viewGrainSize = 1;                /* setViewGrainSize: "400" (patch 0611) */

@@ -28,7 +28,7 @@
  *
  * The effects: Colour (a LUT and its strength), Bleach (the bleach
  * bypass), Vignette (patch 0581), Grain and Soft (patch 0583), Super 8
- * (patch 0584), Leaks (0586), Toning and Split (0589: Toning and
+ * (patch 0584), Rolapoid (0695), Leaks (0586), Toning and Split (0589: Toning and
  * Split show their toners and pairs as choices, under what they do), each square
  * marked when its effect is on. Before them, the adjustments (patch 0671):
  * Haze, Contrast, Vibrance, Saturation, the last three -100..100 with 0 in
@@ -87,6 +87,8 @@ Item {
           what: qsTr("An old lens's softness.") },
         { key: "super8", word: qsTr("Super 8"), name: qsTr("Super 8 film"),
           what: qsTr("Its colours, flicker, scratches, dust or a hair, in the gate's frame. Turning it on also sets grain, leaks, soft focus and vignette. A new moment at each turning on, kept in the photo.") },
+        { key: "rolapoid", word: qsTr("Rolapoid"), name: qsTr("Rolapoid"),
+          what: qsTr("The photo as an old instant one: square, in its card, blue blacks and cream whites. Its settings: rolapoid.conf. The Super 8 film goes off.") },
         { key: "leaks", word: qsTr("Leaks"), name: qsTr("Light leaks"),
           what: qsTr("Warm glows from an edge, as light in an old camera. A new moment at each turning on, kept in the photo.") }
     ]

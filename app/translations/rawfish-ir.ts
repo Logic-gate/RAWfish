@@ -269,6 +269,14 @@
         <source>All the colours alike: doubled at the top, black and white at the bottom.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Rolapoid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The photo as an old instant one: square, in its card, blue blacks and cream whites. Its settings: rolapoid.conf. The Super 8 film goes off.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsMenu</name>

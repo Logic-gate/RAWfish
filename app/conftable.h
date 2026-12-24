@@ -120,7 +120,7 @@ static const conf_section_t k_conf_sections[] = {
  * 0.3.13 (patch 0657): the warmth shift counted in % of the red/blue ratio
  * (it was steps of 5 %), the warmth and tint buttons' steps 2 %
  * and 1 % by default (fineWarmthStep 1 meant 5 %, now 1 %; fineTintStep was 5); patch
- * 0671: filterShown, whose list of before would hide the four new squares. */
+ * 0671: filterShown, whose list of before would hide the new squares. */
 #define CONF_RESET_VERSION "0.3.13"
 static const char *const k_conf_reset_at_version[] = {
     "white_balance/wbShift", "white_balance/fineWarmthStep", "white_balance/fineTintStep",
@@ -324,16 +324,22 @@ static const conf_key_t k_conf_keys[] = {
         "viewfinder a new moment held at each turning on, the photo as the\n"
         "viewfinder. 0 .. 100 full; turned on, its gate shows at 0.\n"
         "                                              range 0..100            default 0\n" },
+    { "filters", "filterRolapoid", "100", "range:0..100",
+        "The Rolapoid filter: the photo as an old instant one, square, in its card.\n"
+        "0 the plain square .. 100 full. Its other settings are in rolapoid.conf,\n"
+        "beside rawfish-ir.conf (made when it is first turned on).\n"
+        "                                              range 0..100            default 100\n" },
     { "filters", "filterLeaks", "0", "range:0..100",
         "The filter's light leaks: warm glows coming in from an edge, as light\n"
         "getting into an old camera; in the viewfinder a new moment held at each\n"
         "turning on, the photo as the viewfinder. 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
-    { "filters", "filterShown", "haze,contrast,vibrance,saturation,lut,tone,split,bleach,vignette,grain,soft,super8,leaks",
-        "re:^((haze|contrast|vibrance|saturation|lut|tone|split|bleach|vignette|grain|soft|super8|leaks)(,(haze|contrast|vibrance|saturation|lut|tone|split|bleach|vignette|grain|soft|super8|leaks))*)?$",
+    { "filters", "filterShown", "haze,contrast,vibrance,saturation,lut,tone,split,bleach,vignette,grain,soft,super8,rolapoid,leaks",
+        "re:^((haze|contrast|vibrance|saturation|lut|tone|split|bleach|vignette|grain|soft|super8|rolapoid|leaks)(,(haze|contrast|vibrance|saturation|lut|tone|split|bleach|vignette|grain|soft|super8|rolapoid|leaks))*)?$",
         "The filter's effects shown in the panel, by key, comma-separated: haze,\n"
-        "contrast, vibrance, saturation, lut (Colour), tone, split, bleach, vignette, grain, soft, super8, leaks. One\n"
-        "left out is not shown and stays off; read at the app's start.\n"
+        "contrast, vibrance, saturation, lut (Colour), tone, split, bleach, vignette,\n"
+        "grain, soft, super8, rolapoid, leaks. One left out is not shown and\n"
+        "stays off; read at the app's start.\n"
         "                                              e.g. lut,tone,grain     default all\n" },
     { "filters", "filterAnimate", "0", "range:0..1",
         "The filter's moving effects in the viewfinder (grain, Super 8 film, light\n"

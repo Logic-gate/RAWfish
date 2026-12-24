@@ -38,6 +38,7 @@
 #include "lensfix.h"   /* the lens distortion correction of the photos */
 #include "lut3d.h"     /* the filter's colour table (LUT), on our JPG */
 #include "adjust.h"    /* haze removal, contrast, vibrance, saturation (patch 0671) */
+#include "rolapoid_photo.h"
 #include "looks.h"     /* the filter's effects in one pass: LUT, bleach bypass, vignette, ... */
 #include "colourfix.h" /* the colour shading fix of our JPG (the device profile's jpg_colour_fix) */
 #include "../android/exifwrite.h"  /* the Exif of our JPG                   */
@@ -1500,6 +1501,7 @@ static void usage(void)
             "         fx [bleach=0..100] [vignette=0..100] [grain=0..100] [grainsize=100|400|1600|3200] [soft=0..100]\n"
             "            [super8=0..100] [leaks=0..100] [tone=0..100] [toner=sepia|selenium|blue|copper|green|platinum]\n"
             "            [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta] [super8on=0|1]\n"
+            "            [rolapoid=0..100] [rolapoidon=0|1]\n"
             "            [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100]\n"
             "            | fx off | fx status\n"
             "                     (haze, contrast, vibrance, saturation: applied early, on the merged frame, before the\n"
@@ -1510,6 +1512,9 @@ static void usage(void)
             "                      vignette, film grain, soft focus, Super 8 film and light leaks (a moment of these two\n"
             "                      chosen by chance for each photo, unless fx moment), applied with the table\n"
             "                      to every yuv JPG; 0: off; named in the photo's description; docs/FILTERS.md)\n"
+            "                     (rolapoid: the photo as an old instant one, square, in its card; rolapoidon=1: on even\n"
+            "                      at 0, the plain square in its card; the Super 8 film is then not drawn. Its settings:\n"
+            "                      ~/.config/com.rawfish/rawfish-ir/rolapoid.conf, read again for each photo)\n"
             "         fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]\n"
             "                     (the photos of the next press, or the next yuv, take the frame of the Super 8 film and\n"
             "                      of the light leaks reached from SEED after STEPS frames: the app's viewfinder's, sent\n"
@@ -2628,7 +2633,12 @@ static int g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft;
 static adjust_t g_adjust;
 static int g_fx_super8;                       /* the Super 8 effect (patch 0584), 0..100 */
 static int g_fx_super8_on;                    /* the film on even at 0: its gate (super8on=1, patch 0590) */
-#define FX_SUPER8 (g_fx_super8 > 0 || g_fx_super8_on)
+static int g_fx_rolapoid;                     /* the Rolapoid effect (patch 0695), 0..100 */
+static int g_fx_rolapoid_on;                  /* on even at 0: the plain square in its card (rolapoidon=1) */
+#define FX_ROLAPOID (g_fx_rolapoid > 0 || g_fx_rolapoid_on)
+/* A Super 8 film and an instant photo each have their frame: the Rolapoid on,
+ * the film is not drawn (the app turns one off with the other). */
+#define FX_SUPER8 ((g_fx_super8 > 0 || g_fx_super8_on) && !FX_ROLAPOID)
 static int g_fx_leaks;                        /* the light leaks (patch 0586), 0..100 */
 /* patch 0589: the toning and its toner (sepia among them since patch 0611),
  * the split toning and its pair (tones.h), 0..100 % each; the toner and the
@@ -2730,14 +2740,15 @@ static int cmd_lut(char **save, char *out)
 
 /* "fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100]
  * [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME]
- * [split=0..100] [pair=NAME] [haze=0..100] [contrast=-100..100]
+ * [split=0..100] [pair=NAME] [rolapoid=0..100] [rolapoidon=0|1] [haze=0..100] [contrast=-100..100]
  * [vibrance=-100..100] [saturation=-100..100]" | "fx off" | "fx status" |
  * "fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]" (patch 0588) */
 static int cmd_fx(char **save, char *out)
 {
-    char *tok, msg[400];
+    char *tok, msg[460];
     int bleach = -1, vignette = -1, grain = -1, soft = -1, super8 = -1, leaks = -1, off = 0;
     int tone = -1, split = -1, toner = -1, pair = -1, super8on = -1, gsize = -1;
+    int rolapoid = -1, rolapoidon = -1;
     adjust_t adj = g_adjust;                     /* the adjustments: taken only if the whole line is right */
     int adj_set = 0;
     tok = strtok_r(NULL, " \t\r\n", save);
@@ -2769,7 +2780,8 @@ moment_bad:
                  : !strncmp(tok, "grain=", 6) ? &grain : !strncmp(tok, "soft=", 5) ? &soft
                  : !strncmp(tok, "super8=", 7) ? &super8 : !strncmp(tok, "leaks=", 6) ? &leaks
                  : !strncmp(tok, "tone=", 5) ? &tone
-                 : !strncmp(tok, "split=", 6) ? &split : !strncmp(tok, "super8on=", 9) ? &super8on : NULL;
+                 : !strncmp(tok, "split=", 6) ? &split : !strncmp(tok, "super8on=", 9) ? &super8on
+                 : !strncmp(tok, "rolapoid=", 9) ? &rolapoid : !strncmp(tok, "rolapoidon=", 11) ? &rolapoidon : NULL;
         if (!strcmp(tok, "off")) { off = 1; continue; }
         if (!strcmp(tok, "status")) continue;
         if (!strncmp(tok, "grainsize=", 10)) {          /* by name (grain.h) */
@@ -2805,14 +2817,16 @@ moment_bad:
         if (dst) {
             char *e;
             long v = strtol(strchr(tok, '=') + 1, &e, 10);
-            if (*e || v < 0 || v > 100) { emit("{\"ok\":false,\"error\":\"fx: bleach=, vignette=, grain=, soft=, super8=, leaks=, tone= and split= take 0..100\"}"); return 1; }
+            if (*e || v < 0 || v > 100) { emit("{\"ok\":false,\"error\":\"fx: bleach=, vignette=, grain=, soft=, super8=, leaks=, tone=, split= and rolapoid= take 0..100\"}"); return 1; }
             *dst = (int)v;
             continue;
         }
-        emit("{\"ok\":false,\"error\":\"fx: [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME] [split=0..100] [pair=NAME] [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100], off, status or moment\"}");
+        emit("{\"ok\":false,\"error\":\"fx: [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100] [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME] [split=0..100] [pair=NAME] [rolapoid=0..100] [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100], off, status or moment\"}");
         return 1;
     }
     if (super8on > 1) { emit("{\"ok\":false,\"error\":\"fx: super8on= takes 0 or 1\"}"); return 1; }
+    if (rolapoidon > 1) { emit("{\"ok\":false,\"error\":\"fx: rolapoidon= takes 0 or 1\"}"); return 1; }
+    if (off) g_fx_rolapoid = g_fx_rolapoid_on = 0;
     if (off) g_fx_bleach = g_fx_vignette = g_fx_grain = g_fx_soft = g_fx_super8 = g_fx_super8_on = g_fx_leaks = g_fx_tone = g_fx_split = 0;
     if (off) { adjust_t z = { 0, 0, 0, 0 }; if (!adj_set) adj = z; }
     g_adjust = adj;
@@ -2822,6 +2836,19 @@ moment_bad:
     if (soft >= 0) g_fx_soft = soft;
     if (super8 >= 0) g_fx_super8 = super8;
     if (super8on >= 0) g_fx_super8_on = super8on;
+    if (rolapoid >= 0) g_fx_rolapoid = rolapoid;
+    if (rolapoidon >= 0) {
+        char path[1200], bad[200] = "";
+        rolapoid_set_t s;
+        /* turned on: its settings file made if it is not there yet, and what
+         * cannot be used in it said now */
+        if (rolapoidon && !g_fx_rolapoid_on && rolapoid_path(path, sizeof path, 0) == 0) {
+            const int wrong = rolapoid_load(path, &s, bad, sizeof bad);
+            if (wrong < 0) log_line("# rolapoid: ", "rolapoid.conf cannot be read or made: its default values");
+            else if (wrong > 0) { snprintf(msg, sizeof msg, "rolapoid.conf: not understood, the default instead: %s", bad); log_line("# rolapoid: ", msg); }
+        }
+        g_fx_rolapoid_on = rolapoidon;
+    }
     if (leaks >= 0) g_fx_leaks = leaks;
     if (gsize >= 0) g_fx_grain_size = gsize;
     if (tone >= 0) g_fx_tone = tone;
@@ -2829,19 +2856,20 @@ moment_bad:
     if (toner >= 0) g_fx_toner = toner;
     if (pair >= 0) g_fx_pair = pair;
     if (off || adj_set || bleach >= 0 || vignette >= 0 || grain >= 0 || soft >= 0 || super8 >= 0 || leaks >= 0
-        || gsize >= 0 || tone >= 0 || split >= 0 || toner >= 0 || pair >= 0 || super8on >= 0) {
+        || gsize >= 0 || tone >= 0 || split >= 0 || toner >= 0 || pair >= 0 || super8on >= 0
+        || rolapoid >= 0 || rolapoidon >= 0) {
         snprintf(msg, sizeof msg, "bleach bypass %d %%, vignette %d %%, grain %d %% (%s), soft focus %d %%, Super 8 %d %%%s, light leaks %d %%, "
-                 "toning %s %d %%, split toning %s %d %%; haze removal %d %%, contrast %+d, vibrance %+d, saturation %+d",
+                 "toning %s %d %%, split toning %s %d %%, Rolapoid %d %%%s; haze removal %d %%, contrast %+d, vibrance %+d, saturation %+d",
                  g_fx_bleach, g_fx_vignette, g_fx_grain, grain_size_name(g_fx_grain_size), g_fx_soft, g_fx_super8, g_fx_super8_on ? " (on)" : "", g_fx_leaks,
-                 tones_name(g_fx_toner), g_fx_tone, splits_name(g_fx_pair), g_fx_split,
+                 tones_name(g_fx_toner), g_fx_tone, splits_name(g_fx_pair), g_fx_split, g_fx_rolapoid, g_fx_rolapoid_on ? " (on)" : "",
                  g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation);
         log_line("# fx: ", msg);
     }
     snprintf(out, OUT_SIZE, "{\"ok\":true,\"bleach\":%d,\"vignette\":%d,\"grain\":%d,\"soft\":%d,\"super8\":%d,\"super8on\":%d,\"leaks\":%d,"
-             "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\","
+             "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\",\"rolapoid\":%d,\"rolapoidon\":%d,"
              "\"haze\":%d,\"contrast\":%d,\"vibrance\":%d,\"saturation\":%d}",
              g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, g_fx_super8, g_fx_super8_on, g_fx_leaks,
-             grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair),
+             grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair), g_fx_rolapoid, g_fx_rolapoid_on,
              g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation);
     emit(out);
     return 0;
@@ -2894,7 +2922,10 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     int lut_applied = 0;                         /* the filter's table applied (lut) */
     int fx_applied = 0;                          /* the filter's effects applied (looks: table, bleach, vignette) */
     double lut_ms = 0;
-    memset(&dn, 0, sizeof dn); memset(&rep, 0, sizeof rep); memset(&lfx, 0, sizeof lfx);
+    ir_yuv_t rola;                               /* the Rolapoid made of the frame: a new one, upright */
+    int rolapoided = 0; double rola_ms = 0;
+    char rola_card[200] = "", rola_why[300] = "";
+    memset(&dn, 0, sizeof dn); memset(&rep, 0, sizeof rep); memset(&lfx, 0, sizeof lfx); memset(&rola, 0, sizeof rola);
     float focus_diopters = 0.0f, ev[YUV_MERGE_MAX] = { 0 };
     int64_t exposure_ns = 0, ts[YUV_MERGE_MAX] = { -1, -1, -1, -1, -1, -1, -1, -1 };
     struct timespec now;
@@ -3079,8 +3110,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         lk.bleach = g_fx_bleach; lk.vignette = g_fx_vignette;
         lk.grain = g_fx_grain; lk.soft = g_fx_soft;
         lk.seed = (unsigned)now.tv_nsec ^ (unsigned)now.tv_sec;   /* each photo its own grain */
-        lk.super8 = g_fx_super8;
-        lk.super8_on = g_fx_super8_on;
+        lk.super8 = FX_SUPER8 ? g_fx_super8 : 0;
+        lk.super8_on = FX_SUPER8 && g_fx_super8_on;
         lk.leaks = g_fx_leaks;
         lk.grain_size = g_fx_grain_size;
         lk.tone = g_fx_tone; lk.tone_kind = g_fx_toner;
@@ -3110,15 +3141,35 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             lut_ms = mono_ms() - tl;
         }
     }
+    /* The Rolapoid, over whatever other effects are on: the square in the
+     * middle of the frame, its colours, its card. Its settings are read again
+     * for each photo (rolapoid.conf), and one of the user's own cards taken. */
+    if (FX_ROLAPOID) {
+        char path[1200], cards[1200], bad[200] = "", say[640];
+        rolapoid_set_t rs;
+        double tr = mono_ms();
+        rolapoid_defaults(&rs);
+        if (rolapoid_path(path, sizeof path, 0) == 0 && rolapoid_load(path, &rs, bad, sizeof bad) > 0) {
+            snprintf(say, sizeof say, "rolapoid.conf: not understood, the default instead: %s", bad);
+            log_line("# rolapoid: ", say);
+        }
+        if (rolapoid_path(cards, sizeof cards, 1)) cards[0] = '\0';
+        if (rolapoid_photo(&rs, g_fx_rolapoid, (uint32_t)now.tv_nsec ^ (uint32_t)now.tv_sec, cards[0] ? cards : NULL,
+                           lensfixed ? &lfx : denoise ? &dn : &f, &rola, rola_card, sizeof rola_card, rola_why, sizeof rola_why) == 0) rolapoided = 1;
+        else log_line("# rolapoid: ", "out of memory: the photo without it");
+        if (rola_why[0]) log_line("# rolapoid: ", rola_why);
+        rola_ms = mono_ms() - tr;
+    }
     t0 = mono_ms();
-    rc = yuv_encode_jpeg(lensfixed ? &lfx : denoise ? &dn : &f, quality, &jpg, &jlen);
+    rc = yuv_encode_jpeg(rolapoided ? &rola : lensfixed ? &lfx : denoise ? &dn : &f, quality, &jpg, &jlen);
     t1 = mono_ms();
     free(lfx.y); free(lfx.u); free(lfx.v);
+    free(rola.y); free(rola.u); free(rola.v);
     if (rc == 0) {
         exif_info_t ex;
         char dt[24];
         struct tm tm;
-        int o = f.orientation_deg % 360;
+        int o = rolapoided ? 0 : f.orientation_deg % 360;   /* a Rolapoid is upright already */
         memset(&ex, 0, sizeof ex);
         localtime_r(&now.tv_sec, &tm);
         strftime(dt, sizeof dt, "%Y:%m:%d %H:%M:%S", &tm);
@@ -3134,7 +3185,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s%s)",
                  hdr ? "JPG from RAW, HDR" : "JPG from YUV", nm, method == YUV_MERGE_TILES ? " tiles" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
-                 colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied ? ", filter" : "");
+                 colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied || rolapoided ? ", filter" : "");
         /* the filter, by its name and strength, and its effects
          * (description, UserComment, XMP) */
         if (lut_applied) snprintf(lutd, sizeof lutd, "; filter \"%.79s\" at %d %%", g_lut_name, g_lut_strength);
@@ -3146,6 +3197,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (fx_applied && g_fx_leaks > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; light leaks %d %%", g_fx_leaks);
         if (fx_applied && g_fx_tone > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; toning %s %d %%", tones_name(g_fx_toner), g_fx_tone);
         if (fx_applied && g_fx_split > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; split toning %s %d %%", splits_name(g_fx_pair), g_fx_split);
+        if (rolapoided) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; Rolapoid %d %%", g_fx_rolapoid);
         if (adjusted) {                          /* the adjustments, those in use */
             if (g_adjust.haze) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; haze removal %d %%", g_adjust.haze);
             if (g_adjust.contrast) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; contrast %+d", g_adjust.contrast);
@@ -3209,6 +3261,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             if (fx_applied && g_fx_leaks > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_leak%d", g_fx_leaks);
             if (fx_applied && g_fx_tone > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_tone-%s%d", tones_name(g_fx_toner), g_fx_tone);
             if (fx_applied && g_fx_split > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_split-%s%d", splits_name(g_fx_pair), g_fx_split);
+            if (rolapoided) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_rola%d", g_fx_rolapoid);
             snprintf(tag, sizeof tag, "_%s_%s_iso%d_col%d_moire%d%s%.0d_sharp%d%s", kind, es, f.iso,
                      denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma > 0 ? "_luma" : "", luma, sharpen, ltag);
             {
@@ -3284,8 +3337,13 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                            || g_fx_tone > 0 || g_fx_split > 0))
             snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"fx\":{\"bleach\":%d,\"vignette\":%d,\"grain\":%d,\"soft\":%d,\"super8\":%d,\"leaks\":%d,"
                      "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\",\"ms\":%.0f}",
-                     g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, g_fx_super8, g_fx_leaks,
+                     g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, FX_SUPER8 ? g_fx_super8 : 0, g_fx_leaks,
                      grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair), lut_ms);
+        if (rolapoided) {
+            snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"rolapoid\":{\"strength\":%d,\"size\":[%d,%d],\"card\":", g_fx_rolapoid, rola.w, rola.h);
+            jw_quote_into(out, OUT_SIZE, rola_card[0] ? rola_card : "plain");
+            snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"ms\":%.0f}", rola_ms);
+        }
         snprintf(out + strlen(out), OUT_SIZE - strlen(out), "}");
     }
     emit(out);

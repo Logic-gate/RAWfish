@@ -268,6 +268,14 @@
         <source>All the colours alike: doubled at the top, black and white at the bottom.</source>
         <translation>Toutes les couleurs pareil : doublées en haut, noir et blanc en bas.</translation>
     </message>
+    <message>
+        <source>Rolapoid</source>
+        <translation>Rolapoid</translation>
+    </message>
+    <message>
+        <source>The photo as an old instant one: square, in its card, blue blacks and cream whites. Its settings: rolapoid.conf. The Super 8 film goes off.</source>
+        <translation>La photo comme un vieil instantané : carrée, dans son cadre, noirs bleutés et blancs crème. Ses réglages : rolapoid.conf. Le film Super 8 s&apos;éteint.</translation>
+    </message>
 </context>
 <context>
     <name>SettingsMenu</name>
