@@ -471,6 +471,7 @@ static const ov_field_t k_ov_fields[] = {
     { "lens_fix_default",        0, 1 },                        /* the lens fix on by default on this camera (0.3.11-563) */
     { "film_animate",            0, 1 },                        /* 1: the Super 8 film moves in the viewfinder by default (the app; docs/FILTERS.md) */
     { "photo_white_in_camera",   0, 1 },                        /* 1: our JPG's white asked of the camera itself (android/photowhite.h) */
+    { "hdr_warmth_less",         0, 50 },                       /* how much less warmth the HDR photo takes than the others (white_send) */
     { "photo_white_effect",      100, 300 },                    /* how strong that white comes out in the picture, % (colourfix.h, effect=) */
     /* our JPG's processing by default on this camera (jpg_default_csv;
      * jpg_method is a word, below; luma_nr is jpg_luma_nr's name until 0.3.11-550) */
@@ -1935,8 +1936,16 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
 /* Handles one "hdr NAME [exp=T iso=N]" line: the HDR photo (android/hdrmerge.h),
  * one DNG from five short frames and one long, exposed from the pair given
  * (the viewfinder's; none: the RAW meter's latest frame). */
+static void white_send(int less);            /* below, with the colour fix */
+/* The open camera's profile's hdr_warmth_less (colourfix_load): the HDR photo
+ * is made from the RAW, whose lens shading is evened out in colour too, which
+ * the camera does not do to its own pictures; on the JP2's 26 mm that leaves
+ * the edges redder and the whole warmer. The HDR photo then takes that much
+ * less of the same warmth. */
+static int g_hdr_warmth_less;
 static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
 {
+    int failed;
     char *prefix = strtok_r(NULL, " \t\r\n", save);
     char file[1200], *tok, dt[24];
     int iso = 0;
@@ -1955,9 +1964,11 @@ static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
         } else { emit("{\"ok\":false,\"error\":\"hdr: unknown option\"}"); return 1; }
     }
     if (!hdr) { emit("{\"ok\":false,\"error\":\"hdr: bridge has no indraw_hdr\"}"); return 1; }
-    if (hdr(file, dt, exposure_ns, iso, out, OUT_SIZE)) { emit(out); return 1; }
+    white_send(g_hdr_warmth_less);
+    failed = hdr(file, dt, exposure_ns, iso, out, OUT_SIZE);
+    white_send(0);
     emit(out);
-    return 0;
+    return failed ? 1 : 0;
 }
 
 /* "hdrlook SHADOWS CONTRAST COLOUR", 0..100 each: the look of the next HDR
@@ -2257,21 +2268,31 @@ static void colourfix_emit(void)
     em(ev);
 }
 
-/* What is applied, from its parts: the profile's description when the
- * setting is on, then the white (the user's warmth and tint, else the
- * profile's) -- later words replace earlier ones. The DNG's as-shot white
- * follows (indraw_neutral_scale: the warmth and the tint alone). */
-static void colourfix_rebuild(void)
+/* The white given to the engine (indraw_neutral_scale), for the photos to
+ * come: the warmth, minus `less` (an HDR photo's; 0 for the others), and the
+ * tint. */
+static void white_send(int less)
 {
     typedef int (*neutral_scale_fn)(double, double, double);
     neutral_scale_fn ns = g_bridge_for_vendor ? (neutral_scale_fn)a_dlsym(g_bridge_for_vendor, "indraw_neutral_scale") : NULL;
-    char spec[1200], err[160];
+    colourfix_t w = g_cfix;
     double gr, gg, gb;
+    w.warmth -= less; w.on = 1;
+    colourfix_gains(&w, &gr, &gg, &gb);
+    if (ns) ns(gr, gg, gb);
+}
+
+/* What is applied, from its parts: the profile's description when the
+ * setting is on, then the white (the user's warmth and tint, else the
+ * profile's) -- later words replace earlier ones. The DNG's as-shot white
+ * follows (white_send: the warmth and the tint alone). */
+static void colourfix_rebuild(void)
+{
+    char spec[1200], err[160];
     snprintf(spec, sizeof spec, "%s warmth=%d tint=%d effect=%d", g_cfix_wanted ? g_cfix_profile : "",
              g_cfix_base_on ? g_cfix_base_warmth : g_cfix_prof_warmth, g_cfix_base_on ? g_cfix_base_tint : g_cfix_prof_tint, g_cfix_effect);
     if (colourfix_parse(spec, &g_cfix, err, sizeof err)) memset(&g_cfix, 0, sizeof g_cfix);   /* checked at load: cannot fail */
-    colourfix_gains(&g_cfix, &gr, &gg, &gb);
-    if (ns) ns(gr, gg, gb);
+    white_send(0);
 }
 
 /* Tells the interface the open camera's default white ("wbbase camera=ID
@@ -2327,6 +2348,8 @@ static void colourfix_load(const char *id)
     g_cfix_effect = 100;
     if (in_camera == 1) ov_int(id, "photo_white_effect", &g_cfix_effect);
     if (pw) pw(in_camera == 1);
+    g_hdr_warmth_less = 0;
+    if (id) ov_int(id, "hdr_warmth_less", &g_hdr_warmth_less);
     colourfix_rebuild();
     colourfix_emit_default();
 }
@@ -2992,7 +3015,10 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (!hf) { emit("{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr_yuv\"}"); return 1; }
         exif_from_ts(&now, hdt, sizeof hdt);
         if (want_dng && build_output_path(prefix, "dng", &now, dngfile, sizeof dngfile)) { emit("{\"ok\":false,\"error\":\"yuv: cannot build output path\"}"); return 1; }
-        if (hf(want_dng ? dngfile : NULL, hdt, exposure_ns, iso, &g_adjust, &f, out, OUT_SIZE)) { emit(out); return 1; }
+        white_send(g_hdr_warmth_less);
+        k = hf(want_dng ? dngfile : NULL, hdt, exposure_ns, iso, &g_adjust, &f, out, OUT_SIZE);
+        white_send(0);
+        if (k) { emit(out); return 1; }
         adjusted = adjust_active(&g_adjust);
     }
     if (want_dng && !hdr) {

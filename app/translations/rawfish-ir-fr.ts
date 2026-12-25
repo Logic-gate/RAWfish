@@ -1494,8 +1494,8 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
         <translation>HDR</translation>
     </message>
     <message>
-        <source>HDR: hold still</source>
-        <translation>HDR : ne bougez pas</translation>
+        <source>HDR: don&apos;t move, sailor!</source>
+        <translation>HDR : ne bouge pas, Sailor</translation>
     </message>
 </context>
 </TS>

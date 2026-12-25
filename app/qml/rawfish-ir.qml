@@ -1783,7 +1783,7 @@ ApplicationWindow {
                     // time left from the measured per-frame time.
                     onStackStarted: { page.stackFrame = 0; page.stackTotal = n; page.stackElapsedMs = 0 }
                     onStackProgress: { page.stackFrame = frame; page.stackTotal = n; page.stackElapsedMs = elapsedMs }
-                    // HDR: "hold still" while its frames are taken (hdr_start
+                    // HDR: "don't move" while its frames are taken (hdr_start
                     // to hdr_captured); the merge then runs with the
                     // viewfinder back, the TYPE button's dots turning.
                     onHdrStarted: { page.hdrFrame = 0; page.hdrTotal = n; page.hdrCapturing = true; hdrSafetyTimer.restart() }
@@ -1853,7 +1853,7 @@ ApplicationWindow {
                     width: parent.width - 2 * Theme.paddingLarge
                     wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: page.hdrCapturing
-                    text: qsTr("HDR: hold still") + (page.hdrTotal > 0 ? "\n" + page.hdrFrame + " / " + page.hdrTotal : "")
+                    text: qsTr("HDR: don't move, sailor!") + (page.hdrTotal > 0 ? "\n" + page.hdrFrame + " / " + page.hdrTotal : "")
                     color: "white"; font.pixelSize: Theme.fontSizeLarge; font.bold: true
                     style: Text.Outline; styleColor: "black"
                 }

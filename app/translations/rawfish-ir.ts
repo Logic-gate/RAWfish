@@ -1488,7 +1488,7 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>HDR: hold still</source>
+        <source>HDR: don&apos;t move, sailor!</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
