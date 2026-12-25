@@ -14,7 +14,9 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0721)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0723)
+- The level, pointing down or up: the cross of the plumb mark no longer runs
+  out of its circle (or its square) (patch 0723).
 - The HDR photo of the JP2's 26 mm is as warm as the others (patch 0721): it was
   redder, mostly at the edges, and now takes 10 less of the camera's warmth
   (10 instead of 20). Its DNG too. While it is taken, the screen says "HDR:

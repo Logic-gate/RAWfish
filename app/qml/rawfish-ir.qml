@@ -2071,22 +2071,21 @@ ApplicationWindow {
                         }
                     }
                     // The plumb marks: straight below (index 0, a circle) and
-                    // straight above (index 1, a square), a short cross in each,
-                    // its arms along the screen's edges (gravity says nothing of
+                    // straight above (index 1, a square), a cross in each that
+                    // stops at its outline, its arms along the screen's edges (gravity says nothing of
                     // the turn about the vertical). Each arm turns yellow when the
                     // mark is centred across it, everything green when both are.
                     Repeater {
                         model: 2
                         Item {
                             readonly property var at: index === 0 ? levelOverlay.nadir : levelOverlay.zenith
-                            readonly property real size: Math.min(levelOverlay.width, levelOverlay.height) * 0.3
+                            readonly property real size: Math.min(levelOverlay.width, levelOverlay.height) * 0.15
                             visible: at !== null
                             width: size; height: size
                             x: levelOverlay.width / 2 - width / 2 + (at ? at.right : 0) * levelOverlay.pxPerDeg
                             y: levelOverlay.height / 2 - height / 2 - (at ? at.up : 0) * levelOverlay.pxPerDeg
                             Rectangle {                        // the circle or the square
-                                anchors.centerIn: parent
-                                width: parent.size * 0.5; height: width
+                                anchors.fill: parent
                                 radius: index === 0 ? width / 2 : 0
                                 color: "transparent"
                                 border { width: levelOverlay.lineW; color: levelOverlay.inkPlumb }
