@@ -10,7 +10,8 @@ Coded by AI under the supervision of and at the request of the creators.\
 Supervision and all the tests made by humans.\
 No human code review yet. Audits by other sessions and other AI models.\
 Tested on: JP2, Xperia XA2, 10iii, 10 iv, 10 v.\
-Needs testers on the 10ii.
+Needs testers on the 10ii.\
+Needs Sailfish OS 5.1 or later (the packages are built for it).
 
 ### Architecture
 
@@ -126,7 +127,9 @@ write. Only the app (and the engine it launches) runs inside Sailjail.
 New to this? `docs/BUILDING.md` walks through every step, from installing the SDK and NDK to
 rebuilding from zero. The short version: `./scripts/build-all.sh` makes the RPMs.
 
-One spec, two packages; install one of them on the phone (as root):
+One spec, two packages; install one of them on the phone (as root). The phone needs the Sailfish OS
+they were built for, or a later one: 5.0 refuses packages built for 5.1 ("nothing provides
+libc.so.6(GLIBC_2.33)"), and the version already installed stays.
 
 ```sh
 ANDROID_NDK_HOME=/path/to/ndk ./scripts/build-rpm.sh

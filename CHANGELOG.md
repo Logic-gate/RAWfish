@@ -14,7 +14,10 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0717)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0719)
+- Settings > Apps > RAWfish-ir ends with "About" (patch 0719): the version
+  installed, and links to the source code and to the discussion on the forum.
+  The README says that Sailfish OS 5.1 or later is needed.
 - HDR (patch 0717): a new column of the camera's menu, on the cameras with RAW, in
   simple mode too. One press takes six RAW frames, five short for the bright
   parts and one longer for the dark ones, aligned and merged pixel by pixel,

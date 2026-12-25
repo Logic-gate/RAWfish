@@ -281,5 +281,17 @@
         <source>Back to the camera&apos;s default</source>
         <translation>Revenir à la valeur par défaut de la caméra</translation>
     </message>
+    <message>
+        <source>About</source>
+        <translation>À propos</translation>
+    </message>
+    <message>
+        <source>Source code (GitHub)</source>
+        <translation>Code source (GitHub)</translation>
+    </message>
+    <message>
+        <source>Discussion (Sailfish OS forum)</source>
+        <translation>Discussion (forum Sailfish OS)</translation>
+    </message>
 </context>
 </TS>

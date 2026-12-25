@@ -327,6 +327,7 @@ Press both volume keys at once: the screen is saved to
 | Create the device profile files | RAWfish-ir writes them the next time it opens (the date is shown once done) |
 | Detailed log | the log keeps every command and reply (normally only the starts, the photos and the errors), the photos' reports carry the histograms and the white balance the camera used (`awb`: its gains, and the colour temperature and tint they mean), our JPG photos carry their settings in their file names, and the exposure and the focus are traced (`ae trace` and `af trace` lines); for reproducing a problem |
 | Reset the camera settings | every camera setting and `rawfish-ir.conf` back to their defaults when RAWfish-ir next opens; the file is kept as `rawfish-ir.conf.bak`; the settings of this page are not changed |
+| About | the version installed, and links to the source code (GitHub) and to the discussion on the Sailfish OS forum, opened in the browser |
 
 Changes take effect the next time the camera starts.
 

@@ -498,6 +498,31 @@ Page {
                 enabled: !device.resetSettingsRequested
                 onClicked: device.resetSettingsRequested = true
             }
+
+            // The links open in the browser: here, and not in the camera,
+            // whose sandbox has no access to it (nor to the network).
+            SectionHeader { text: qsTr("About") }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                color: Theme.highlightColor
+                // the installed package's version, written here by the build (rpm/rawfish-ir.spec)
+                readonly property string version: "@VERSION@"
+                text: version.charAt(0) === "@" ? "RAWfish-ir" : "RAWfish-ir " + version
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Source code (GitHub)")
+                onClicked: Qt.openUrlExternally("https://github.com/Logic-gate/RAWfish/tree/indraw")
+            }
+            Item { width: 1; height: Theme.paddingMedium }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Discussion (Sailfish OS forum)")
+                onClicked: Qt.openUrlExternally("https://forum.sailfishos.org/t/next-gen-native-camera-app-rawfish/34150")
+            }
+            Item { width: 1; height: Theme.paddingLarge }
         }
         VerticalScrollDecorator {}
     }

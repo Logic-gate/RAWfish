@@ -193,6 +193,8 @@ install -m 644 examples/luts/*.png %{buildroot}%{_datadir}/rawfish-ir/examples/l
 # The page in the system Settings app (Settings > Apps > RAWfish-ir).
 install -D -m 644 settings/rawfish-ir.json %{buildroot}%{_datadir}/jolla-settings/entries/rawfish-ir.json
 install -D -m 644 settings/SettingsPage.qml %{buildroot}%{_datadir}/jolla-settings/pages/rawfish-ir/SettingsPage.qml
+# Its "About" shows the package's version.
+sed -i 's/@VERSION@/%{version}-%{release}/' %{buildroot}%{_datadir}/jolla-settings/pages/rawfish-ir/SettingsPage.qml
 cd ..
 
 %files -n rawfish-ir-all-in-one
