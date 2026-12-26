@@ -146,6 +146,8 @@ typedef enum { CONF_AS_IS, CONF_TWEAK_TO_PERCENT, CONF_ONE_IN_N_TO_FPS } conf_co
 typedef struct { const char *key, *former; conf_convert_t how; } conf_former_t;
 static const conf_former_t k_conf_former[] = {
     { "imageProportion", "format", CONF_AS_IS },
+    { "captureSize4_3", "captureSize43", CONF_AS_IS },
+    { "captureSize16_9", "captureSize169", CONF_AS_IS },
     { "hdrShowInMenu", "hdrMenu", CONF_AS_IS },
     { "hdrLightenShadows", "hdrShadows", CONF_AS_IS },
     { "hdrDarkenHighlights", "hdrHighlights", CONF_AS_IS },
@@ -197,6 +199,11 @@ static const conf_key_t k_conf_keys[] = {
         "of at most 13 megapixels: 4096x3072 on the JP2). Each camera keeps its own\n"
         "(captureSizeMap, written by the app); this is the one in force.\n"
         "                                              e.g. 4096x3072          default \"\"\n" },
+    { "menu", "captureSize4_3", "", "re:^([1-9][0-9]{2,4}x[1-9][0-9]{2,4})?$",
+        "The size last chosen in 4:3, taken again when that proportion is picked in the\n"
+        "menu (\"\" = none yet).                         e.g. 4096x3072          default \"\"\n" },
+    { "menu", "captureSize16_9", "", "re:^([1-9][0-9]{2,4}x[1-9][0-9]{2,4})?$",
+        "The same in 16:9.                             e.g. 4096x2304          default \"\"\n" },
     { "menu", "jpegQuality", "95", "list:20,40,60,80,90,95,100",
         "JPEG quality (JPG and HAL JPG).\n"
         "                                values: 20, 40, 60, 80, 90, 95, 100   default 95\n" },

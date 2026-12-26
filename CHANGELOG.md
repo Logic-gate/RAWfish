@@ -14,7 +14,10 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0737)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0739)
+- The size last chosen in 4:3 and in 16:9 is found again after a restart (patch
+  0739): neither was in rawfish-ir.conf's table, so each start dropped them. Now
+  `captureSize4_3` and `captureSize16_9`, in `[menu]`.
 - rawfish-ir.conf put in order (patch 0737): each key's name says what a larger
   number does (`hdrDarkenHighlights`, `wbWarmer`, `peakingStrength`...), each
   is in the section it belongs to (new: `[jpeg]`), and rawfish-ir.conf.readme

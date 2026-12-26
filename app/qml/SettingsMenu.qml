@@ -278,12 +278,6 @@ Item {
         if (sz === "") delete m[currentCamera]; else m[currentCamera] = sz
         captureSizeMap = JSON.stringify(m); save("captureSizeMap", captureSizeMap)
     }
-    // Once per install: the 12.5 MP default of 0.3.1 applied over a size that
-    // was only ever the old default. Until 0.3.0 the default was the largest
-    // size, and settleSize wrote it into the settings as if chosen; so on an
-    // update the new default never showed. At the first settle with this
-    // version, a stored size equal to the camera's largest is taken for that
-    // old default and cleared (whoever wants 50 MP chooses it again, once).
     property string settleTried: ""                // the size a settle last restarted the engine for
     property string settleReported: ""
     // "" (the default, nothing saved): the RAW's shape -- 4:3 on the JP2,
@@ -884,10 +878,12 @@ Item {
     // for 8192x6144 (the main camera's 50 MP), which it does not list, and the
     // engine stopped ('# settle: format 4:3 wants 8192x6144', ui 185).
     onImageTypeChanged: settleTimer.restart()
+    // Where the size last chosen in a format is kept (rawfish-ir.conf).
+    function formatSizeKey(fmt) { return fmt === "16:9" ? "captureSize16_9" : "captureSize4_3" }
     function setSize(sz) {
         captureSize = sz; save("captureSize", sz)
         storeSizeHere(sz)                                /* this camera's own from now on */
-        if (sz !== "") save(format === "16:9" ? "captureSize169" : "captureSize43", sz)   /* the format's own */
+        if (sz !== "") save(formatSizeKey(format), sz)   /* the format's own */
         captureSizeChosen(sz)
     }
     // The size the format implies for THIS camera, once its sizes are known:
@@ -1080,7 +1076,7 @@ Item {
                     // its largest (ui 170: coming back to 4:3 used to land on the
                     // largest, 50 MP, whatever the user had picked there).
                     var list = menu.sizesFor(value), sz = list[0] || ""
-                    var remembered = String(viewfinder.setting(value === "16:9" ? "captureSize169" : "captureSize43", ""))
+                    var remembered = String(viewfinder.setting(menu.formatSizeKey(value), ""))
                     if (list.indexOf(remembered) >= 0) sz = remembered
                     if (sz === "") { header.show(qsTr("No %1 size listed").arg(value)); return }
                     menu.formatSaved = value; menu.save("imageProportion", value); menu.setSize(sz) } }

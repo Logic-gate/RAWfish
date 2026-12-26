@@ -436,6 +436,7 @@ cpp = open(root + "/app/rawfish-ir-preview.cpp").read()
 used = set()
 for f in glob.glob(root + "/app/qml/*.qml"):
     used |= set(re.findall(r'\b(?:setting|save|num|pick|setSetting|removeSetting)\("([A-Za-z0-9_]+)"', open(f).read()))
+    used |= set(re.findall(r'"(captureSize\w*)"', open(f).read()))      # named through a function (formatSizeKey)
 used |= set(re.findall(r'confKey\(QStringLiteral\("([A-Za-z0-9_]+)"\)\)', cpp))
 bad = sorted(k for k in used if k not in known)
 if bad: print("rawfish-ir.conf: keys used by the interface but not in app/conftable.h: %s" % bad); sys.exit(1)

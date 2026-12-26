@@ -919,7 +919,7 @@ other bindings on the same new caps (runningSize, sensorFormat) are not
 re-evaluated yet, so settleSize compared against the previous camera's
 size. settleSize now runs through Qt.callLater, once every binding has
 settled: one start per switch, as in the harness.
-Each format keeps its own last-chosen size (captureSize43 / captureSize169
+Each format keeps its own last-chosen size (captureSize4_3 / captureSize16_9
 in rawfish-ir.conf): coming back to 4:3 restores the resolution chosen there
 instead of the largest.
 
