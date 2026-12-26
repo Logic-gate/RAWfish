@@ -174,7 +174,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Grain as on film, faint in the blacks, the picture softer beneath. A new pattern at each turning on. Its size, as a film's speed:</source>
+        <source>Speed:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -210,27 +210,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Colour</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Colour table (LUT)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Filters</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Filters act on our JPG only (type jpg, no bracket)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>none</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Put .cube or Hald .png files in %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1125,10 +1109,6 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     <name>rawfish-ir</name>
     <message>
         <source>filters</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Filter not usable: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

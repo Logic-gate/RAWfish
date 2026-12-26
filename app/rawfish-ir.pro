@@ -19,7 +19,6 @@ SOURCES += \
     hwprobe.cpp \
     hwframes.cpp \
     procstats.cpp \
-    ../sailfish/lut3d.c \
     ../sailfish/super8.c \
     ../sailfish/rolapoid.c \
     ../sailfish/leaks.c \
@@ -34,7 +33,6 @@ HEADERS += \
     hwegl.h \
     procstats.h \
     conftable.h \
-    ../sailfish/lut3d.h \
     ../sailfish/super8.h \
     ../sailfish/rolapoid.h \
     ../sailfish/rolapoid_card.h \

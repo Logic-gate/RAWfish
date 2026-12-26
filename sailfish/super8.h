@@ -34,7 +34,7 @@
  *
  * super8_colour draws one pixel of a frame, at a strength 0..1; the GPU
  * draws the same with the same formulas (app/rawfish-ir-preview.cpp,
- * kLutGlsl). Coordinates: X = u x aspect, Y = v (the picture's height is
+ * kLookGlsl). Coordinates: X = u x aspect, Y = v (the picture's height is
  * 1), so that a distance is the same across and down. Plain C (C11); a host
  * test checks it (sailfish/tests/super8_test.c). */
 #ifndef INDRAW_SUPER8_H

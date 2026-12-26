@@ -10,13 +10,13 @@
 
 int looks_active(const looks_t *lk)
 {
-    return lk && ((lk->lut && lk->lut->rgb && lk->lut_strength > 0) || lk->bleach > 0 || lk->vignette > 0 ||
+    return lk && (lk->bleach > 0 || lk->vignette > 0 ||
                   lk->grain > 0 || lk->soft > 0 || lk->super8 > 0 || lk->super8_on || lk->leaks > 0 ||
                   lk->tone > 0 || lk->split > 0);
 }
 static int pixel_pass(const looks_t *lk)
 {
-    return (lk->lut && lk->lut->rgb && lk->lut_strength > 0) || lk->bleach > 0 || lk->vignette > 0 || lk->grain > 0
+    return lk->bleach > 0 || lk->vignette > 0 || lk->grain > 0
            || lk->super8 > 0 || lk->super8_on || lk->leaks > 0 || lk->tone > 0 || lk->split > 0;
 }
 
@@ -52,11 +52,6 @@ void looks_colour(const looks_t *lk, const float in[3], float u, float v, float 
 {
     float c[3] = { clampf(in[0], 0, 1), clampf(in[1], 0, 1), clampf(in[2], 0, 1) };
     int k;
-    if (lk->lut && lk->lut->rgb && lk->lut_strength > 0) {     /* the colour table */
-        float t[3], s = (lk->lut_strength > 100 ? 100 : lk->lut_strength) / 100.0f;
-        lut3d_sample(lk->lut, c[0], c[1], c[2], t);
-        for (k = 0; k < 3; ++k) c[k] += s * (t[k] - c[k]);
-    }
     if (lk->tone > 0) {                                        /* the toning */
         float mid[3];
         tones_mid(lk->tone_kind, mid);
@@ -165,8 +160,8 @@ typedef struct {
     int by0, by1;
 } job_t;
 
-/* One band of 2x2 blocks, as lut3d.c's apply_job: the change at the colour
- * clamped to the cube is added to the colour as it is. */
+/* One band of 2x2 blocks: the change at the colour clamped to the cube
+ * is added to the colour as it is. */
 static void *apply_job(void *arg)
 {
     job_t *j = arg;

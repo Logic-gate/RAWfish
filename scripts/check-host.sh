@@ -76,11 +76,11 @@ else
 fi
 # Same flags as sailfish/Makefile (no -D_GNU_SOURCE: the file must declare
 # what it needs itself, as on the build engine), warnings as errors.
-gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-host "$root/sailfish/rawfish-ir.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/lut3d.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/sailfish/colourfix.c" "$root/sailfish/adjust.c" "$root/sailfish/rolapoid.c" "$root/sailfish/rolapoid_photo.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
+gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-host "$root/sailfish/rawfish-ir.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/sailfish/colourfix.c" "$root/sailfish/adjust.c" "$root/sailfish/rolapoid.c" "$root/sailfish/rolapoid_photo.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
 echo "sailfish/rawfish-ir.c + controller: OK"
 # The device-profile readers (override-hal.json over the shipped profile):
 # integer keys, the focus calibration, vendor_request and session_request.
-gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-profile-test "$root/sailfish/tests/profile_test.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/lut3d.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/sailfish/colourfix.c" "$root/sailfish/adjust.c" "$root/sailfish/rolapoid.c" "$root/sailfish/rolapoid_photo.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
+gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-profile-test "$root/sailfish/tests/profile_test.c" "$root/sailfish/controller.c" "$root/sailfish/ctl_exposure.c" "$root/sailfish/ctl_focus.c" "$root/sailfish/ctl_view.c" "$root/sailfish/ctl_shoot.c" "$root/sailfish/yuvjpeg.c" "$root/sailfish/yuvproc.c" "$root/sailfish/lensfix.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" "$root/sailfish/colourfix.c" "$root/sailfish/adjust.c" "$root/sailfish/rolapoid.c" "$root/sailfish/rolapoid_photo.c" "$root/android/exifwrite.c" -ldl -lpthread -lm -ljpeg
 run_test /tmp/indraw-profile-test
 gcc -std=c11 -O2 -Wall -Wextra -Werror -c "$root/sailfish/rawfish-ir.c" -o /dev/null
 gcc -std=c11 -O2 -Wall -Wextra -Werror -c "$root/sailfish/controller.c" -o /dev/null
@@ -294,17 +294,11 @@ gcc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall
     -o /tmp/indraw-lensfix-test "$root/sailfish/tests/lensfix_test.c" "$root/sailfish/lensfix.c" "$root/sailfish/yuvjpeg.c" \
     "$root/android/exifwrite.c" -ljpeg -lpthread -lm
 run_test /tmp/indraw-lensfix-test
-# The filter's colour table (lut3d.c): the .cube reader and its refusals,
-# the Hald CLUT, the writer read back (also under a French locale: no
-# decimal comma), the photo (an identity table changes nothing); then its
-# effects in one pass (looks.c: the bleach bypass, the vignette); their
-# threads also under ThreadSanitizer.
+# The filters' effects in one pass (looks.c: the bleach bypass, the vignette,
+# ...); their threads also under ThreadSanitizer.
 for san in address,undefined thread; do
     gcc -std=c11 -O1 -g -fsanitize=$san -fno-sanitize-recover=all -Wall -Wextra -Werror -I "$root/sailfish" \
-        -o /tmp/indraw-lut3d-test "$root/sailfish/tests/lut3d_test.c" "$root/sailfish/lut3d.c" -lpthread -lm
-    run_test /tmp/indraw-lut3d-test
-    gcc -std=c11 -O1 -g -fsanitize=$san -fno-sanitize-recover=all -Wall -Wextra -Werror -I "$root/sailfish" \
-        -o /tmp/indraw-looks-test "$root/sailfish/tests/looks_test.c" "$root/sailfish/looks.c" "$root/sailfish/lut3d.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" -lpthread -lm
+        -o /tmp/indraw-looks-test "$root/sailfish/tests/looks_test.c" "$root/sailfish/looks.c" "$root/sailfish/super8.c" "$root/sailfish/leaks.c" "$root/sailfish/tones.c" "$root/sailfish/grain.c" -lpthread -lm
     run_test /tmp/indraw-looks-test
 done
 # The Super 8 film (super8.c): its simulation (the same from the same seed,

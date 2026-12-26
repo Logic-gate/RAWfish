@@ -12,7 +12,7 @@
  * every frame; a photo runs it from a random seed for a random number of
  * frames and takes the moment reached (leaks_moment), as for the Super 8
  * film. The GPU draws the same with the same formula
- * (app/rawfish-ir-preview.cpp, kLutGlsl). Coordinates: X = u x aspect,
+ * (app/rawfish-ir-preview.cpp, kLookGlsl). Coordinates: X = u x aspect,
  * Y = v. Plain C (C11); a host test checks it (sailfish/tests/leaks_test.c). */
 #ifndef INDRAW_LEAKS_H
 #define INDRAW_LEAKS_H

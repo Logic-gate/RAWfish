@@ -6,7 +6,7 @@
  *
  * Two positions (patch 0580), and closed:
  *  - "full": the strength slider, then the effects as small squares and
- *    the chosen one's choices (for Colour: "none" and the LUT files);
+ *    the chosen one's choices (its toners, its sizes) or what it does;
  *  - "strip": only that slider, at the image's right edge, vertical, thin,
  *    on a transparent background: the image stays in view, and the camera
  *    can be used meanwhile (the image takes touches again);
@@ -26,16 +26,15 @@
  * slider turns the chosen one on. Each start of the app begins with every effect off, their levels
  * kept (patch 0585).
  *
- * The effects: Colour (a LUT and its strength), Bleach (the bleach
+ * The effects, in the panel's order (allEffects): the adjustments Contrast,
+ * Saturation, Vibrance and Haze removal, the first three -100..100 with 0 in
+ * the middle of the slider; Grain, Bleach (the bleach
  * bypass), Vignette (patch 0581), Grain and Soft (patch 0583), Super 8
  * (patch 0584), Rolapoid (0695), Leaks (0586), Toning and Split (0589: Toning and
  * Split show their toners and pairs as choices, under what they do), each square
- * marked when its effect is on. Before them, the adjustments (patch 0671):
- * Haze, Contrast, Vibrance, Saturation, the last three -100..100 with 0 in
- * the middle of the slider. The slider is the chosen effect's strength.
+ * marked when its effect is on. The slider is the chosen effect's strength.
  *
- * The settings are the menu's (SettingsMenu: filterLut, filterLutStrength,
- * kept in rawfish-ir.conf [filters]); the panel only shows and changes them.
+ * The settings are the menu's (SettingsMenu: filterBleach..., kept in rawfish-ir.conf [filters]); the panel only shows and changes them.
  * The camera page holds it in a box the size of the image, clipped: it
  * slides in at the image's right edge, never over the deck.
  */
@@ -60,35 +59,34 @@ Item {
     property real shown: 0
     property bool dragging: false
     // The effect whose choices and strength are shown.
-    property string effect: "lut"
+    property string effect: "contrast"
     // The effects, as squares: key, the word in the square, the long name,
     // what it does (the effects without choices show it under the squares).
     readonly property var allEffects: [
-        { key: "haze", word: qsTr("Haze removal"), name: qsTr("Haze removal"),
-          what: qsTr("Clears the veil of mist or distance. Approximate in the viewfinder; exact in the photo.") },
         { key: "contrast", word: qsTr("Contrast"), name: qsTr("Contrast"),
           what: qsTr("Harder upwards, softer downwards; 0 in the middle.") },
-        { key: "vibrance", word: qsTr("Vibrance"), name: qsTr("Vibrance"),
-          what: qsTr("Livens the pale colours, spares the strong ones and skin; muted downwards.") },
         { key: "saturation", word: qsTr("Saturation"), name: qsTr("Saturation"),
           what: qsTr("All the colours alike: doubled at the top, black and white at the bottom.") },
-        { key: "lut", word: qsTr("Colour"), name: qsTr("Colour table (LUT)"), what: "" },
-        { key: "tone", word: qsTr("Toning"), name: qsTr("Toning"),
-          what: qsTr("Black and white, toned as an old print:") },
-        { key: "split", word: qsTr("Split"), name: qsTr("Split toning"),
-          what: qsTr("Shadows tinted one way, highlights another:") },
+        { key: "vibrance", word: qsTr("Vibrance"), name: qsTr("Vibrance"),
+          what: qsTr("Livens the pale colours, spares the strong ones and skin; muted downwards.") },
+        { key: "grain", word: qsTr("Grain"), name: qsTr("Film grain"),
+          what: qsTr("Speed:") },
         { key: "bleach", word: qsTr("Bleach"), name: qsTr("Bleach bypass"),
           what: qsTr("A film developed without bleach: muted colours, harder contrast.") },
         { key: "vignette", word: qsTr("Vignette"), name: qsTr("Vignette"),
           what: qsTr("Darker edges, the corners darkest.") },
-        { key: "grain", word: qsTr("Grain"), name: qsTr("Film grain"),
-          what: qsTr("Grain as on film, faint in the blacks, the picture softer beneath. A new pattern at each turning on. Its size, as a film's speed:") },
         { key: "soft", word: qsTr("Soft"), name: qsTr("Soft focus"),
           what: qsTr("An old lens's softness.") },
-        { key: "super8", word: qsTr("Super 8"), name: qsTr("Super 8 film"),
-          what: qsTr("Its colours, flicker, scratches, dust or a hair, in the gate's frame. Turning it on also sets grain, leaks, soft focus and vignette. A new moment at each turning on, kept in the photo.") },
+        { key: "haze", word: qsTr("Haze removal"), name: qsTr("Haze removal"),
+          what: qsTr("Clears the veil of mist or distance. Approximate in the viewfinder; exact in the photo.") },
         { key: "rolapoid", word: qsTr("Rolapoid"), name: qsTr("Rolapoid"),
           what: qsTr("The photo as an old instant one: square, in its card, blue blacks and cream whites. Goes to the wide camera. Its settings: rolapoid.conf. The Super 8 film goes off.") },
+        { key: "tone", word: qsTr("Toning"), name: qsTr("Toning"),
+          what: qsTr("Black and white, toned as an old print:") },
+        { key: "split", word: qsTr("Split"), name: qsTr("Split toning"),
+          what: qsTr("Shadows tinted one way, highlights another:") },
+        { key: "super8", word: qsTr("Super 8"), name: qsTr("Super 8 film"),
+          what: qsTr("Its colours, flicker, scratches, dust or a hair, in the gate's frame. Turning it on also sets grain, leaks, soft focus and vignette. A new moment at each turning on, kept in the photo.") },
         { key: "leaks", word: qsTr("Leaks"), name: qsTr("Light leaks"),
           what: qsTr("Warm glows from an edge, as light in an old camera. A new moment at each turning on, kept in the photo.") }
     ]
@@ -110,6 +108,21 @@ Item {
         for (var i = 0; i < allEffects.length; ++i) if (allEffects[i].key === key) return allEffects[i]
         return allEffects[0]
     }
+    // The squares' words, all in one small size: Theme's smallest, or what
+    // the longest word needs to fit its square in bold, never cut (each word
+    // shrank on its own until then: every square had its size).
+    readonly property real squareW: Theme.iconSizeMedium * 1.3
+    property real wordSize: Theme.fontSizeTiny
+    TextMetrics { id: wordMetrics; font { pixelSize: Theme.fontSizeTiny; bold: true } }
+    function fitWords() {
+        var w = 1
+        for (var i = 0; i < allEffects.length; ++i) {
+            var parts = allEffects[i].word.split(" ")
+            for (var j = 0; j < parts.length; ++j) { wordMetrics.text = parts[j]; w = Math.max(w, wordMetrics.advanceWidth) }
+        }
+        wordSize = Math.floor(Theme.fontSizeTiny * Math.min(1, (squareW - 6) / w))
+    }
+    Component.onCompleted: fitWords()
     signal opened()                             // the first opening ends the swipe handle
 
     visible: shown > 0
@@ -128,7 +141,6 @@ Item {
         var was = rest
         rest = r
         shown = restShown(r)
-        if (r === "full" && was !== "full" && menu) menu.lutRefresh()
         if (r !== "closed" && was === "closed") opened()
     }
     // A swipe let go: the position it was taken to, a fifth of the way
@@ -220,7 +232,7 @@ Item {
                     model: fp.effects
                     MouseArea {
                         id: squareArea
-                        width: Theme.iconSizeMedium * 1.3; height: width
+                        width: fp.squareW; height: width
                         readonly property bool chosen: fp.effect === modelData.key
                         property real startX: 0
                         property real startY: 0
@@ -255,10 +267,10 @@ Item {
                         Label {
                             anchors { fill: parent; margins: 2 }
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            wrapMode: Text.WordWrap; fontSizeMode: Text.Fit; minimumPixelSize: Theme.fontSizeTiny / 1.5   // a word shrinks, never cut
+                            wrapMode: Text.WordWrap
                             text: modelData.word
                             color: parent.chosen ? Theme.highlightColor : Theme.lightPrimaryColor
-                            font { pixelSize: Theme.fontSizeExtraSmall; bold: parent.chosen }
+                            font { pixelSize: fp.wordSize; bold: parent.chosen }
                         }
                     }
                 }
@@ -270,10 +282,9 @@ Item {
                 text: fp.effectInfo(fp.effect).name
                 color: Theme.highlightColor; font.pixelSize: Theme.fontSizeExtraSmall
             }
-            // --- an effect other than Colour: what it does ---------------
+            // --- what the effect does ------------------------------------
             Label {
                 id: whatLabel
-                visible: fp.effect !== "lut"
                 anchors { top: effectName.bottom; left: parent.left; right: parent.right; margins: Theme.paddingMedium }
                 wrapMode: Text.Wrap
                 text: fp.effectInfo(fp.effect).what
@@ -322,59 +333,6 @@ Item {
                     }
                 }
             }
-            // --- Colour (LUT): the tables of the folder, "none" first ----
-            ListView {
-                id: luts
-                visible: fp.effect === "lut"
-                anchors { top: effectName.bottom; bottom: parent.bottom; left: parent.left; right: parent.right
-                          topMargin: Theme.paddingSmall; bottomMargin: Theme.paddingMedium }
-                clip: true
-                // up and down only, stopped at its ends: it does not float
-                flickableDirection: Flickable.VerticalFlick
-                boundsBehavior: Flickable.StopAtBounds
-                model: fp.menu ? fp.menu.lutChoices : []
-                delegate: MouseArea {
-                    id: lutArea
-                    width: luts.width; height: Theme.itemSizeExtraSmall
-                    readonly property bool chosen: fp.menu && fp.menu.filterLut === modelData
-                    property real startX: 0
-                    property real startY: 0
-                    property bool swiped: false
-                    onPressed: { var p = lutArea.mapToItem(fp, mouse.x, mouse.y); fp.swipeStart(lutArea, p.x, p.y) }
-                    onPositionChanged: { var p = lutArea.mapToItem(fp, mouse.x, mouse.y); fp.swipeMove(lutArea, p.x, p.y, false) }
-                    onReleased: if (swiped) fp.release()
-                    onCanceled: if (swiped) fp.settle(fp.rest)
-                    onClicked: if (!swiped) fp.menu.setFilterLut(modelData)
-                    Rectangle {
-                        anchors.fill: parent
-                        color: Theme.highlightBackgroundColor
-                        opacity: parent.chosen ? 0.4 : parent.pressed && !parent.swiped ? 0.2 : 0.0
-                    }
-                    Label {
-                        anchors { verticalCenter: parent.verticalCenter; left: parent.left; right: parent.right
-                                  leftMargin: Theme.paddingMedium; rightMargin: Theme.paddingMedium }
-                        truncationMode: TruncationMode.Fade
-                        text: modelData === "" ? qsTr("none") : modelData.replace(/\.[^.]*$/, "")
-                        color: parent.chosen ? Theme.highlightColor : Theme.lightPrimaryColor
-                        font { pixelSize: Theme.fontSizeSmall; bold: parent.chosen }
-                    }
-                }
-                // no table in the folder yet: where to put them
-                footer: Item {
-                    width: luts.width
-                    visible: !fp.menu || fp.menu.lutChoices.length <= 1
-                    height: visible ? hint.implicitHeight + Theme.paddingMedium : 0
-                    Label {
-                        id: hint
-                        x: Theme.paddingMedium; y: Theme.paddingSmall
-                        width: parent.width - 2 * Theme.paddingMedium
-                        wrapMode: Text.Wrap
-                        text: qsTr("Put .cube or Hald .png files in %1")
-                              .arg(fp.viewfinder ? String(fp.viewfinder.lutDir).replace(/^\/home\/[^\/]+/, "~") : "")
-                        color: Theme.secondaryHighlightColor; font.pixelSize: Theme.fontSizeTiny
-                    }
-                }
-            }
         }
 
         // --- the left part: the chosen effect's strength, a vertical slider
@@ -386,7 +344,6 @@ Item {
             id: strip
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
             width: fp.stripW
-            readonly property bool usable: fp.effect !== "lut" || (fp.menu && fp.menu.filterLut !== "")
             // the effect off: its level shown faint (moving the slider turns it on)
             readonly property bool on: fp.menu && fp.menu.effectOn(fp.effect)
             // the strength shown: the chosen effect's setting, or the
@@ -396,7 +353,7 @@ Item {
             property int value: fp.menu ? fp.menu.effectStrength(fp.effect) : 100
             property bool moving: false
             Binding on value { when: !strip.moving; value: fp.menu ? fp.menu.effectStrength(fp.effect) : 100 }
-            opacity: usable && (on || moving) ? 1.0 : Theme.opacityLow
+            opacity: on || moving ? 1.0 : Theme.opacityLow
 
             Label {                                  // the value, small, outlined
                 id: readout
@@ -457,7 +414,7 @@ Item {
                     var p = stripArea.mapToItem(fp, mouse.x, mouse.y), dx = p.x - startX, dy = p.y - startY
                     if (mode === "" && Math.abs(dx) + Math.abs(dy) > Theme.paddingMedium)
                         mode = Math.abs(dy) >= Math.abs(dx) ? "value" : "panel"
-                    if (mode === "value" && strip.usable) {
+                    if (mode === "value") {
                         strip.moving = true
                         strip.value = rail.valueAt(mapToItem(rail, mouse.x, mouse.y).y)
                         if (fp.menu) fp.menu.previewEffectStrength(fp.effect, strip.value)
@@ -465,7 +422,6 @@ Item {
                 }
                 onReleased: {
                     if (mode === "panel") { if (swiped) fp.release(); return }
-                    if (!strip.usable) return
                     if (mode === "") strip.value = rail.valueAt(mapToItem(rail, mouse.x, mouse.y).y)   // a tap
                     if (fp.menu) fp.menu.setEffectStrength(fp.effect, strip.value)
                     strip.moving = false

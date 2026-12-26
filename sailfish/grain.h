@@ -31,7 +31,7 @@
  *    repeat together.
  *
  * The interface's GPU draws the same: the tile (8-bit, grain_tile8) as a
- * mip-mapped texture, the same readings and formulas (kLutGlsl: grainApply).
+ * mip-mapped texture, the same readings and formulas (kLookGlsl: grainApply).
  * Plain C (C11), thread-safe; checked by sailfish/tests/grain_test.c. */
 #ifndef INDRAW_GRAIN_H
 #define INDRAW_GRAIN_H

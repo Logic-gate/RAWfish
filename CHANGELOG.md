@@ -14,7 +14,14 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0731)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0733)
+- The filters' panel (patch 0733): the Colour filter (tables of yours, `.cube` or
+  Hald images) is gone, with the CLI's `lut` and the example files.
+  New order: Contrast, Saturation, Vibrance, Grain, Bleach, Vignette, Soft,
+  Haze removal, Rolapoid, Toning, Split, Super 8, Leaks; the words of the
+  squares all in one small size.
+- The vibrance leaves the vivid colours alone (patch 0733): it still pushed
+  strong reds, blues, violets and greens. Pale colours change as before.
 - With HDR on, the zebra and the right bar of the histogram are faint, and
   "HDR" is written beside it (patch 0731): both show what is white in the
   viewfinder, of which the photo keeps up to 3 stops more.

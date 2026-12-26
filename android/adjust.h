@@ -5,7 +5,7 @@
  *
  * They are not a layer over the finished picture, as the filters are: they
  * come as early as the picture allows, on the merged and denoised frame,
- * before the sharpening, the colour table and the effects. After the noise
+ * before the sharpening and the effects. After the noise
  * filters on purpose (haze removal and contrast amplify what noise is left),
  * and after the white and the colour shading fix (more saturation before
  * them would amplify the cast they remove).
@@ -22,8 +22,8 @@
  *   A clear picture hardly changes.
  * Contrast (-100..100): an S curve on the luminance alone, black, middle and
  *   white held; the colours keep their strength.
- * Vibrance (-100..100): the colour's strength changed most where it is weak,
- *   little where it is strong already, half as much on skin.
+ * Vibrance (-100..100): the colour's strength changed where it is weak, not
+ *   at all where it is strong already, half as much on skin.
  * Saturation (-100..100): every colour's strength; -100 = black and white,
  *   +100 = doubled.
  * For these last two, the change stops where a channel would leave the
@@ -59,13 +59,24 @@ static inline float adjust_curve(float y, float k)
     return y + k * (y * y * (3.0f - 2.0f * y) - y);
 }
 
+/* How weak a colour is, for the vibrance: 1 for a grey, 0 from ADJUST_STRONG
+ * on, smooth between (strength: 0 grey, 1 pure). It went down in a straight
+ * line to the purest colours until patch 0733: a red of 0.7 was still made a third
+ * stronger at +100, and blues, violets and greens looked pushed even more. */
+#define ADJUST_STRONG 0.7f
+static inline float adjust_weak(float strength)
+{
+    const float t = adjust_clamp(strength / ADJUST_STRONG, 0.0f, 1.0f);
+    return 1.0f - t * t * (3.0f - 2.0f * t);
+}
+
 /* How much the colour's distance from its grey is multiplied, for the
  * colour rgb of luminance y (all 0..1), vibrance v and saturation s in
  * -1..1. Limited so that no channel that was inside 0..1 leaves it. */
 static inline float adjust_chroma(const float rgb[3], float y, float v, float s)
 {
     const float mx = fmaxf(rgb[0], fmaxf(rgb[1], rgb[2])), mn = fminf(rgb[0], fminf(rgb[1], rgb[2]));
-    const float weak = 1.0f - adjust_clamp((mx - mn) / (mx + 0.05f), 0.0f, 1.0f);
+    const float weak = adjust_weak((mx - mn) / (mx + 0.05f));
     float f, lim = 1e6f, skin = 0.0f;
     /* skin: red the strongest, blue the weakest, green about half way */
     if (rgb[0] > rgb[1] && rgb[1] > rgb[2])

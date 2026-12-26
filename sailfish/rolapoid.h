@@ -4,7 +4,7 @@
  *  - Its colours: blacks that are never black, but milky and blue; whites
  *    gone cream; muted colours; the corners darker. One pixel at a time:
  *    rolapoid_colour, which the interface's GPU repeats in the viewfinder
- *    (app/rawfish-ir-preview.cpp, kLutGlsl, rolapoidApply).
+ *    (app/rawfish-ir-preview.cpp, kLookGlsl, rolapoidApply).
  *  - In the photo only (rolapoid_photo.c): a soft lens, a glow around the
  *    lights, a development a little uneven, the card, and the clear film over
  *    it all: its reflections, its scratches, a fold (rolapoid_surface.h).

@@ -36,10 +36,9 @@
 #include "yuvjpeg.h"
 #include "yuvproc.h"
 #include "lensfix.h"   /* the lens distortion correction of the photos */
-#include "lut3d.h"     /* the filter's colour table (LUT), on our JPG */
 #include "adjust.h"    /* haze removal, contrast, vibrance, saturation (patch 0671) */
 #include "rolapoid_photo.h"  /* the photo as an old instant one, in its card (patch 0695) */
-#include "looks.h"     /* the filter's effects in one pass: LUT, bleach bypass, vignette, ... */
+#include "looks.h"     /* the filters' effects in one pass: bleach bypass, vignette, ... */
 #include "colourfix.h" /* the colour shading fix of our JPG (the device profile's jpg_colour_fix) */
 #include "../android/exifwrite.h"  /* the Exif of our JPG                   */
 #include <limits.h>   /* LLONG_MIN: a profile key absent         */
@@ -1497,10 +1496,6 @@ static void usage(void)
             "                     the viewfinder and the DNG's as-shot white, whatever the setting above;\n"
             "                     off: the profile's again. At each camera open the engine sends\n"
             "                     \"wbbase camera=ID warmth=W tint=T\", the profile's two)\n"
-            "         lut file=PATH.cube [strength=0..100] [name=NAME] | lut strength=N | lut off | lut status\n"
-            "                     (the filter's colour table, a 3D LUT in .cube, applied to every yuv JPG\n"
-            "                      just before it is compressed, at that strength (default 100); NAME (%%XX for odd\n"
-            "                      characters) goes into the photo's description, default the file's name; docs/FILTERS.md)\n"
             "         fx [bleach=0..100] [vignette=0..100] [grain=0..100] [grainsize=100|400|1600|3200] [soft=0..100]\n"
             "            [super8=0..100] [leaks=0..100] [tone=0..100] [toner=sepia|selenium|blue|copper|green|platinum]\n"
             "            [split=0..100] [pair=teal-orange|blue-yellow|purple-gold|green-magenta] [super8on=0|1]\n"
@@ -1508,13 +1503,13 @@ static void usage(void)
             "            [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100]\n"
             "            | fx off | fx status\n"
             "                     (haze, contrast, vibrance, saturation: applied early, on the merged frame, before the\n"
-            "                      sharpening, the table and the effects; haze: haze removal, 0 off)\n"
+            "                      sharpening and the effects; haze: haze removal, 0 off)\n"
             "                     (super8on=1: the Super 8 film on even at 0: its gate's frame drawn; grainsize: the\n"
             "                      grain's size, as a film's speed, default 400)\n"
-            "                     (the filter's toning and split toning (right after the table), bleach bypass,\n"
+            "                     (the filter's toning and split toning (applied first), bleach bypass,\n"
             "                      vignette, film grain, soft focus, Super 8 film and light leaks (a moment of these two\n"
-            "                      chosen by chance for each photo, unless fx moment), applied with the table\n"
-            "                      to every yuv JPG; 0: off; named in the photo's description; docs/FILTERS.md)\n"
+            "                      chosen by chance for each photo, unless fx moment), applied to every\n"
+            "                      yuv JPG; 0: off; named in the photo's description; docs/FILTERS.md)\n"
             "                     (rolapoid: the photo as an old instant one, square, in its card; rolapoidon=1: on even\n"
             "                      at 0, the plain square in its card; the Super 8 film is then not drawn. Its settings:\n"
             "                      ~/.config/com.rawfish/rawfish-ir/rolapoid.conf, read again for each photo)\n"
@@ -2656,19 +2651,10 @@ static int jpg_default_csv(const char *id, char *csv, size_t n)
     return luma;
 }
 
-/* --- The filter's colour table ("lut", docs/FILTERS.md) ------------------
- * A 3D colour lookup table (lut3d.h), made in another program and exported
- * as a .cube file, applied to our JPG just before it is compressed, at a
- * strength of 0 to 100 %. Our JPG only: not the camera's own JPEG, not a
- * DNG. The app sends the table chosen (a Hald CLUT PNG converted to .cube
- * by the app first) with its name, which goes into the photo's description and, with the detailed
- * log, into its file name. Kept until changed or "lut off". */
-static lut3d_t g_lut;                         /* the table in force (rgb NULL: none) */
-static int g_lut_strength = 100;              /* 0..100 %                        */
-static char g_lut_name[80];                   /* its name, for the photo         */
-/* The filter's other effects ("fx", patches 0581, 0583): the bleach
- * bypass, the vignette, the film grain and the soft focus, 0..100 % each
- * (0: off), applied with the table (looks.h), on our JPG only, as the table. */
+/* --- The filters' effects ("fx", docs/FILTERS.md; patches 0581, 0583) -----
+ * The bleach bypass, the vignette, the film grain and the soft focus, 0..100 %
+ * each (0: off), applied just before our JPG is compressed (looks.h): not to
+ * the camera's own JPEG, nor to a DNG. */
 static int g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft;
 /* The adjustments (adjust.h; patch 0671): set by the same command, but
  * applied early, on the merged frame, not with the effects above. */
@@ -2696,89 +2682,6 @@ static int g_fx_grain_size = 1;               /* the grain's size (grain.h), "40
 static int g_moment_s8, g_moment_lk;          /* given */
 static uint32_t g_moment_s8_seed, g_moment_s8_steps, g_moment_lk_seed, g_moment_lk_steps;
 #define MOMENT_MAX_STEPS 20000000u            /* about a week of viewfinder at 30 frames a second */
-
-/* s with %XX decoded (the app sends the name so: it may hold spaces), into
- * out (n bytes); control characters dropped. */
-static void percent_decode(const char *s, char *out, size_t n)
-{
-    size_t k = 0;
-    while (*s && k + 1 < n) {
-        int c = (unsigned char)*s;
-        if (c == '%' && s[1] && s[2]) {
-            char hx[3] = { s[1], s[2], 0 };
-            char *e;
-            long v = strtol(hx, &e, 16);
-            if (!*e) { c = (int)v; s += 2; }
-        }
-        if (c >= 0x20) out[k++] = (char)c;
-        ++s;
-    }
-    out[k] = '\0';
-}
-
-/* "lut file=PATH [strength=0..100] [name=NAME]" | "lut strength=N" |
- * "lut off" | "lut status" */
-static int cmd_lut(char **save, char *out)
-{
-    char *tok, path[1024] = "", name[80] = "", err[200], msg[1400];
-    int strength = -1, off = 0, status = 0;
-    while ((tok = strtok_r(NULL, " \t\r\n", save))) {
-        if (!strcmp(tok, "off")) off = 1;
-        else if (!strcmp(tok, "status")) status = 1;
-        else if (!strncmp(tok, "file=", 5)) snprintf(path, sizeof path, "%s", tok + 5);
-        else if (!strncmp(tok, "name=", 5)) percent_decode(tok + 5, name, sizeof name);
-        else if (!strncmp(tok, "strength=", 9)) {
-            char *e;
-            long v = strtol(tok + 9, &e, 10);
-            if (*e || v < 0 || v > 100) { emit("{\"ok\":false,\"error\":\"lut: strength=0..100\"}"); return 1; }
-            strength = (int)v;
-        }
-        else { emit("{\"ok\":false,\"error\":\"lut: file=PATH [strength=0..100] [name=NAME], strength=N, off or status\"}"); return 1; }
-    }
-    if (off) {
-        lut3d_free(&g_lut);
-        g_lut_name[0] = '\0';
-        log_line("# lut: ", "off");
-    } else if (path[0]) {
-        lut3d_t l;
-        if (lut3d_load_cube(path, &l, err, sizeof err)) {
-            snprintf(msg, sizeof msg, "not loaded, the filter's table unchanged (%s): %s", g_lut.rgb ? "a table kept" : "none", err);
-            log_line("# lut: ", msg);
-            snprintf(out, OUT_SIZE, "{\"ok\":false,\"error\":");
-            jw_quote_into(out, OUT_SIZE, err);
-            snprintf(out + strlen(out), OUT_SIZE - strlen(out), "}");
-            emit(out);
-            return 1;
-        }
-        lut3d_free(&g_lut);
-        g_lut = l;
-        if (name[0]) snprintf(g_lut_name, sizeof g_lut_name, "%.79s", name);
-        else {                                    /* the file's name, without its folder and extension */
-            const char *b = strrchr(path, '/');
-            char *dot;
-            snprintf(g_lut_name, sizeof g_lut_name, "%.79s", b ? b + 1 : path);
-            dot = strrchr(g_lut_name, '.');
-            if (dot && dot != g_lut_name) *dot = '\0';
-        }
-    } else if (!status && strength < 0) {
-        emit("{\"ok\":false,\"error\":\"lut: file=PATH [strength=0..100] [name=NAME], strength=N, off or status\"}");
-        return 1;
-    }
-    if (strength >= 0) g_lut_strength = strength;
-    if (!off && !status && g_lut.rgb) {
-        snprintf(msg, sizeof msg, "\"%s\", %d points a side, strength %d %%", g_lut_name, g_lut.n, g_lut_strength);
-        log_line("# lut: ", msg);
-    }
-    snprintf(out, OUT_SIZE, "{\"ok\":true,\"lut\":%s", g_lut.rgb ? "true" : "false");
-    if (g_lut.rgb) {
-        snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"name\":");
-        jw_quote_into(out, OUT_SIZE, g_lut_name);
-        snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"size\":%d", g_lut.n);
-    }
-    snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"strength\":%d}", g_lut_strength);
-    emit(out);
-    return 0;
-}
 
 /* "fx [bleach=0..100] [vignette=0..100] [grain=0..100] [soft=0..100]
  * [super8=0..100] [leaks=0..100] [tone=0..100] [toner=NAME] [grainsize=NAME]
@@ -2917,21 +2820,6 @@ moment_bad:
     return 0;
 }
 
-/* The filter's name for a file name: letters, digits and '-' only, at most
- * 24 characters ("Polaroid 2" -> "Polaroid-2"). */
-static void lut_name_tag(char *out, size_t n)
-{
-    size_t k = 0;
-    const char *s;
-    for (s = g_lut_name; *s && k + 1 < n && k < 24; ++s) {
-        char c = *s;
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) out[k++] = c;
-        else if (k && out[k - 1] != '-') out[k++] = '-';
-    }
-    while (k && out[k - 1] == '-') --k;
-    out[k] = '\0';
-}
-
 static int cmd_yuv(void *bridge, char **save, char *out)
 {
     typedef int (*yuv_fn)(int, float, int64_t, int, int, ir_yuv_t *, char *, size_t);
@@ -2961,9 +2849,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     const char *white_by = "none";               /* ... and who did the user's white (the log) */
     int adjusted = 0;                            /* the adjustments applied (adjust.h) */
     float haze_seen = 1.0f; double adj_ms = 0;   /* the light the haze let through, on average */
-    int lut_applied = 0;                         /* the filter's table applied (lut) */
-    int fx_applied = 0;                          /* the filter's effects applied (looks: table, bleach, vignette) */
-    double lut_ms = 0;
+    int fx_applied = 0;                          /* the filters' effects applied (looks.h) */
+    double fx_ms = 0;
     ir_yuv_t rola;                               /* the Rolapoid made of the frame: a new one, upright */
     int rolapoided = 0; double rola_ms = 0;
     char rola_card[200] = "", rola_why[300] = "";
@@ -3143,15 +3030,12 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         yuv_sharpen(lensfixed ? &lfx : &dn, sharpen, rep.sigma);
         rep.ms_sharpen = mono_ms() - ts;
     }
-    /* The filter's colour table, last, on the frame as it will be
-     * compressed (after the sharpening, so that the look is the photo's
-     * final colour): our JPG only. */
-    /* The table, the bleach bypass and the vignette in one pass (looks.h;
-     * patch 0581): each pixel converted once. */
+    /* The filters' effects, last, on the frame as it will be compressed
+     * (after the sharpening, so that the look is the photo's final colour),
+     * in one pass (looks.h; patch 0581): our JPG only. */
     {
         looks_t lk;
         memset(&lk, 0, sizeof lk);
-        lk.lut = g_lut.rgb ? &g_lut : NULL; lk.lut_strength = g_lut_strength;
         lk.bleach = g_fx_bleach; lk.vignette = g_fx_vignette;
         lk.grain = g_fx_grain; lk.soft = g_fx_soft;
         lk.seed = (unsigned)now.tv_nsec ^ (unsigned)now.tv_sec;   /* each photo its own grain */
@@ -3179,11 +3063,9 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         }
         if (looks_active(&lk)) {
             double tl = mono_ms();
-            if (looks_apply_yuv(&lk, lensfixed ? &lfx : denoise ? &dn : &f) == 0) {
-                fx_applied = 1;
-                lut_applied = lk.lut && g_lut_strength > 0;
-            } else log_line("# lut: ", "the frame cannot take the filter: not applied");
-            lut_ms = mono_ms() - tl;
+            if (looks_apply_yuv(&lk, lensfixed ? &lfx : denoise ? &dn : &f) == 0) fx_applied = 1;
+            else log_line("# fx: ", "the frame cannot take the filters: not applied");
+            fx_ms = mono_ms() - tl;
         }
     }
     /* The Rolapoid, over whatever other effects are on: the square in the
@@ -3219,7 +3101,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         memset(&ex, 0, sizeof ex);
         localtime_r(&now.tv_sec, &tm);
         strftime(dt, sizeof dt, "%Y:%m:%d %H:%M:%S", &tm);
-        char sw[240], desc[1100], et[24], evs[64] = "", lutd[520] = "";
+        char sw[240], desc[1100], et[24], evs[64] = "", fxd[520] = "";
         int nm = (n == 1 && nev == 0) ? 1 : n;          /* the frames merged */
         if (hdr) { const char *q = strstr(cap, "\"frames\":"); nm = q ? atoi(q + 9) : 1; }   /* the engine's */
         ex.make = f.make[0] ? f.make : NULL;
@@ -3234,21 +3116,20 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                  colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied || rolapoided ? ", filter" : "");
         /* the filter, by its name and strength, and its effects
          * (description, UserComment, XMP) */
-        if (lut_applied) snprintf(lutd, sizeof lutd, "; filter \"%.79s\" at %d %%", g_lut_name, g_lut_strength);
-        if (fx_applied && g_fx_bleach > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; bleach bypass %d %%", g_fx_bleach);
-        if (fx_applied && g_fx_vignette > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; vignette %d %%", g_fx_vignette);
-        if (fx_applied && g_fx_grain > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; grain %s %d %%", grain_size_name(g_fx_grain_size), g_fx_grain);
-        if (fx_applied && g_fx_soft > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; soft focus %d %%", g_fx_soft);
-        if (fx_applied && FX_SUPER8) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; Super 8 %d %%", g_fx_super8);
-        if (fx_applied && g_fx_leaks > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; light leaks %d %%", g_fx_leaks);
-        if (fx_applied && g_fx_tone > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; toning %s %d %%", tones_name(g_fx_toner), g_fx_tone);
-        if (fx_applied && g_fx_split > 0) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; split toning %s %d %%", splits_name(g_fx_pair), g_fx_split);
-        if (rolapoided) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; Rolapoid %d %%", g_fx_rolapoid);
+        if (fx_applied && g_fx_bleach > 0) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; bleach bypass %d %%", g_fx_bleach);
+        if (fx_applied && g_fx_vignette > 0) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; vignette %d %%", g_fx_vignette);
+        if (fx_applied && g_fx_grain > 0) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; grain %s %d %%", grain_size_name(g_fx_grain_size), g_fx_grain);
+        if (fx_applied && g_fx_soft > 0) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; soft focus %d %%", g_fx_soft);
+        if (fx_applied && FX_SUPER8) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; Super 8 %d %%", g_fx_super8);
+        if (fx_applied && g_fx_leaks > 0) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; light leaks %d %%", g_fx_leaks);
+        if (fx_applied && g_fx_tone > 0) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; toning %s %d %%", tones_name(g_fx_toner), g_fx_tone);
+        if (fx_applied && g_fx_split > 0) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; split toning %s %d %%", splits_name(g_fx_pair), g_fx_split);
+        if (rolapoided) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; Rolapoid %d %%", g_fx_rolapoid);
         if (adjusted) {                          /* the adjustments, those in use */
-            if (g_adjust.haze) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; haze removal %d %%", g_adjust.haze);
-            if (g_adjust.contrast) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; contrast %+d", g_adjust.contrast);
-            if (g_adjust.vibrance) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; vibrance %+d", g_adjust.vibrance);
-            if (g_adjust.saturation) snprintf(lutd + strlen(lutd), sizeof lutd - strlen(lutd), "; saturation %+d", g_adjust.saturation);
+            if (g_adjust.haze) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; haze removal %d %%", g_adjust.haze);
+            if (g_adjust.contrast) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; contrast %+d", g_adjust.contrast);
+            if (g_adjust.vibrance) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; vibrance %+d", g_adjust.vibrance);
+            if (g_adjust.saturation) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; saturation %+d", g_adjust.saturation);
         }
         ex.software = sw;
         /* The description: the same in words, with the exposure of each frame
@@ -3268,7 +3149,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
                  colourfixed ? "; colour shading fixed" : "",
                  lensfixed ? "; lens distortion corrected" : "",   /* as the Software tag (0563) */
-                 lutd);
+                 fxd);
         ex.description = desc;
         ex.datetime = dt;
         ex.exposure_ns = f.exposure_ns; ex.iso = f.iso;
@@ -3295,9 +3176,6 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             else if (nm == 1) snprintf(kind, sizeof kind, "single");
             else snprintf(kind, sizeof kind, "%s%d", nev > 0 ? "ev" : method == YUV_MERGE_TILES ? "tiles" : "classic", nm);
             /* "_luma<N>" only when the filter ran: the names of before stay as they were */
-            /* "_lut-<name>" when the filter's table was applied (the name's
-             * letters, digits and dashes) */
-            if (lut_applied) { char nm[32]; lut_name_tag(nm, sizeof nm); snprintf(ltag, sizeof ltag, "_lut-%.31s", nm[0] ? nm : "x"); }
             /* "_bb<N>" and "_vig<N>", the bleach bypass and the vignette */
             if (fx_applied && g_fx_bleach > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_bb%d", g_fx_bleach);
             if (fx_applied && g_fx_vignette > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_vig%d", g_fx_vignette);
@@ -3374,17 +3252,12 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (adjusted) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"adjust\":{\"haze\":%d,\"contrast\":%d,\"vibrance\":%d,\"saturation\":%d,\"haze_t\":%.2f,\"ms\":%.0f}",
                                g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation, haze_seen, adj_ms);
         if (lensfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"lensfix\":{\"ms\":%.0f}", lens_ms);
-        if (lut_applied) {
-            snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"lut\":{\"name\":");
-            jw_quote_into(out, OUT_SIZE, g_lut_name);
-            snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"strength\":%d,\"ms\":%.0f}", g_lut_strength, lut_ms);
-        }
         if (fx_applied && (g_fx_bleach > 0 || g_fx_vignette > 0 || g_fx_grain > 0 || g_fx_soft > 0 || FX_SUPER8 || g_fx_leaks > 0
                            || g_fx_tone > 0 || g_fx_split > 0))
             snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"fx\":{\"bleach\":%d,\"vignette\":%d,\"grain\":%d,\"soft\":%d,\"super8\":%d,\"leaks\":%d,"
                      "\"grainsize\":\"%s\",\"tone\":%d,\"toner\":\"%s\",\"split\":%d,\"pair\":\"%s\",\"ms\":%.0f}",
                      g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft, FX_SUPER8 ? g_fx_super8 : 0, g_fx_leaks,
-                     grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair), lut_ms);
+                     grain_size_name(g_fx_grain_size), g_fx_tone, tones_name(g_fx_toner), g_fx_split, splits_name(g_fx_pair), fx_ms);
         if (rolapoided) {
             snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"rolapoid\":{\"strength\":%d,\"size\":[%d,%d],\"card\":", g_fx_rolapoid, rola.w, rola.h);
             jw_quote_into(out, OUT_SIZE, rola_card[0] ? rola_card : "plain");
@@ -4427,7 +4300,6 @@ int main(int argc, char **argv)
             }
             else if (!strcmp(cmd, "lensfix")) failures += cmd_lensfix(&save, out);
             else if (!strcmp(cmd, "colourfix")) failures += cmd_colourfix(&save, out);
-            else if (!strcmp(cmd, "lut")) failures += cmd_lut(&save, out);
             else if (!strcmp(cmd, "fx")) failures += cmd_fx(&save, out);
             else if (!strcmp(cmd, "hdrlook")) failures += cmd_hdrlook(bridge, &save);
             else emit("{\"ok\":false,\"error\":\"unknown command\"}");

@@ -173,8 +173,8 @@
         <translation>Grain de film</translation>
     </message>
     <message>
-        <source>Grain as on film, faint in the blacks, the picture softer beneath. A new pattern at each turning on. Its size, as a film's speed:</source>
-        <translation>Un grain de film, discret dans les noirs, l'image adoucie dessous. Un nouveau motif à chaque activation. Sa taille, comme la sensibilité d'un film :</translation>
+        <source>Speed:</source>
+        <translation>Sensibilité :</translation>
     </message>
     <message>
         <source>Soft</source>
@@ -209,28 +209,12 @@
         <translation>Bords assombris, les coins le plus.</translation>
     </message>
     <message>
-        <source>Colour</source>
-        <translation>Couleur</translation>
-    </message>
-    <message>
-        <source>Colour table (LUT)</source>
-        <translation>Table de couleurs (LUT)</translation>
-    </message>
-    <message>
         <source>Filters</source>
         <translation>Filtres</translation>
     </message>
     <message>
         <source>Filters act on our JPG only (type jpg, no bracket)</source>
         <translation>Les filtres n'agissent que sur notre JPG (type jpg, sans bracketing)</translation>
-    </message>
-    <message>
-        <source>none</source>
-        <translation>aucun</translation>
-    </message>
-    <message>
-        <source>Put .cube or Hald .png files in %1</source>
-        <translation>Mettez des fichiers .cube ou Hald .png dans %1</translation>
     </message>
     <message>
         <source>Haze removal</source>
@@ -1131,10 +1115,6 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
     <message>
         <source>filters</source>
         <translation>filtres</translation>
-    </message>
-    <message>
-        <source>Filter not usable: %1</source>
-        <translation>Filtre inutilisable : %1</translation>
     </message>
     <message>
         <source>menu</source>

@@ -301,21 +301,13 @@ static const conf_key_t k_conf_keys[] = {
         "                                              range -100..100         default 0\n" },
     { "filters", "filterVibrance", "0", "range:-100..100",
         "Vibrance of our JPG: the weak colours made stronger (+) or weaker (-), the\n"
-        "strong ones and skin changed less.            range -100..100         default 0\n" },
+        "strong ones left alone, skin half as much.    range -100..100         default 0\n" },
     { "filters", "filterSaturation", "0", "range:-100..100",
         "Saturation of our JPG, every colour alike: -100 black and white, +100\n"
         "doubled.                                      range -100..100         default 0\n" },
-    { "filters", "filterLut", "", "any",
-        "The filter's colour table (a LUT): the name of a file in\n"
-        "~/.config/com.rawfish/rawfish-ir/luts/, a .cube or a Hald CLUT .png made\n"
-        "in another program (GIMP, darktable, Affinity Photo...), applied to our\n"
-        "JPG just before it is compressed; not to the camera's JPEG or the DNG.\n"
-        "\"\" = none. A file that is gone or cannot be read: no filter.\n"
-        "                                              e.g. polaroid.cube      default \"\"\n" },
     { "filters", "filterBleach", "0", "range:0..100",
         "The filter's bleach bypass (the film process that skips the bleach: colours\n"
-        "muted, contrast harder), 0 off .. 100 full, applied to our JPG after the\n"
-        "colour table.                                 range 0..100            default 0\n" },
+        "muted, contrast harder), 0 off .. 100 full.   range 0..100            default 0\n" },
     { "filters", "filterVignette", "0", "range:0..100",
         "The filter's vignette: the picture darker towards its edges, the corners\n"
         "down to 1 - 0.8 x the strength; 0 off .. 100 full.\n"
@@ -348,13 +340,13 @@ static const conf_key_t k_conf_keys[] = {
         "getting into an old camera; in the viewfinder a new moment held at each\n"
         "turning on, the photo as the viewfinder. 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
-    { "filters", "filterShown", "haze,contrast,vibrance,saturation,lut,tone,split,bleach,vignette,grain,soft,super8,rolapoid,leaks",
-        "re:^((haze|contrast|vibrance|saturation|lut|tone|split|bleach|vignette|grain|soft|super8|rolapoid|leaks)(,(haze|contrast|vibrance|saturation|lut|tone|split|bleach|vignette|grain|soft|super8|rolapoid|leaks))*)?$",
-        "The filter's effects shown in the panel, by key, comma-separated: haze,\n"
-        "contrast, vibrance, saturation, lut (Colour), tone, split, bleach, vignette,\n"
-        "grain, soft, super8, rolapoid, leaks. One left out is not shown and\n"
+    { "filters", "filterShown", "contrast,saturation,vibrance,grain,bleach,vignette,soft,haze,rolapoid,tone,split,super8,leaks",
+        "re:^((contrast|saturation|vibrance|grain|bleach|vignette|soft|haze|rolapoid|tone|split|super8|leaks)(,(contrast|saturation|vibrance|grain|bleach|vignette|soft|haze|rolapoid|tone|split|super8|leaks))*)?$",
+        "The filter's effects shown in the panel, by key, comma-separated:\n"
+        "contrast, saturation, vibrance, grain, bleach, vignette, soft, haze,\n"
+        "rolapoid, tone, split, super8, leaks. One left out is not shown and\n"
         "stays off; read at the app's start.\n"
-        "                                              e.g. lut,tone,grain     default all\n" },
+        "                                              e.g. contrast,grain     default all\n" },
     { "filters", "filterAnimate", "default", "list:default,0,1",
         "The filter's moving effects in the viewfinder (grain, Super 8 film, light\n"
         "leaks): 0 frozen, each on the moment drawn when it was turned on (a new\n"
@@ -364,7 +356,7 @@ static const conf_key_t k_conf_keys[] = {
         "                                              values: default, 0, 1   default: default\n" },
     { "filters", "filterTone", "0", "range:0..100",
         "The filter's toning: the picture in black and white, toned with the toner\n"
-        "of filterToner, right after the colour table. 0 off .. 100 full.\n"
+        "of filterToner. 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
     { "filters", "filterToner", "sepia", "list:sepia,selenium,blue,copper,green,platinum",
         "The toning's toner: sepia (the brown of an old print), selenium (a cool\n"
@@ -376,10 +368,6 @@ static const conf_key_t k_conf_keys[] = {
         "after the toning. 0 off .. 100 full.          range 0..100            default 0\n" },
     { "filters", "filterPair", "teal-orange", "list:teal-orange,blue-yellow,purple-gold,green-magenta",
         "The split toning's hues, shadows-lights.      e.g. blue-yellow        default teal-orange\n" },
-    { "filters", "filterLutStrength", "100", "range:0..100",
-        "How much of the colour table's change is applied: 100 the table's colours,\n"
-        "50 half way between the photo's and the table's, 0 none (the filters'\n"
-        "panel's slider).                              range 0..100            default 100\n" },
     /* [kept] */
     { "kept", "lastFocusD", NULL, "range:0..100",
         "Saved when the app goes to the background or closes; leave them (absent\n"

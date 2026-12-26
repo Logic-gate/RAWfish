@@ -8,7 +8,6 @@
 #include "procstats.h"
 #include "cardplace.h"            /* the Rolapoid's card in the viewfinder */
 #include "conftable.h"   /* every key of rawfish-ir.conf: section, default, values, text */
-#include "../sailfish/lut3d.h"   /* the filter's colour table: .cube and Hald CLUT */
 #include "../sailfish/tones.h"   /* the filter's toning and split toning (patch 0589) */
 #include "../sailfish/grain.h"   /* the filter's film grain: its tile (patch 0611) */
 #include "../sailfish/super8.h"  /* the filter's Super 8 film: its frames, made afresh */
@@ -666,29 +665,6 @@ void IndrawPreview::installExamples()
         const QString from = src + QStringLiteral("override-hal.example.jsonc"), to = profiles + QStringLiteral("/override-hal.example.jsonc");
         if (QFile::exists(from)) { QFile::remove(to); QFile::copy(from, to); }   /* refreshed: the version's own */
     }
-    {   /* the filter's example colour tables (patch 0601): each copied into
-         * luts/ once -- its name written in luts/.examples then, so that one
-         * the user deleted does not come back; a newer version's new
-         * examples come in the same way */
-        const QString dir = lutDir(), mark = dir + QStringLiteral("/.examples");
-        QStringList done;
-        QFile mf(mark);
-        if (mf.open(QIODevice::ReadOnly)) {
-            done = QString::fromUtf8(mf.readAll()).split(QLatin1Char('\n'), QString::SkipEmptyParts);
-            mf.close();
-        }
-        const QStringList ex = QDir(src + QStringLiteral("luts")).entryList(QStringList() << QStringLiteral("*.png") << QStringLiteral("*.cube"), QDir::Files);
-        bool changed = false;
-        for (const QString &n : ex) {
-            if (done.contains(n)) continue;
-            if (!QFile::exists(dir + QLatin1Char('/') + n)) {
-                QFile::copy(src + QStringLiteral("luts/") + n, dir + QLatin1Char('/') + n);
-                QFile::setPermissions(dir + QLatin1Char('/') + n, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther);
-            }
-            done << n; changed = true;
-        }
-        if (changed && mf.open(QIODevice::WriteOnly | QIODevice::Truncate)) mf.write(done.join(QLatin1Char('\n')).toUtf8() + '\n');
-    }
     {   /* rawfish-ir.conf's: written from the app's own table (conftable.h),
          * as rawfish-ir.conf.readme -- a text to read, not a settings file; the
          * rawfish-ir.conf.example of 0.3.11-551 goes */
@@ -992,129 +968,6 @@ QVariantMap IndrawPreview::readJsonFile(const QString &path)
     if (!f.open(QIODevice::ReadOnly) || f.size() > 1000000) return QVariantMap();
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
     return doc.isObject() ? doc.object().toVariantMap() : QVariantMap();
-}
-
-/* ---- The filter's colour tables (docs/FILTERS.md) ------------------------
- * The user's LUT files live in ~/.config/com.rawfish/rawfish-ir/luts/: .cube
- * files, and Hald CLUT images (.png) made in GIMP or any other program. The
- * CLI reads .cube only (it has no PNG decoder), and its commands are split on
- * spaces: so the table chosen is checked here and written again as a .cube
- * at a fixed path without spaces, in the cache (prepareLut), and that path
- * is what the CLI gets ("lut file=..."). */
-QString IndrawPreview::lutDir() const
-{
-    const QString dir = configDir() + QStringLiteral("/luts");
-    QDir().mkpath(dir);                      /* there for the user to find */
-    return dir;
-}
-
-/* The LUT files of the folder, sorted by name (case ignored). */
-QStringList IndrawPreview::lutFiles() const
-{
-    QDir d(lutDir());
-    d.setNameFilters(QStringList() << QStringLiteral("*.cube") << QStringLiteral("*.CUBE")
-                                   << QStringLiteral("*.png") << QStringLiteral("*.PNG"));
-    d.setFilter(QDir::Files | QDir::Readable);
-    d.setSorting(QDir::Name | QDir::IgnoreCase);
-    return d.entryList();
-}
-
-/* The file `name` of the LUT folder made ready for the CLI: {ok, path, name,
- * size} or {ok: false, error}. The same file unchanged since the last time
- * (its name, size and date): the table written then is used again (a table
- * of 64 points a side is a 7 MB text). */
-QVariantMap IndrawPreview::prepareLut(const QString &name)
-{
-    QVariantMap r;
-    const QString src = lutDir() + QLatin1Char('/') + name;
-    const QFileInfo fi(src);
-    const QString cache = QDir::homePath() + QStringLiteral("/.cache/com.rawfish/rawfish-ir");
-    const QString out = cache + QStringLiteral("/lut-current.cube");
-    const QString stamp = name + QLatin1Char('|') + QString::number(fi.size()) + QLatin1Char('|')
-                          + QString::number(fi.lastModified().toMSecsSinceEpoch());
-    char err[200] = "";
-    lut3d_t l;
-    r.insert(QStringLiteral("ok"), false);
-    if (name.isEmpty() || name.contains(QLatin1Char('/')) || !fi.isFile()) {
-        r.insert(QStringLiteral("error"), QStringLiteral("no such file in luts/: ") + name);
-        return r;
-    }
-    QDir().mkpath(cache);
-    if (stamp == m_lutStamp && QFile::exists(out)) {
-        r.insert(QStringLiteral("ok"), true);
-        r.insert(QStringLiteral("path"), out);
-        r.insert(QStringLiteral("size"), m_lutSize);
-        return r;
-    }
-    memset(&l, 0, sizeof l);
-    if (fi.suffix().compare(QStringLiteral("cube"), Qt::CaseInsensitive) == 0) {
-        const QByteArray p = QFile::encodeName(src);
-        if (lut3d_load_cube(p.constData(), &l, err, sizeof err)) {
-            r.insert(QStringLiteral("error"), QString::fromUtf8(err));
-            return r;
-        }
-    } else {                                 /* a Hald CLUT image */
-        QImage img(src);
-        if (img.isNull()) { r.insert(QStringLiteral("error"), QStringLiteral("cannot read the image ") + name); return r; }
-        img = img.convertToFormat(QImage::Format_RGB888);
-        if (lut3d_from_hald(img.constBits(), img.width(), img.height(), img.bytesPerLine(), &l, err, sizeof err)) {
-            r.insert(QStringLiteral("error"), QString::fromUtf8(err));
-            return r;
-        }
-    }
-    {
-        const QByteArray o = QFile::encodeName(out + QStringLiteral(".new"));
-        const QByteArray t = fi.completeBaseName().toUtf8();
-        const int bad = lut3d_write_cube(&l, o.constData(), t.constData());
-        m_lutSize = l.n;
-        setViewTable(l);                     /* the viewfinder's copy (setViewLut) */
-        lut3d_free(&l);
-        if (bad) { r.insert(QStringLiteral("error"), QStringLiteral("cannot write ") + out); return r; }
-        QFile::remove(out);
-        if (!QFile::rename(QString::fromLocal8Bit(o), out)) { r.insert(QStringLiteral("error"), QStringLiteral("cannot write ") + out); return r; }
-    }
-    m_lutStamp = stamp;
-    r.insert(QStringLiteral("ok"), true);
-    r.insert(QStringLiteral("path"), out);
-    r.insert(QStringLiteral("size"), m_lutSize);
-    return r;
-}
-
-/* The table laid out for the viewfinder's GPU (see LutTexture): N slices
- * of N x N, `cols` a row, RGBA. GUI thread; drawn from the next frame. */
-void IndrawPreview::setViewTable(const lut3d_t &l)
-{
-    const int n = l.n, cols = int(std::ceil(std::sqrt(double(n)))), rows = (n + cols - 1) / cols;
-    const int w = cols * n, h = rows * n;
-    QByteArray rgba(w * h * 4, '\0');
-    uchar *px = reinterpret_cast<uchar *>(rgba.data());
-    for (int b = 0; b < n; ++b) {
-        const int ox = (b % cols) * n, oy = (b / cols) * n;
-        for (int g = 0; g < n; ++g)
-            for (int r = 0; r < n; ++r) {
-                const float *c = l.rgb + ((size_t(b) * n + g) * n + r) * 3;
-                uchar *o = px + (size_t(oy + g) * w + ox + r) * 4;
-                for (int k = 0; k < 3; ++k) o[k] = uchar(qBound(0, int(c[k] * 255.0f + 0.5f), 255));
-                o[3] = 255;
-            }
-    }
-    m_lutViewData = rgba;
-    m_lutN = n; m_lutCols = cols; m_lutTexSize = QSize(w, h);
-    ++m_lutSerial;
-    update();
-}
-
-/* The filter's table in the viewfinder: on (the table last made ready by
- * prepareLut) at `strength` %, or off. The menu turns it on when the photo
- * will get it (our JPG). GUI thread. */
-void IndrawPreview::setViewLut(bool on, int strength)
-{
-    const bool o = on && !m_lutViewData.isEmpty();
-    const qreal s = qBound(0, strength, 100) / 100.0;
-    if (o == m_viewLutOn && qFuzzyCompare(1.0 + s, 1.0 + m_viewLutStrength)) return;
-    m_viewLutOn = o;
-    m_viewLutStrength = s;
-    update();
 }
 
 /* The filter's bleach bypass, vignette, film grain, soft focus, Super 8
@@ -2897,50 +2750,11 @@ QSGMaterialShader *AidsMaterial::createShader() const { return new AidsShader; }
 /* What the item keeps from one frame to the next on the render thread: the
  * I420 textures (sized once, refilled each frame) and which frame they hold.
  * Its children (the frame, the aids, the magnifier) are rebuilt each time. */
-/* --- The filter's colour table in the viewfinder (patch 0579) ---
+/* --- The filters in the viewfinder (docs/FILTERS.md) ---
  *
- * The LUT the photo will get (docs/FILTERS.md), drawn by the GPU as the
- * frame is: the same table, the same strength. OpenGL ES 2 has no 3D
- * texture, so the table's N blue slices (each N x N, red across, green
- * down) are laid side by side in one 2D RGBA texture, `cols` slices a row
- * (8 x 8 slices of 64: 512 x 512, within any GPU's limit); the shader reads
- * the two slices around the colour's blue (the GPU interpolates red and
- * green inside each) and mixes them -- the trilinear interpolation of the
- * CLI's lut3d_sample. The frame's own shaders are kept as they were for a
- * viewfinder without a filter: the LUT ones are other materials. */
-struct LutGeom { int n = 0, cols = 0; QSize texSize; };
-
-class LutTexture
-{
-public:
-    ~LutTexture()
-    {
-        QOpenGLContext *ctx = QOpenGLContext::currentContext();
-        if (m_tex && ctx && ctx == m_ctx) ctx->functions()->glDeleteTextures(1, &m_tex);   /* only its own context's */
-    }
-    /* The table's RGBA bytes (texSize, laid out as above). Render thread. */
-    bool upload(const QByteArray &rgba, const QSize &size)
-    {
-        QOpenGLContext *ctx = QOpenGLContext::currentContext();
-        if (!ctx || size.isEmpty() || rgba.size() != size.width() * size.height() * 4) return false;
-        QOpenGLFunctions *gl = ctx->functions();
-        if (ctx != m_ctx) { m_tex = 0; m_ctx = ctx; }          /* a new context: a new name */
-        if (!m_tex) gl->glGenTextures(1, &m_tex);
-        gl->glBindTexture(GL_TEXTURE_2D, m_tex);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size.width(), size.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.constData());
-        gl->glBindTexture(GL_TEXTURE_2D, 0);
-        return true;
-    }
-    GLuint tex() const { return m_tex; }
-private:
-    GLuint m_tex = 0;
-    QOpenGLContext *m_ctx = nullptr;
-};
+ * Drawn by the GPU with the photo's formulas (sailfish/looks.c). The frame's
+ * own shaders are kept as they were for a viewfinder without a filter: the
+ * *LookMaterial ones are others. */
 
 /* The film grain's tile (grain.h, patch 0611) as a texture: 8 bits, one
  * channel, 1024 x 1024, repeating, mip-mapped (a pixel reads the average
@@ -2982,14 +2796,10 @@ private:
     QOpenGLContext *m_ctx = nullptr;
 };
 
-/* What a LUT material draws with: the texture, its layout, the strength;
- * the bleach bypass and the vignette (0..1; patch 0581), and where the frame
- * lies in its texture (an RGB frame may be part of a larger one) for the
- * vignette's centre. strength 0: no table (its texture is not read). */
-struct LutDraw {
-    QSharedPointer<LutTexture> tex;
-    LutGeom geom;
-    float strength = 1.0f;
+/* What a *LookMaterial draws with: the bleach bypass and the vignette
+ * (0..1; patch 0581), and where the frame lies in its texture (an RGB frame
+ * may be part of a larger one) for the vignette's centre. */
+struct LookDraw {
     QVector4D adjust;                  /* haze, contrast, vibrance, saturation (adjust.h) */
     float bleach = 0.0f, vignette = 0.0f;
     float grain = 0.0f, soft = 0.0f;   /* patch 0583 */
@@ -3028,52 +2838,33 @@ struct LutDraw {
     float cfLum[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
 };
 
-/* The GLSL of the table, appended to a frame shader's (whose main() then
- * calls lutApply on its colour). Coordinates in highp where the GPU has it:
- * a 512-texel texture needs more than mediump's ten bits. */
-static const char kLutGlsl[] =
+/* The GLSL of the filters, before a frame shader's own (whose main() calls
+ * lookApply on its colour). Coordinates in highp where the GPU has it. */
+static const char kLookGlsl[] =
         "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
-        "#define LUTP highp\n"
+        "#define HIP highp\n"
         "#else\n"
-        "#define LUTP mediump\n"
+        "#define HIP mediump\n"
         "#endif\n"
-        "uniform sampler2D lutTex;\n"
-        "uniform LUTP vec4 lutGeo;\n"                /* n, cols, texture width, height */
-        "uniform lowp float lutStrength;\n"
-        "LUTP vec2 lutUV(LUTP float slice, LUTP vec2 rg) {\n"
-        "    LUTP float n = lutGeo.x;\n"
-        "    LUTP float ty = floor(slice / lutGeo.y);\n"
-        "    LUTP float tx = slice - ty * lutGeo.y;\n"
-        "    return vec2((tx * n + rg.x * (n - 1.0) + 0.5) / lutGeo.z, (ty * n + rg.y * (n - 1.0) + 0.5) / lutGeo.w);\n"
-        "}\n"
-        "mediump vec3 lutApply(mediump vec3 c) {\n"
-        "    LUTP vec3 cc = clamp(c, 0.0, 1.0);\n"
-        "    LUTP float b = cc.b * (lutGeo.x - 1.0);\n"
-        "    LUTP float b0 = floor(b);\n"
-        "    LUTP float b1 = min(b0 + 1.0, lutGeo.x - 1.0);\n"
-        "    mediump vec3 l0 = texture2D(lutTex, lutUV(b0, cc.rg)).rgb;\n"
-        "    mediump vec3 l1 = texture2D(lutTex, lutUV(b1, cc.rg)).rgb;\n"
-        "    return mix(cc, mix(l0, l1, b - b0), lutStrength);\n"
-        "}\n"
-        /* the filter's effects after the table, as sailfish/looks.c does:
-         * the bleach bypass, then the vignette at t (the frame's texture
-         * coordinates, frameSub: where the frame lies in its texture) */
+        /* the effects, as sailfish/looks.c does them: the bleach bypass, the
+         * vignette at t (the frame's texture coordinates, frameSub: where the
+         * frame lies in its texture) */
         "uniform lowp float fxBleach;\n"
         "uniform lowp float fxVignette;\n"
         "uniform lowp float fxGrain;\n"
-        "uniform LUTP float fxSeed;\n"
-        "uniform LUTP float frameAspect;\n"
-        "uniform LUTP vec4 frameSub;\n"
+        "uniform HIP float fxSeed;\n"
+        "uniform HIP float frameAspect;\n"
+        "uniform HIP vec4 frameSub;\n"
         /* random values for the Super 8 film's noises (patch 0592): a hash
          * without sine (Dave Hoskins' hash12) of a grid node, the node
          * shifted by a whole number of cells drawn from a seed (the sine
          * hash of before ran out of float precision) */
-        "LUTP float hash12(LUTP vec2 p) {\n"
-        "    LUTP vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n"
+        "HIP float hash12(HIP vec2 p) {\n"
+        "    HIP vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n"
         "    p3 += dot(p3, p3.yzx + 33.33);\n"
         "    return fract((p3.x + p3.y) * p3.z);\n"
         "}\n"
-        "LUTP vec2 seedShift(LUTP float s) {\n"
+        "HIP vec2 seedShift(HIP float s) {\n"
         "    return floor(vec2(hash12(vec2(s, 7.0)), hash12(vec2(13.0, s))) * 4096.0);\n"
         "}\n"
         /* the film grain (patch 0611), as sailfish/grain.c's: the tile of
@@ -3083,18 +2874,18 @@ static const char kLutGlsl[] =
          * grain_readings), at grTexel picture heights a texel; the weight
          * by the tone, a little colour on a coloured picture */
         "uniform sampler2D grainTex;\n"
-        "uniform LUTP float grTexel;\n"
-        "uniform LUTP vec4 grRot01;\n"
-        "uniform LUTP vec4 grRot23;\n"
-        "uniform LUTP vec4 grShift01;\n"
-        "uniform LUTP vec4 grShift23;\n"
+        "uniform HIP float grTexel;\n"
+        "uniform HIP vec4 grRot01;\n"
+        "uniform HIP vec4 grRot23;\n"
+        "uniform HIP vec4 grShift01;\n"
+        "uniform HIP vec4 grShift23;\n"
         /* a texel back to the tile's value: the 8 bits hold 128 + 32 x value */
-        "mediump float grRead(LUTP vec2 q) { return (texture2D(grainTex, q * (1.0 / 1024.0)).r - 0.50196) * 7.96875; }\n"
+        "mediump float grRead(HIP vec2 q) { return (texture2D(grainTex, q * (1.0 / 1024.0)).r - 0.50196) * 7.96875; }\n"
         /* the grain at `texel` picture heights a texel, `amount` its
          * standard deviation where it shows most; the Grain filter's at
          * most GRAIN_AMOUNT x GRAIN_FILTER_MAX = 0.045 x 0.5 (patch 0619) */
-        "mediump vec3 grainAt(mediump vec3 c, LUTP vec2 f, LUTP float texel, mediump float amount) {\n"
-        "    LUTP vec2 p = vec2(f.x * frameAspect, f.y) / texel;\n"
+        "mediump vec3 grainAt(mediump vec3 c, HIP vec2 f, HIP float texel, mediump float amount) {\n"
+        "    HIP vec2 p = vec2(f.x * frameAspect, f.y) / texel;\n"
         "    mediump float r0 = grRead(vec2(grRot01.x * p.x - grRot01.y * p.y, grRot01.y * p.x + grRot01.x * p.y) + grShift01.xy);\n"
         "    mediump float r1 = grRead(vec2(grRot01.z * p.x - grRot01.w * p.y, grRot01.w * p.x + grRot01.z * p.y) + grShift01.zw);\n"
         "    mediump float ca = grRead(vec2(grRot23.x * p.x - grRot23.y * p.y, grRot23.y * p.x + grRot23.x * p.y) + grShift23.xy);\n"
@@ -3108,7 +2899,7 @@ static const char kLutGlsl[] =
         "    mediump float a = amount * w;\n"
         "    return c + a * vec3(mono + k * ca, mono - 0.5 * k * (ca + cb), mono + k * cb);\n"
         "}\n"
-        "mediump vec3 grainApply(mediump vec3 c, LUTP vec2 f) { return grainAt(c, f, grTexel, 0.0225 * fxGrain); }\n"
+        "mediump vec3 grainApply(mediump vec3 c, HIP vec2 f) { return grainAt(c, f, grTexel, 0.0225 * fxGrain); }\n"
         /* the Super 8 film (patch 0584), as sailfish/super8.c's
          * super8_colour: P = (u x aspect, v); the frame's events in the
          * uniforms (s8Scr: X, width, strength, Y from; s8ScrY1: Y to;
@@ -3121,30 +2912,30 @@ static const char kLutGlsl[] =
         "uniform lowp float s8Strength;\n"
         "uniform lowp float s8On;\n"                 /* the film on (its gate even at 0 %; patch 0590) */
         "uniform mediump vec3 s8ScrCol[3];\n"        /* each scratch's colour (patch 0590) */
-        "uniform LUTP vec4 s8Misc;\n"
-        "uniform LUTP vec4 s8Scr[3];\n"
-        "uniform LUTP float s8ScrY1[3];\n"
-        "uniform LUTP vec4 s8Dust[6];\n"
-        "uniform LUTP vec4 s8Hair0;\n"
-        "uniform LUTP vec4 s8Hair1;\n"
-        "uniform LUTP vec4 s8Hair2;\n"
-        "uniform LUTP vec4 s8Gate;\n"
+        "uniform HIP vec4 s8Misc;\n"
+        "uniform HIP vec4 s8Scr[3];\n"
+        "uniform HIP float s8ScrY1[3];\n"
+        "uniform HIP vec4 s8Dust[6];\n"
+        "uniform HIP vec4 s8Hair0;\n"
+        "uniform HIP vec4 s8Hair1;\n"
+        "uniform HIP vec4 s8Hair2;\n"
+        "uniform HIP vec4 s8Gate;\n"
         /* the film's noises: as the grain's (hash12, patch 0592), the seed a
          * jump of whole cells */
-        "LUTP float s8node(LUTP vec2 p, LUTP float seed) {\n"
+        "HIP float s8node(HIP vec2 p, HIP float seed) {\n"
         "    return hash12(p) * 2.0 - 1.0;\n"
         "}\n"
-        "LUTP float s8noise(LUTP vec2 q, LUTP float cells, LUTP float seed) {\n"
-        "    LUTP vec2 g = q * cells;\n"
-        "    LUTP vec2 i = floor(g) + seedShift(seed);\n"
-        "    LUTP vec2 w = fract(g);\n"
+        "HIP float s8noise(HIP vec2 q, HIP float cells, HIP float seed) {\n"
+        "    HIP vec2 g = q * cells;\n"
+        "    HIP vec2 i = floor(g) + seedShift(seed);\n"
+        "    HIP vec2 w = fract(g);\n"
         "    return mix(mix(s8node(i, seed), s8node(i + vec2(1.0, 0.0), seed), w.x),\n"
         "               mix(s8node(i + vec2(0.0, 1.0), seed), s8node(i + vec2(1.0, 1.0), seed), w.x), w.y);\n"
         "}\n"
-        "mediump vec3 super8Apply(mediump vec3 c, LUTP vec2 f) {\n"
-        "    LUTP float s = s8Strength;\n"
-        "    LUTP float A = frameAspect;\n"
-        "    LUTP vec2 P = vec2(f.x * A, f.y);\n"
+        "mediump vec3 super8Apply(mediump vec3 c, HIP vec2 f) {\n"
+        "    HIP float s = s8Strength;\n"
+        "    HIP float A = frameAspect;\n"
+        "    HIP vec2 P = vec2(f.x * A, f.y);\n"
         "    mediump float l = dot(c, vec3(0.299, 0.587, 0.114));\n"
         "    mediump vec3 t = 0.06 + 0.92 * (c + 0.2 * (l - c));\n"
         "    t.r = t.r * 1.04 + 0.01;\n"
@@ -3153,11 +2944,11 @@ static const char kLutGlsl[] =
         "    c *= 1.0 + s * (s8Misc.x - 1.0);\n"
 
         "    for (int i = 0; i < 3; ++i) {\n"
-        "        LUTP vec4 sc = s8Scr[i];\n"
+        "        HIP vec4 sc = s8Scr[i];\n"
         "        bool odd = mod(s8Misc.w, 2.0) > 0.5;\n"
-        "        LUTP float across = odd ? P.y : P.x;\n"
-        "        LUTP float pos = odd ? sc.x / A : sc.x;\n"
-        "        LUTP float along = odd ? f.x : f.y;\n"
+        "        HIP float across = odd ? P.y : P.x;\n"
+        "        HIP float pos = odd ? sc.x / A : sc.x;\n"
+        "        HIP float along = odd ? f.x : f.y;\n"
         "        if (s8Misc.w > 1.5) along = 1.0 - along;\n"
         "        if (sc.z != 0.0 && along >= sc.w && along <= s8ScrY1[i]) {\n"
         "            mediump float a = (1.0 - smoothstep(0.0, sc.y, abs(across - pos))) * abs(sc.z) * s;\n"
@@ -3165,25 +2956,25 @@ static const char kLutGlsl[] =
         "        }\n"
         "    }\n"
         "    for (int i = 0; i < 6; ++i) {\n"
-        "        LUTP vec4 d = s8Dust[i];\n"
+        "        HIP vec4 d = s8Dust[i];\n"
         "        if (d.z > 0.0) c *= 1.0 - 0.85 * s * (1.0 - smoothstep(d.z * 0.6, d.z, distance(P, d.xy)));\n"
         "    }\n"
         "    if (s8Hair0.w > 0.0) {\n"
-        "        LUTP vec2 dd = P - s8Hair0.xy;\n"
-        "        LUTP float ca = cos(s8Hair0.z);\n"
-        "        LUTP float sa = sin(s8Hair0.z);\n"
-        "        LUTP float p = dd.x * ca + dd.y * sa;\n"
-        "        LUTP float q = -dd.x * sa + dd.y * ca;\n"
+        "        HIP vec2 dd = P - s8Hair0.xy;\n"
+        "        HIP float ca = cos(s8Hair0.z);\n"
+        "        HIP float sa = sin(s8Hair0.z);\n"
+        "        HIP float p = dd.x * ca + dd.y * sa;\n"
+        "        HIP float q = -dd.x * sa + dd.y * ca;\n"
         "        if (p > 0.0 && p < s8Hair0.w) {\n"
-        "            LUTP float wv = (1.0 - s8Hair2.z) * sin(s8Hair1.y * p + s8Hair1.z) + s8Hair2.z * sin(s8Hair2.x * p + s8Hair2.y);\n"
-        "            LUTP float d = abs(q - s8Hair1.x * smoothstep(0.0, 0.06, p) * wv - s8Hair2.w * p * p);\n"
+        "            HIP float wv = (1.0 - s8Hair2.z) * sin(s8Hair1.y * p + s8Hair1.z) + s8Hair2.z * sin(s8Hair2.x * p + s8Hair2.y);\n"
+        "            HIP float d = abs(q - s8Hair1.x * smoothstep(0.0, 0.06, p) * wv - s8Hair2.w * p * p);\n"
         "            c *= 1.0 - 0.9 * s * (1.0 - smoothstep(s8Hair1.w * 0.5, s8Hair1.w, d));\n"
         "        }\n"
         "    }\n"
-        "    LUTP vec2 G = P - s8Gate.xy;\n"
-        "    LUTP vec2 Gn = G + s8Gate.zw;\n"
-        "    LUTP vec2 qd = abs(G - vec2(A * 0.5, 0.5)) - vec2(A * 0.5 - 0.1, 0.4);\n"
-        "    LUTP float dg = length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0) - 0.07\n"
+        "    HIP vec2 G = P - s8Gate.xy;\n"
+        "    HIP vec2 Gn = G + s8Gate.zw;\n"
+        "    HIP vec2 qd = abs(G - vec2(A * 0.5, 0.5)) - vec2(A * 0.5 - 0.1, 0.4);\n"
+        "    HIP float dg = length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0) - 0.07\n"
         "                  + 0.0025 * s8noise(Gn, 40.0, 91.0) + 0.001 * s8noise(Gn, 150.0, 92.0);\n"
         "    c *= 1.0 - smoothstep(-0.01, 0.0, dg);\n"
         "    return c;\n"
@@ -3191,10 +2982,10 @@ static const char kLutGlsl[] =
         /* the light leaks (patch 0586), as sailfish/leaks.c's leaks_colour:
          * lkPos: centre and radii (X, Y units), lkCol: colour and intensity */
         "uniform lowp float lkStrength;\n"
-        "uniform LUTP vec4 lkPos[2];\n"
+        "uniform HIP vec4 lkPos[2];\n"
         "uniform mediump vec4 lkCol[2];\n"
-        "mediump vec3 leaksApply(mediump vec3 c, LUTP vec2 f) {\n"
-        "    LUTP vec2 P = vec2(f.x * frameAspect, f.y);\n"
+        "mediump vec3 leaksApply(mediump vec3 c, HIP vec2 f) {\n"
+        "    HIP vec2 P = vec2(f.x * frameAspect, f.y);\n"
         "    c = clamp(c, 0.0, 1.0);\n"
         "    for (int i = 0; i < 2; ++i) {\n"
         "        if (lkCol[i].a > 0.0) {\n"
@@ -3231,25 +3022,25 @@ static const char kLutGlsl[] =
          * gamma-encoded colour, each level with its dose (cfDose: the
          * formula of tone_dose, android/photowhite.h, times 2.2) */
         "uniform lowp float cfOn;\n"
-        "uniform LUTP vec4 cfMap;\n"
-        "uniform LUTP vec4 cfP0;\n"
-        "uniform LUTP vec4 cfP1;\n"
+        "uniform HIP vec4 cfMap;\n"
+        "uniform HIP vec4 cfP0;\n"
+        "uniform HIP vec4 cfP1;\n"
         "uniform mediump float cfBlue;\n"
         "uniform mediump float cfGreen;\n"
         "uniform mediump float cfDark;\n"
         "uniform mediump float cfWhite;\n"
-        "uniform LUTP vec4 cfL0;\n"
-        "uniform LUTP vec4 cfL1;\n"
+        "uniform HIP vec4 cfL0;\n"
+        "uniform HIP vec4 cfL1;\n"
         "mediump vec3 cfDose(mediump vec3 v) {\n"
         "    mediump vec3 a = min((v + 0.055) / (2.4 * max(v, 0.02)), 1.0);\n"
         "    mediump vec3 w = min((1.0 - v) / 0.2986, 1.0);\n"
         "    return 2.2 * a * w * (1.9985 + w * (-1.9472 + w * 0.9487));\n"
         "}\n"
-        "mediump vec3 colourFix(mediump vec3 c, LUTP vec2 f) {\n"
-        "    LUTP vec2 d = f * cfMap.xy + cfMap.zw;\n"
-        "    LUTP float t = clamp(2.0 * dot(d, d) - 1.0, -1.0, 1.0);\n"
-        "    LUTP float kr = ((((((cfP1.w * t + cfP1.z) * t + cfP1.y) * t + cfP1.x) * t + cfP0.w) * t + cfP0.z) * t + cfP0.y) * t + cfP0.x;\n"
-        "    LUTP float kl = ((((((cfL1.w * t + cfL1.z) * t + cfL1.y) * t + cfL1.x) * t + cfL0.w) * t + cfL0.z) * t + cfL0.y) * t + cfL0.x;\n"
+        "mediump vec3 colourFix(mediump vec3 c, HIP vec2 f) {\n"
+        "    HIP vec2 d = f * cfMap.xy + cfMap.zw;\n"
+        "    HIP float t = clamp(2.0 * dot(d, d) - 1.0, -1.0, 1.0);\n"
+        "    HIP float kr = ((((((cfP1.w * t + cfP1.z) * t + cfP1.y) * t + cfP1.x) * t + cfP0.w) * t + cfP0.z) * t + cfP0.y) * t + cfP0.x;\n"
+        "    HIP float kl = ((((((cfL1.w * t + cfL1.z) * t + cfL1.y) * t + cfL1.x) * t + cfL0.w) * t + cfL0.z) * t + cfL0.y) * t + cfL0.x;\n"
         "    c = clamp(c, 0.0, 1.0);\n"
         /* the cast alone, stronger in the dark tones (colourfix_dark) */
         "    mediump float dk = cfDark * (1.0 - smoothstep(0.30, 0.55, dot(c, vec3(0.299, 0.587, 0.114))));\n"
@@ -3275,7 +3066,8 @@ static const char kLutGlsl[] =
         "        mediump float mx = max(c.r, max(c.g, c.b));\n"
         "        mediump float mn = min(c.r, min(c.g, c.b));\n"
         "        mediump float skin = c.r > c.g && c.g > c.b ? clamp(1.0 - abs((c.g - c.b) / (c.r - c.b) - 0.45) / 0.35, 0.0, 1.0) : 0.0;\n"
-        "        mediump float k = (1.0 + fxAdjust.z * (1.0 - clamp((mx - mn) / (mx + 0.05), 0.0, 1.0)) * (1.0 - 0.5 * skin)) * (1.0 + fxAdjust.w);\n"
+        "        mediump float weak = 1.0 - smoothstep(0.0, 0.7, (mx - mn) / (mx + 0.05));\n"          /* adjust_weak */
+        "        mediump float k = (1.0 + fxAdjust.z * weak * (1.0 - 0.5 * skin)) * (1.0 + fxAdjust.w);\n"
         "        if (k > 1.0) {\n"
         "            mediump float lim = 8.0;\n"
         "            if (mx > y + 0.002) lim = min(lim, (1.0 - y) / (mx - y));\n"
@@ -3291,28 +3083,28 @@ static const char kLutGlsl[] =
          * (its corner, its size), for the dark corners; rpA: the colours kept, the S curve's slope and foot, the corners */
         "uniform lowp float rpOn;\n"
         "uniform mediump float rpStrength;\n"
-        "uniform LUTP vec4 rpA;\n"
+        "uniform HIP vec4 rpA;\n"
         "uniform mediump vec3 rpLo;\n"
         "uniform mediump vec3 rpHi;\n"
         "uniform mediump vec3 rpGamma;\n"
         "uniform mediump vec3 rpShade;\n"
-        "uniform LUTP vec4 rpView;\n"
-        "mediump vec3 rolapoidApply(mediump vec3 c, LUTP vec2 f) {\n"
-        "    LUTP vec2 p = clamp((f - rpView.xy) / rpView.zw - 0.5, -0.5, 0.5);\n"
+        "uniform HIP vec4 rpView;\n"
+        "mediump vec3 rolapoidApply(mediump vec3 c, HIP vec2 f) {\n"
+        "    HIP vec2 p = clamp((f - rpView.xy) / rpView.zw - 0.5, -0.5, 0.5);\n"
         "    c = clamp(c, 0.0, 1.0);\n"
-        "    LUTP vec3 v = c * pow(1.0 - rpA.w * pow(2.0 * dot(p, p), 1.2), 1.0 / 2.2);\n"
-        "    LUTP float y = dot(v, vec3(0.299, 0.587, 0.114));\n"
-        "    LUTP float dark = max(1.0 - 2.0 * y, 0.0);\n"
+        "    HIP vec3 v = c * pow(1.0 - rpA.w * pow(2.0 * dot(p, p), 1.2), 1.0 / 2.2);\n"
+        "    HIP float y = dot(v, vec3(0.299, 0.587, 0.114));\n"
+        "    HIP float dark = max(1.0 - 2.0 * y, 0.0);\n"
         "    v = clamp(y + (v - y) * rpA.x, 0.0, 1.1);\n"
         "    v = max((1.0 / (1.0 + exp(-rpA.y * (v - 0.5))) - rpA.z) / (1.0 - 2.0 * rpA.z), 0.0);\n"
         "    v = rpLo + (rpHi - rpLo) * pow(v, rpGamma) + rpShade * dark * sqrt(dark);\n"
         "    return mix(c, clamp(v, 0.0, 1.0), rpStrength);\n"
         "}\n"
-        "mediump vec3 lookApply(mediump vec3 c, LUTP vec2 t) {\n"
-        "    LUTP vec2 f = (t - frameSub.xy) / frameSub.zw;\n"
+        "mediump vec3 lookApply(mediump vec3 c, HIP vec2 t) {\n"
+        "    HIP vec2 f = (t - frameSub.xy) / frameSub.zw;\n"
         "    if (cfOn > 0.0) c = colourFix(c, f);\n"
         "    if (fxAdjust != vec4(0.0)) c = adjustApply(c, t);\n"
-        "    mediump vec3 o = lutStrength > 0.0 ? lutApply(c) : clamp(c, 0.0, 1.0);\n"
+        "    mediump vec3 o = clamp(c, 0.0, 1.0);\n"
         "    if (tnTone.a > 0.0) o = duotone(o, tnTone);\n"
         "    if (spShadow.a > 0.0) o = splitApply(o);\n"
         "    if (fxBleach > 0.0) {\n"
@@ -3323,7 +3115,7 @@ static const char kLutGlsl[] =
         "        o = mix(o, mix(mul, scr, sw), fxBleach);\n"
         "    }\n"
         "    if (fxVignette > 0.0) {\n"
-        "        LUTP vec2 p = (f - 0.5) * 2.0;\n"
+        "        HIP vec2 p = (f - 0.5) * 2.0;\n"
         "        mediump float d = length(p) * 0.70710678;\n"
         "        o *= 1.0 - 0.8 * fxVignette * smoothstep(0.4, 1.0, d);\n"
         "    }\n"
@@ -3362,7 +3154,7 @@ static const char kSoftGlsl[] =
         "    return clamp(0.4 * m + s / 22.5, 0.0, 1.0);\n"
         "}\n"
         "uniform lowp float fxSoft;\n"
-        "uniform LUTP float grSoft;\n"
+        "uniform HIP float grSoft;\n"
         /* the mean of nine samples: t and eight around it at r (x, y) */
         "mediump vec3 blur9(highp vec2 t, highp vec2 r) {\n"
         "    highp vec2 q = r * 0.7071068;\n"
@@ -3388,20 +3180,17 @@ static const char kSoftGlsl[] =
         "    return c;\n"
         "}\n";
 
-/* The uniforms' places in a LUT shader (lutLocate after its link). */
-struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = -1, adjust = -1, sub = -1,
+/* The uniforms' places in a *LookShader (lookLocate after its link). */
+struct LookLocs { int bleach = -1, vignette = -1, adjust = -1, sub = -1,
                  grain = -1, soft = -1, seed = -1, aspect = -1,
                  s8 = -1, s8misc = -1, s8scr = -1, s8scry1 = -1, s8dust = -1, s8hair0 = -1, s8hair1 = -1, s8hair2 = -1, s8gate = -1, s8on = -1, s8scrcol = -1,
                  rpon = -1, rpstrength = -1, rpa = -1, rplo = -1, rphi = -1, rpgamma = -1, rpshade = -1, rpview = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
                  grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
                  cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, cfgreen = -1, cfdark = -1, cfwhite = -1, cfl0 = -1, cfl1 = -1; };
-static LutLocs lutLocate(QOpenGLShaderProgram *prog)
+static LookLocs lookLocate(QOpenGLShaderProgram *prog)
 {
-    LutLocs l;
-    l.tex = prog->uniformLocation("lutTex");
-    l.geo = prog->uniformLocation("lutGeo");
-    l.strength = prog->uniformLocation("lutStrength");
+    LookLocs l;
     l.bleach = prog->uniformLocation("fxBleach");
     l.adjust = prog->uniformLocation("fxAdjust");
     l.vignette = prog->uniformLocation("fxVignette");
@@ -3454,16 +3243,9 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.splight = prog->uniformLocation("spLight");
     return l;
 }
-/* The table's and the effects' uniforms, the table's texture on unit
- * `unit`, for the LUT shaders. Without a table (strength 0) a harmless
- * layout, never read. */
-static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDraw &d, int unit)
+/* The effects' uniforms, the film grain's tile on texture unit `unit`. */
+static void lookBind(QOpenGLShaderProgram *prog, const LookLocs &loc, const LookDraw &d, int unit)
 {
-    const bool table = d.strength > 0.0f && d.tex && d.geom.n >= 2;
-    prog->setUniformValue(loc.tex, unit);
-    prog->setUniformValue(loc.geo, table ? QVector4D(d.geom.n, d.geom.cols, d.geom.texSize.width(), d.geom.texSize.height())
-                                         : QVector4D(2, 1, 2, 2));
-    prog->setUniformValue(loc.strength, table ? d.strength : 0.0f);
     prog->setUniformValue(loc.bleach, d.bleach);
     prog->setUniformValue(loc.adjust, d.adjust);
     prog->setUniformValue(loc.vignette, d.vignette);
@@ -3533,8 +3315,8 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         prog->setUniformValue(loc.cfl0, QVector4D(d.cfLum[0], d.cfLum[1], d.cfLum[2], d.cfLum[3]));
         prog->setUniformValue(loc.cfl1, QVector4D(d.cfLum[4], d.cfLum[5], d.cfLum[6], d.cfLum[7]));
     }
-    /* the film grain (patch 0611): its tile on the unit after the table's */
-    prog->setUniformValue(loc.grtex, unit + 1);
+    /* the film grain (patch 0611): its tile */
+    prog->setUniformValue(loc.grtex, unit);
     prog->setUniformValue(loc.grsoft, d.grain > 0.0f ? d.grainSoft : 0.0f);
     if (d.grain > 0.0f) {
         float ang[4], sh[4][2];
@@ -3546,27 +3328,25 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         prog->setUniformValue(loc.grshift23, QVector4D(sh[2][0], sh[2][1], sh[3][0], sh[3][1]));
     }
     QOpenGLFunctions *gl = QOpenGLContext::currentContext()->functions();
-    gl->glActiveTexture(GL_TEXTURE0 + unit + 1);
-    gl->glBindTexture(GL_TEXTURE_2D, d.grainTex ? d.grainTex->tex() : 0);
     gl->glActiveTexture(GL_TEXTURE0 + unit);
-    gl->glBindTexture(GL_TEXTURE_2D, d.tex ? d.tex->tex() : 0);
+    gl->glBindTexture(GL_TEXTURE_2D, d.grainTex ? d.grainTex->tex() : 0);
 }
 
-/* The I420 frame through the table. */
-class YuvLutMaterial : public YuvMaterial
+/* The I420 frame through the filters. */
+class YuvLookMaterial : public YuvMaterial
 {
 public:
-    YuvLutMaterial(const QSharedPointer<YuvPlanes> &planes, const LutDraw &d) : YuvMaterial(planes), lut(d) {}
+    YuvLookMaterial(const QSharedPointer<YuvPlanes> &planes, const LookDraw &d) : YuvMaterial(planes), look(d) {}
     QSGMaterialType *type() const override { static QSGMaterialType t; return &t; }
     QSGMaterialShader *createShader() const override;
-    LutDraw lut;
+    LookDraw look;
 };
-class YuvLutShader : public YuvShader
+class YuvLookShader : public YuvShader
 {
 public:
     const char *fragmentShader() const override
     {
-        static const QByteArray src = QByteArray(kLutGlsl) +
+        static const QByteArray src = QByteArray(kLookGlsl) +
                "uniform sampler2D texY;\n"
                "uniform sampler2D texU;\n"
                "uniform sampler2D texV;\n"
@@ -3589,33 +3369,33 @@ public:
     void initialize() override
     {
         YuvShader::initialize();
-        m_loc = lutLocate(program());
+        m_loc = lookLocate(program());
     }
     void updateState(const RenderState &state, QSGMaterial *newMaterial, QSGMaterial *old) override
     {
-        lutBind(program(), m_loc, static_cast<YuvLutMaterial *>(newMaterial)->lut, 3);
+        lookBind(program(), m_loc, static_cast<YuvLookMaterial *>(newMaterial)->look, 3);
         YuvShader::updateState(state, newMaterial, old);   /* the planes; unit 0 left active */
     }
 private:
-    LutLocs m_loc;
+    LookLocs m_loc;
 };
-QSGMaterialShader *YuvLutMaterial::createShader() const { return new YuvLutShader; }
+QSGMaterialShader *YuvLookMaterial::createShader() const { return new YuvLookShader; }
 
-/* The camera buffer (zero copy) through the table. */
-class OesLutMaterial : public OesMaterial
+/* The camera buffer (zero copy) through the filters. */
+class OesLookMaterial : public OesMaterial
 {
 public:
-    OesLutMaterial(unsigned tex, const LutDraw &d) : OesMaterial(tex), lut(d) {}
+    OesLookMaterial(unsigned tex, const LookDraw &d) : OesMaterial(tex), look(d) {}
     QSGMaterialType *type() const override { static QSGMaterialType t; return &t; }
     QSGMaterialShader *createShader() const override;
-    LutDraw lut;
+    LookDraw look;
 };
-class OesLutShader : public OesShader
+class OesLookShader : public OesShader
 {
 public:
     const char *fragmentShader() const override
     {
-        static const QByteArray src = QByteArray("#extension GL_OES_EGL_image_external : require\n") + kLutGlsl +
+        static const QByteArray src = QByteArray("#extension GL_OES_EGL_image_external : require\n") + kLookGlsl +
                "uniform samplerExternalOES tex;\n"
                "uniform lowp float qt_Opacity;\n"
                "varying highp vec2 vTex;\n"
@@ -3631,34 +3411,34 @@ public:
     void initialize() override
     {
         OesShader::initialize();
-        m_loc = lutLocate(program());
+        m_loc = lookLocate(program());
     }
     void updateState(const RenderState &state, QSGMaterial *newMaterial, QSGMaterial *old) override
     {
-        lutBind(program(), m_loc, static_cast<OesLutMaterial *>(newMaterial)->lut, 1);
+        lookBind(program(), m_loc, static_cast<OesLookMaterial *>(newMaterial)->look, 1);
         OesShader::updateState(state, newMaterial, old);   /* the buffer on unit 0, left active */
     }
 private:
-    LutLocs m_loc;
+    LookLocs m_loc;
 };
-QSGMaterialShader *OesLutMaterial::createShader() const { return new OesLutShader; }
+QSGMaterialShader *OesLookMaterial::createShader() const { return new OesLookShader; }
 
-/* An RGB frame (a QSGTexture) through the table. */
-class RgbLutMaterial : public QSGMaterial
+/* An RGB frame (a QSGTexture) through the filters. */
+class RgbLookMaterial : public QSGMaterial
 {
 public:
-    RgbLutMaterial(QSGTexture *t, const LutDraw &d) : texture(t), lut(d) {}
+    RgbLookMaterial(QSGTexture *t, const LookDraw &d) : texture(t), look(d) {}
     QSGMaterialType *type() const override { static QSGMaterialType t; return &t; }
     QSGMaterialShader *createShader() const override;
     int compare(const QSGMaterial *other) const override
     {
-        const QSGTexture *o = static_cast<const RgbLutMaterial *>(other)->texture;
+        const QSGTexture *o = static_cast<const RgbLookMaterial *>(other)->texture;
         return texture == o ? 0 : (texture < o ? -1 : 1);
     }
     QSGTexture *texture;               /* not owned: the node owns it */
-    LutDraw lut;
+    LookDraw look;
 };
-class RgbLutShader : public QSGMaterialShader
+class RgbLookShader : public QSGMaterialShader
 {
 public:
     const char *vertexShader() const override
@@ -3674,7 +3454,7 @@ public:
     }
     const char *fragmentShader() const override
     {
-        static const QByteArray src = QByteArray(kLutGlsl) +
+        static const QByteArray src = QByteArray(kLookGlsl) +
                "uniform sampler2D tex;\n"
                "uniform lowp float qt_Opacity;\n"
                "varying highp vec2 vTex;\n"
@@ -3697,23 +3477,23 @@ public:
         m_matrix = program()->uniformLocation("qt_Matrix");
         m_opacity = program()->uniformLocation("qt_Opacity");
         m_tex = program()->uniformLocation("tex");
-        m_loc = lutLocate(program());
+        m_loc = lookLocate(program());
     }
     void updateState(const RenderState &state, QSGMaterial *newMaterial, QSGMaterial *) override
     {
-        RgbLutMaterial *m = static_cast<RgbLutMaterial *>(newMaterial);
+        RgbLookMaterial *m = static_cast<RgbLookMaterial *>(newMaterial);
         if (state.isMatrixDirty()) program()->setUniformValue(m_matrix, state.combinedMatrix());
         if (state.isOpacityDirty()) program()->setUniformValue(m_opacity, state.opacity());
-        lutBind(program(), m_loc, m->lut, 1);
+        lookBind(program(), m_loc, m->look, 1);
         program()->setUniformValue(m_tex, 0);
         QOpenGLContext::currentContext()->functions()->glActiveTexture(GL_TEXTURE0);
         if (m->texture) { m->texture->setFiltering(QSGTexture::Linear); m->texture->bind(); }
     }
 private:
     int m_matrix = -1, m_opacity = -1, m_tex = -1;
-    LutLocs m_loc;
+    LookLocs m_loc;
 };
-QSGMaterialShader *RgbLutMaterial::createShader() const { return new RgbLutShader; }
+QSGMaterialShader *RgbLookMaterial::createShader() const { return new RgbLookShader; }
 
 class FrameRoot : public QSGNode
 {
@@ -3723,8 +3503,6 @@ public:
     quint64 shownHwb = 0;          /* the camera buffer drawn (zero copy), 0 none */
     QSharedPointer<AidTextures> aids;  /* the aids' maps (zero copy), on the GPU */
     quint64 aidsUploaded = 0;      /* m_aidSerial of the maps in them */
-    QSharedPointer<LutTexture> lut;    /* the filter's colour table, on the GPU */
-    quint64 lutUploaded = 0;       /* m_lutSerial of the table in it */
     QSharedPointer<GrainTexture> grain;   /* the film grain's tile, on the GPU (patch 0611) */
     QSharedPointer<QSGTexture> card;      /* the Rolapoid's card, */
     quint64 cardSerial = 0;               /* m_cardSerial of it, */
@@ -3939,46 +3717,35 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
                                           drawSize.width(), drawSize.height());
 
     const ld_view_t *lens = lensViewFor(frameSize);     /* the lens fix: drawn corrected */
-    /* The filter's colour table (setViewLut): uploaded when it changed,
-     * then the frame drawn through it by the LUT materials. */
-    LutDraw lutDraw;
-    const bool lutOn = m_viewLutOn && m_lutN >= 2 && !m_lutViewData.isEmpty();
-    if (lutOn) {
-        if (!root->lut) root->lut = QSharedPointer<LutTexture>::create();
-        if (root->lutUploaded != m_lutSerial && root->lut->upload(m_lutViewData, m_lutTexSize)) root->lutUploaded = m_lutSerial;
-        if (root->lutUploaded == m_lutSerial) {          /* a failed upload: drawn without the table */
-            lutDraw.tex = root->lut;
-            lutDraw.geom.n = m_lutN; lutDraw.geom.cols = m_lutCols; lutDraw.geom.texSize = m_lutTexSize;
-            lutDraw.strength = float(m_viewLutStrength);
-        } else lutDraw.strength = 0.0f;
-    } else lutDraw.strength = 0.0f;
+    /* The filters, drawn by the *LookMaterial shaders. */
+    LookDraw lookDraw;
     /* the bleach bypass and the vignette (setViewLook, patch 0581) */
-    lutDraw.bleach = float(m_viewBleach);
-    lutDraw.adjust = m_viewAdjust;
-    lutDraw.vignette = float(m_viewVignette);
-    lutDraw.grain = float(m_viewGrain);
-    lutDraw.soft = float(m_viewSoft);
+    lookDraw.bleach = float(m_viewBleach);
+    lookDraw.adjust = m_viewAdjust;
+    lookDraw.vignette = float(m_viewVignette);
+    lookDraw.grain = float(m_viewGrain);
+    lookDraw.soft = float(m_viewSoft);
     /* the grain moves (another pattern at each frame) when animated; frozen
      * (the default, patch 0599) it keeps the pattern drawn when it was
      * turned on */
     if (m_grainReseed) { m_grainFrame = freshSeed() % 997u; m_grainReseed = false; }
     else if (m_viewAnimate) ++m_grainFrame;
-    lutDraw.seed = float(m_grainFrame % 997);
+    lookDraw.seed = float(m_grainFrame % 997);
     /* the film grain (patch 0611): its tile on the GPU once, its size, the
      * softness under it */
     if (m_viewGrain > 0) {
         if (!root->grain) root->grain = QSharedPointer<GrainTexture>::create();
-        if (root->grain->ready() || root->grain->upload()) lutDraw.grainTex = root->grain;
-        else lutDraw.grain = 0.0f;                       /* no tile: drawn without the grain */
-        lutDraw.grainSize = m_viewGrainSize;
+        if (root->grain->ready() || root->grain->upload()) lookDraw.grainTex = root->grain;
+        else lookDraw.grain = 0.0f;                       /* no tile: drawn without the grain */
+        lookDraw.grainSize = m_viewGrainSize;
         /* grain_soft_px / height: the grain's size, whatever its
          * strength (patch 0621) */
-        lutDraw.grainSoft = grain_soft_px(m_viewGrainSize, 1);
+        lookDraw.grainSoft = grain_soft_px(m_viewGrainSize, 1);
     }
     /* the Super 8 film: its next frame for each new camera frame (not at
      * each repaint: the aids and the magnifier repaint too) */
-    lutDraw.super8 = float(m_viewSuper8);
-    lutDraw.super8On = m_viewSuper8On;
+    lookDraw.super8 = float(m_viewSuper8);
+    lookDraw.super8On = m_viewSuper8On;
     if (m_viewSuper8On) {
         const quint64 shownFrame = m_hwbId ? m_hwbId : m_frameSerial;
         const float aspect = frameSize.height() > 0 ? float(frameSize.width()) / frameSize.height() : 4.0f / 3.0f;
@@ -4001,18 +3768,18 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
             m_s8Frame = shownFrame;
         }
         if (m_viewAnimate && shownFrame != m_s8Frame) { m_s8.aspect = aspect; super8_step(&m_s8); m_s8Frame = shownFrame; m_s8Steps.fetchAndAddRelease(1); }
-        lutDraw.s8 = m_s8.f;
-        lutDraw.s8.quarter = m_s8.quarter;      /* turned since the last step: shown as now */
+        lookDraw.s8 = m_s8.f;
+        lookDraw.s8.quarter = m_s8.quarter;      /* turned since the last step: shown as now */
     }
-    lutDraw.rolaOn = m_viewRolaOn;               /* the Rolapoid (setViewRolapoid) */
+    lookDraw.rolaOn = m_viewRolaOn;               /* the Rolapoid (setViewRolapoid) */
     if (m_viewRolaOn) {
-        lutDraw.rola = float(m_viewRola);
-        lutDraw.rolaTone = m_rolaTone;
-        lutDraw.rolaView = QRectF(squareRect.x() / frameSize.width(), squareRect.y() / frameSize.height(),
+        lookDraw.rola = float(m_viewRola);
+        lookDraw.rolaTone = m_rolaTone;
+        lookDraw.rolaView = QRectF(squareRect.x() / frameSize.width(), squareRect.y() / frameSize.height(),
                                   squareRect.width() / frameSize.width(), squareRect.height() / frameSize.height());
     }
     /* the light leaks: their next frame for each new camera frame */
-    lutDraw.leaks = float(m_viewLeaks);
+    lookDraw.leaks = float(m_viewLeaks);
     if (m_viewLeaks > 0) {
         const quint64 shownFrame = m_hwbId ? m_hwbId : m_frameSerial;
         const float aspect = frameSize.height() > 0 ? float(frameSize.width()) / frameSize.height() : 4.0f / 3.0f;
@@ -4026,15 +3793,15 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
             m_lkFrame = shownFrame;
         }
         if (m_viewAnimate && shownFrame != m_lkFrame) { m_lk.aspect = aspect; leaks_step(&m_lk); m_lkFrame = shownFrame; m_lkSteps.fetchAndAddRelease(1); }
-        lutDraw.lf = m_lk.f;
+        lookDraw.lf = m_lk.f;
     }
     /* the toning, the split toning (setViewTone, patch 0589) */
-    lutDraw.tone = float(m_viewTone);
-    lutDraw.split = float(m_viewSplit);
-    tones_mid(m_viewToner, lutDraw.toneMid);
-    tones_split_pushes(m_viewPair, lutDraw.splitShadow, lutDraw.splitLight);
-    lutDraw.aspect = frameSize.height() > 0 ? float(frameSize.width()) / frameSize.height() : 4.0f / 3.0f;
-    if (texture) lutDraw.sub = texture->normalizedTextureSubRect();
+    lookDraw.tone = float(m_viewTone);
+    lookDraw.split = float(m_viewSplit);
+    tones_mid(m_viewToner, lookDraw.toneMid);
+    tones_split_pushes(m_viewPair, lookDraw.splitShadow, lookDraw.splitLight);
+    lookDraw.aspect = frameSize.height() > 0 ? float(frameSize.width()) / frameSize.height() : 4.0f / 3.0f;
+    if (texture) lookDraw.sub = texture->normalizedTextureSubRect();
     /* the colour shading fix (patch 0617), as our JPG: the frame's
      * position on the sensor from its crop (fcrop, in the band of the
      * frame's shape), the distance in half-diagonals of the array */
@@ -4051,25 +3818,25 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
             const double fw = frameSize.width(), fh = frameSize.height(), hd = 0.5 * std::sqrt(fw * fw + fh * fh);
             mx = fw / hd; my = fh / hd; ox = -0.5 * fw / hd; oy = -0.5 * fh / hd;
         }
-        lutDraw.cfix = true;
-        lutDraw.cfMap[0] = float(mx); lutDraw.cfMap[1] = float(my); lutDraw.cfMap[2] = float(ox); lutDraw.cfMap[3] = float(oy);
-        for (int i = 0; i < 8; ++i) { lutDraw.cfPoly[i] = float(m_cfixPoly[i]); lutDraw.cfLum[i] = float(m_cfixLum[i]); }
-        lutDraw.cfBlue = m_cfix.blue;
-        lutDraw.cfGreen = m_cfix.green;
-        lutDraw.cfDark = m_cfix.rings > 0 ? m_cfix.dark / 100.0f - 1.0f : 0.0f;
-        lutDraw.cfWhite = m_cfix.red_white;
+        lookDraw.cfix = true;
+        lookDraw.cfMap[0] = float(mx); lookDraw.cfMap[1] = float(my); lookDraw.cfMap[2] = float(ox); lookDraw.cfMap[3] = float(oy);
+        for (int i = 0; i < 8; ++i) { lookDraw.cfPoly[i] = float(m_cfixPoly[i]); lookDraw.cfLum[i] = float(m_cfixLum[i]); }
+        lookDraw.cfBlue = m_cfix.blue;
+        lookDraw.cfGreen = m_cfix.green;
+        lookDraw.cfDark = m_cfix.rings > 0 ? m_cfix.dark / 100.0f - 1.0f : 0.0f;
+        lookDraw.cfWhite = m_cfix.red_white;
     }
     /* the frame through the filter's materials when anything is on: the
      * table, an effect, or the colour shading fix */
-    const bool lutDrawn = lutDraw.strength > 0.0f || lutDraw.bleach > 0.0f || lutDraw.vignette > 0.0f
-                          || lutDraw.grain > 0.0f || lutDraw.soft > 0.0f || lutDraw.super8On || lutDraw.rolaOn || lutDraw.leaks > 0.0f
-                          || lutDraw.tone > 0.0f || lutDraw.split > 0.0f || lutDraw.cfix || !lutDraw.adjust.isNull();
+    const bool lookDrawn = lookDraw.bleach > 0.0f || lookDraw.vignette > 0.0f
+                          || lookDraw.grain > 0.0f || lookDraw.soft > 0.0f || lookDraw.super8On || lookDraw.rolaOn || lookDraw.leaks > 0.0f
+                          || lookDraw.tone > 0.0f || lookDraw.split > 0.0f || lookDraw.cfix || !lookDraw.adjust.isNull();
     if (oesTex) {
         QSGGeometryNode *frame = new QSGGeometryNode;
         QSGGeometry *geo = frameGeometry(drawRect, sourceRect, frameSize, lens);
         frame->setGeometry(geo);
         frame->setFlag(QSGNode::OwnsGeometry);
-        frame->setMaterial(lutDrawn ? new OesLutMaterial(oesTex, lutDraw) : new OesMaterial(oesTex));
+        frame->setMaterial(lookDrawn ? new OesLookMaterial(oesTex, lookDraw) : new OesMaterial(oesTex));
         frame->setFlag(QSGNode::OwnsMaterial);
         root->appendChildNode(frame);
     } else if (yuv) {
@@ -4077,15 +3844,15 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         QSGGeometry *geo = frameGeometry(drawRect, sourceRect, frameSize, lens);
         frame->setGeometry(geo);
         frame->setFlag(QSGNode::OwnsGeometry);
-        frame->setMaterial(lutDrawn ? new YuvLutMaterial(root->planes, lutDraw) : new YuvMaterial(root->planes));
+        frame->setMaterial(lookDrawn ? new YuvLookMaterial(root->planes, lookDraw) : new YuvMaterial(root->planes));
         frame->setFlag(QSGNode::OwnsMaterial);
         root->appendChildNode(frame);
-    } else if (lens || lutDrawn) {                       /* RGB, corrected or filtered: a grid */
+    } else if (lens || lookDrawn) {                       /* RGB, corrected or filtered: a grid */
         OwnedTextureNode *frame = new OwnedTextureNode;
         frame->texture = texture;
         frame->setGeometry(frameGeometry(drawRect, sourceRect, frameSize, lens, texture->normalizedTextureSubRect()));
         frame->setFlag(QSGNode::OwnsGeometry);
-        if (lutDrawn) frame->setMaterial(new RgbLutMaterial(texture, lutDraw));
+        if (lookDrawn) frame->setMaterial(new RgbLookMaterial(texture, lookDraw));
         else frame->setMaterial(textureMaterial(texture, true));
         frame->setFlag(QSGNode::OwnsMaterial);
         root->appendChildNode(frame);
@@ -4191,13 +3958,13 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
                                                     sourceRect.y() + (m_bubbleCentre.y() - drawRect.y()) / scale));
         /* (through the filter's table too: the same colours as the frame) */
         if (oesTex)
-            root->appendChildNode(discNode(lutDrawn ? static_cast<QSGMaterial *>(new OesLutMaterial(oesTex, lutDraw)) : new OesMaterial(oesTex),
+            root->appendChildNode(discNode(lookDrawn ? static_cast<QSGMaterial *>(new OesLookMaterial(oesTex, lookDraw)) : new OesMaterial(oesTex),
                                            QRectF(0, 0, 1, 1), frameSize, m_bubbleCentre, m_bubbleRadius, tc, scale * mag));
         else if (yuv)
-            root->appendChildNode(discNode(lutDrawn ? static_cast<QSGMaterial *>(new YuvLutMaterial(root->planes, lutDraw)) : new YuvMaterial(root->planes),
+            root->appendChildNode(discNode(lookDrawn ? static_cast<QSGMaterial *>(new YuvLookMaterial(root->planes, lookDraw)) : new YuvMaterial(root->planes),
                                            QRectF(0, 0, 1, 1), frameSize, m_bubbleCentre, m_bubbleRadius, tc, scale * mag));
         else
-            root->appendChildNode(discNode(lutDrawn ? static_cast<QSGMaterial *>(new RgbLutMaterial(texture, lutDraw)) : textureMaterial(texture, true),
+            root->appendChildNode(discNode(lookDrawn ? static_cast<QSGMaterial *>(new RgbLookMaterial(texture, lookDraw)) : textureMaterial(texture, true),
                                            texture->normalizedTextureSubRect(), frameSize, m_bubbleCentre, m_bubbleRadius, tc, scale * mag));
         if (aidsDraw.peak || aidsDraw.zebra) {             /* the GPU's aids, at the same scale */
             const qreal ks = frameSize.width() > 0 ? qreal(aidsDraw.cells.width()) / frameSize.width() : 1.0;

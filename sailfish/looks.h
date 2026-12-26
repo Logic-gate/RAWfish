@@ -1,12 +1,11 @@
 /* looks.h -- a filter's effects applied to our JPG (docs/FILTERS.md): the
  * soft focus first (it blurs the frame as a lens would), then in one pass
- * the colour table (LUT, lut3d.h), the bleach bypass, the vignette and the
- * film grain, each at its strength, on the frame just before it is
- * compressed. The interface's GPU draws the same, with the same formulas,
- * in the viewfinder (app/rawfish-ir-preview.cpp, kLutGlsl).
+ * the toning, the bleach bypass, the vignette and the film grain, each at
+ * its strength, on the frame just before it is compressed. The interface's GPU draws the same, with the same formulas,
+ * in the viewfinder (app/rawfish-ir-preview.cpp, kLookGlsl).
  *
  *  - Toning (its toners, sepia first: patch 0611) and split toning (patch
- *    0589): right after the table, in that order (tones.h).
+ *    0589): first, in that order (tones.h).
  *  - Bleach bypass (the film process that skips the bleach: the silver
  *    stays with the colour): each colour blended with its own luminance --
  *    multiplied below a mid grey, screened above, a soft switch between
@@ -34,12 +33,11 @@
  *    in the app turns on the Grain effect ("3200" at 60 %) with others.
  *
  * Each pixel goes to RGB (JFIF, full range), through the effects, back to
- * YUV; as in lut3d_apply_yuv, the CHANGE at the colour clamped to the RGB
- * cube is what is added, so that effects at 0 change nothing at all.
+ * YUV; the CHANGE at the colour clamped to the RGB cube is what is added, so that effects at 0 change nothing at all.
  * Plain C (C11); a host test checks it (sailfish/tests/looks_test.c). */
 #ifndef INDRAW_LOOKS_H
 #define INDRAW_LOOKS_H
-#include "lut3d.h"
+#include "../android/yuvframe.h"
 #include "super8.h"
 #include "leaks.h"
 #include "tones.h"
@@ -50,8 +48,6 @@ extern "C" {
 #endif
 
 typedef struct {
-    const lut3d_t *lut;      /* the colour table, NULL for none            */
-    int lut_strength;        /* 0..100                                     */
     int bleach;              /* the bleach bypass, 0..100 (0: none)        */
     int vignette;            /* the vignette, 0..100 (0: none)             */
     int grain;               /* the film grain, 0..100 (0: none)           */

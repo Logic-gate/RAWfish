@@ -97,6 +97,31 @@ int main(void)
         CHECK(change < 6, "a clear scene hardly changed: %.2f levels (%.2f)", change, t);
         drop(&clear);
     }
+    {   /* the vibrance, every hue: the strong colours left alone, the pale ones
+         * made stronger, and the order of strengths kept at both ends */
+        int h, q, strong = 1, pale = 1, order = 1;
+        for (h = 0; h < 36; ++h) {
+            float lastp = -1, lastm = -1;
+            for (q = 0; q <= 100; ++q) {
+                const float x = q / 100.0f, hh = h / 6.0f;
+                float c[3], y, d, p, m;
+                int k;
+                for (k = 0; k < 3; ++k) {                     /* hue h x 10 degrees, strength x, value 0.7 */
+                    const float z = fmodf(hh + (k == 0 ? 5 : k == 1 ? 3 : 1), 6.0f);
+                    c[k] = 0.7f * (1 - x * fmaxf(0, fminf(1, fminf(z, 4 - z))));
+                }
+                y = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+                p = adjust_chroma(c, y, 1, 0); m = adjust_chroma(c, y, -1, 0); d = 0.7f * x;
+                if (x >= 0.76f && (fabsf(p - 1) > 1e-4f || fabsf(m - 1) > 1e-4f)) strong = 0;
+                if (x > 0.05f && x < 0.2f && p < 1.4f) pale = 0;
+                if (d * p < lastp - 1e-4f || d * m < lastm - 1e-4f) order = 0;
+                lastp = d * p; lastm = d * m;
+            }
+        }
+        CHECK(strong, "vibrance: the strong colours of every hue left as they are");
+        CHECK(pale, "vibrance: the pale ones of every hue stronger");
+        CHECK(order, "vibrance: a stronger colour stays the stronger");
+    }
     f.w = 1023; CHECK(adjust_apply_yuv(&a, &f, NULL) == -1, "an odd size: refused"); f.w = W;
     drop(&f); drop(&g);
     printf(fails ? "adjust: %d FAILED\n" : "adjust: OK\n", fails);

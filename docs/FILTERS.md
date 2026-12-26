@@ -6,16 +6,13 @@ in main since patch 0603; this page says what exists.
 
 | What | Patch |
 |---|---|
-| the colour table (LUT) on our JPG | 0571 |
 | the filters' panel (a swipe from the right, icons and a strength slider) and its swipe handle | 0578 |
-| the LUT in the viewfinder (the interface's GPU) | 0579 |
 | effects: bleach bypass, vignette | 0581 |
 | effects: film grain, soft focus | 0583 |
 | a Super 8 film | 0584 |
 | light leaks (procedural) | 0586 |
 | toning (sepia among its toners since 0611), split toning | 0589 |
 | the film grain as a film's, its size chosen | 0611 |
-| example tables shipped | 0601 |
 | the adjustments: haze removal, contrast, vibrance, saturation | 0671 |
 | a Rolapoid: an old instant photo, square, in its card | 0695 |
 
@@ -23,61 +20,7 @@ What a filter touches: **our JPG only** (type jpg, the frames from the
 camera's YUV stream). Not the camera's own JPEG (brackets, the camera's
 JPG), never a DNG.
 
-## The colour table (LUT)
-
-A LUT (3D lookup table) maps every colour to another. It holds any global
-colour edit -- curves, levels, saturation, colour balance, a channel mix, a
-toning -- whatever program made it, and nothing else: an edit that depends
-on the neighbouring pixels (blur, sharpening, grain, vignette, a brush or a
-mask) cannot be in a LUT; some of those are the filter's own effects
-(below).
-
-### Where the files go
-
-```
-~/.config/com.rawfish/rawfish-ir/luts/
-```
-
-(made by the app at its first start with this version). Two formats:
-
-- **`.cube`** (Adobe / IRIDAS, text): what most programs export
-  (Affinity Photo: File > Export LUT; DaVinci Resolve; Photoshop: File >
-  Export > Color Lookup Tables; Lightroom with a plugin). 3D tables of 2 to
-  65 points a side; `DOMAIN_MIN` / `DOMAIN_MAX` and Resolve's
-  `LUT_3D_INPUT_RANGE` are read. A 1D LUT (`LUT_1D_SIZE`) is refused.
-- **Hald CLUT `.png`**: an image of every colour, edited in the program,
-  exported. Levels 2 to 16 (level 8: 512 x 512 pixels, 64 colours a side);
-  above level 8 the table is reduced to 64 a side. darktable's script
-  exportLUT writes one per style.
-
-### The examples shipped (patch 0601)
-
-Three Hald CLUTs come with the app and are copied into `luts/` at its
-first start after the update (each once: one you delete does not come
-back; `luts/.examples` lists those already offered): `desaturate.png`
-(black and white), `oversaturate.png` (colours stronger) and
-`hald-identity-8-lut_neutral.png` (changes nothing: the neutral table to
-start your own from, below). Shipped in
-`/usr/share/rawfish-ir/examples/luts/` (source: `app/examples/luts/`).
-
-### Making one in GIMP (or any editor without a LUT export)
-
-1. Take a neutral Hald CLUT (`hald-identity-8-lut_neutral.png`, in
-   `luts/` already; or ImageMagick's `convert hald:8 hald-identity-8.png`:
-   512 x 512).
-2. Open a photo of yours and paste the Hald beside it **in the same layer**
-   (enlarge the canvas): every edit then acts on both alike, and the photo
-   shows what it does.
-3. Use only colour tools (Colors menu: curves, levels, hue-saturation,
-   colour balance, channel mixer...). No blur, sharpening, noise or
-   vignette: they mix neighbouring pixels and spoil the table.
-4. Crop to the Hald exactly (Image > Canvas Size with its offset; never
-   scale), export as **PNG, 8 bits, RGB**, the built-in sRGB profile kept.
-
-On a PC, to try it: `convert photo.jpg my-look.png -hald-clut out.jpg`
-(ImageMagick 7: `magick`).
-
-### Choosing it: the filters' panel
+## The filters' panel
 
 A swipe from right to left **that starts inside the image** (one from the
 screen's very edge is the system's) pulls the panel in from the right; it
@@ -88,12 +31,12 @@ back).
 
 It has two positions (patch 0580):
 - **open**: at its left the strength slider, then the effects as small
-  squares -- the adjustments **Haze removal**, **Contrast**, **Vibrance**,
-  **Saturation**, then **Colour**, **Toning**, **Split**, **Bleach**,
-  **Vignette**, **Grain**, **Soft**, **Super 8**, **Rolapoid**, **Leaks**, a dot on those
-  that are on -- and the chosen effect's choices: for Colour, "none" and the
-  files of the folder, read again each time it opens; for Toning, the
-  toners; for Split, the pairs of hues; for the others, what they do. While it is open the image under it takes no touch (no focus point
+  squares, all their words in one small size -- **Contrast**, **Saturation**,
+  **Vibrance**, **Grain**, **Bleach**, **Vignette**, **Soft**, **Haze removal**,
+  **Rolapoid**, **Toning**, **Split**, **Super 8**, **Leaks**, a dot on those that
+  are on -- and the chosen effect's choices: for Grain, the film's speed; for
+  Toning, the toners; for Split, the pairs of hues; for the others, what they
+  do. While it is open the image under it takes no touch (no focus point
   set by mistake) and the gallery's swipe is off;
 - **the slider alone**: a thin vertical slider at the image's right edge,
   on a transparent background, the chosen effect's strength (its value
@@ -112,35 +55,25 @@ leaves the slider alone.
 chosen one makes it the chosen one (its slider shown) and turns its effect
 on at its level if it was off, never off -- so an effect that is on can be
 reached again to change its level; a tap on the chosen square turns its
-effect off, or on again. Moving the slider turns the chosen effect on;
-choosing a table turns Colour on, "none" off. The dot marks the effects that are on.
+effect off, or on again. Moving the slider turns the chosen effect on. The dot marks the effects that are on.
 Each start of the app begins with **every effect off**, their levels kept
-(the table chosen, the strengths: `rawfish-ir.conf`); the on/off state is
+(`rawfish-ir.conf`); the on/off state is
 not kept. The slider: up and down set the strength, 0 to
 100 % by 5 (a tap sets it where it touches); for Contrast, Vibrance and
 Saturation, −100 to +100, a notch marking 0 in the middle; the viewfinder follows as it
 moves, the photo's is sent when the finger lifts. A line says when the type
 in force is not our JPG (raw, a bracket): the filter then does
-nothing. Kept in `rawfish-ir.conf`, `[filters]`: `filterLut` (the file's
-name; "" none) and `filterLutStrength` (0..100, default 100). Nothing
-floats: only the list of tables scrolls, up and down, stopped at its ends.
-
-The menu's provisional Filter column (patch 0571) is gone.
-
-The app checks the file and writes it again as a `.cube` in its cache
-(`~/.cache/com.rawfish/rawfish-ir/lut-current.cube`; a Hald converted), which
-it gives the CLI. A file that is gone or unreadable: no filter, the reason
-said in the viewfinder and in the log.
+nothing. Kept in `rawfish-ir.conf`, `[filters]`.
 
 **The effects shown** (patch 0613): `[filters]` `filterShown` lists the
 squares the panel shows, by key, comma-separated, in any order (the panel
-keeps its own): `haze`, `contrast`, `vibrance`, `saturation`, `lut` (Colour), `tone`, `split`, `bleach`, `vignette`,
-`grain`, `soft`, `super8`, `rolapoid`, `leaks`; all by default. One left out is not
+keeps its own): `contrast`, `saturation`, `vibrance`, `grain`, `bleach`, `vignette`,
+`soft`, `haze`, `rolapoid`, `tone`, `split`, `super8`, `leaks`; all by default. One left out is not
 shown and stays off (whatever its level), so that effects one does not
 use are out of the way. Read at the app's start.
 
-**The dot** (patch 0601): while some effect of the filter is applied (a
-table chosen, or an effect on with a level, the Super 8 film and the
+**The dot** (patch 0601): while some effect of the filter is applied (an
+effect on with a level, the Super 8 film and the
 Rolapoid even at 0 %),
 a small dot in the highlight colour sits at the image's top-right corner,
 so that a filter left on is not forgotten. Only when the filters apply
@@ -151,17 +84,6 @@ so that a filter left on is not forgotten. Only when the filters apply
 - Applied **last**, after the merge, the noise filters, the lens fix and the
   sharpening, on the frame as it is compressed: the look is the photo's
   final colour.
-- Each pixel goes to RGB (JFIF, full range: what our JPG is), takes the
-  table's change at its colour (trilinear interpolation), at the strength,
-  and comes back; the colour planes (4:2:0) average their four pixels. An
-  identity table changes nothing, even on colours outside the RGB cube.
-- About 0.2 s for 12.6 Mpx on two PC cores (measured; on the phone, with
-  more but slower cores, not measured).
-- The photo's description (ImageDescription, UserComment, XMP) ends with
-  `; filter "NAME" at 100 %`, the Exif Software tag with `, filter`. With the
-  detailed log, the file name carries `_lut-NAME` (letters, digits and
-  dashes) after the other settings.
-
 ## Haze removal, contrast, vibrance, saturation (patch 0671)
 
 Four adjustments of the picture itself, chosen in the panel like the
@@ -169,8 +91,8 @@ effects (on and off by a tap, their levels kept in `rawfish-ir.conf`
 `[filters]`: `filterHaze`, `filterContrast`, `filterVibrance`,
 `filterSaturation`), but **not laid over the finished picture**: they are
 applied as early as our JPG allows, on the merged and denoised frame, right
-after the colour shading fix and before the lens fix, the sharpening, the
-colour table and the effects (`android/adjust.h`, `sailfish/adjust.c`).
+after the colour shading fix and before the lens fix, the sharpening and
+the effects (`android/adjust.h`, `sailfish/adjust.c`).
 Earlier would do harm: haze removal and contrast amplify the noise that is
 still there, saturation the colour cast not yet corrected.
 
@@ -183,8 +105,11 @@ still there, saturation the colour cast not yet corrected.
   of a far, dim background show more.
 - **Contrast** (−100 to +100): an S curve on the brightness only; black,
   middle grey and white stay where they are, the colours keep their strength.
-- **Vibrance** (−100 to +100): makes the pale colours stronger (or weaker),
-  the strong ones much less, and skin half as much.
+- **Vibrance** (−100 to +100): makes the pale colours stronger (or weaker) and
+  leaves the strong ones alone, whatever their hue: full on nearly grey
+  colours, half at about a third of the full strength, nothing from 70 % on
+  (patch 0733; until then vivid reds, blues and greens still moved). Half as
+  much on skin tones.
 - **Saturation** (−100 to +100): all the colours alike; −100 is black and
   white, +100 doubles them.
 
@@ -204,8 +129,8 @@ share of the light the haze let through (1: no haze).
 ## Bleach bypass and vignette (patch 0581)
 
 Two effects with a strength each, 0 (off) to 100 %, chosen in the panel
-like the table's (`rawfish-ir.conf` `[filters]`: `filterBleach`,
-`filterVignette`). Applied after the table, in the same pass
+(`rawfish-ir.conf` `[filters]`: `filterBleach`,
+`filterVignette`). Applied in one pass
 (`sailfish/looks.c`): each pixel converted once.
 
 - **Bleach bypass**: the film process that skips the bleach, the silver
@@ -519,8 +444,8 @@ viewfinder's pattern.
 
 ## Toning and split toning (patch 0589)
 
-Two effects applied right after the colour table, in this order, before
-the bleach bypass and the rest (so the leaks and the Super 8 film's
+Two effects applied first, in this order, before the
+bleach bypass and the rest (so the leaks and the Super 8 film's
 scratches stay in colour over them; `sailfish/tones.c`):
 
 - **Toning** ("virage"; `[filters]` `filterTone`, 0..100 %, and
@@ -545,26 +470,13 @@ scratches stay in colour over them; `sailfish/tones.c`):
 In the description: `; toning sepia 60 %`, `; split toning teal-orange
 50 %`; in the name (detailed log): `_tone-sepia60`,
 `_split-teal-orange50`. The GPU draws them with the
-same formulas (`duotone`, `splitApply` in `kLutGlsl`; checked on a PC:
+same formulas (`duotone`, `splitApply` in `kLookGlsl`; checked on a PC:
 within 0.6/255 on average, 3/255 at the 99th percentile).
 
 ### In the viewfinder
 
-The viewfinder shows the table as the photo will get it: the same table,
-the same strength, drawn by the interface's GPU on every frame (the camera's
-buffer as it is, the YUV frame, or an RGB one), the focus magnifier too.
-Only when the photo will get it: our JPG; not raw or a bracket. The
-strength slider is followed as it moves; the photo's is sent when the
-finger lifts.
-
-OpenGL ES 2 has no 3D texture: the table's blue slices (N x N each) are laid
-side by side in one 2D texture (8 x 8 slices of 64: 512 x 512 pixels); the
-shader reads the two slices around a colour's blue, the GPU interpolating
-red and green within each, and mixes them: the CLI's trilinear
-interpolation. Checked against the CLI's lut3d_sample on a PC (Mesa, OpenGL
-and OpenGL ES): within 1.3/255 for tables of 2, 17, 64 and 65 points. Code:
-`LutTexture`, `kLutGlsl` and the `*LutMaterial` of
-`app/rawfish-ir-preview.cpp`; `setViewLut`, `setViewTable`.
+The viewfinder draws the effects with the same formulas on the interface's GPU
+(`kLookGlsl` and the `*LookMaterial` of `app/rawfish-ir-preview.cpp`).
 
 ### The CLI
 
@@ -577,24 +489,14 @@ fx [haze=0..100] [contrast=-100..100] [vibrance=-100..100] [saturation=-100..100
 fx [rolapoid=0..100] [rolapoidon=0|1]   the Rolapoid; rolapoidon=1: on even at 0 % (the Super 8 film is then not drawn)
 fx off | fx status
 fx moment [s8=SEED:STEPS] [lk=SEED:STEPS]   the next press's photos take the viewfinder's frame (patch 0588)
-lut file=PATH.cube [strength=0..100] [name=NAME]   the table, kept until changed
-lut strength=N                                      the strength alone
-lut off                                             no table
-lut status                                          {"lut":true,"name":...,"size":...,"strength":...}
 ```
 
-`name=` is percent-encoded (`%20` for a space); without it, the file's name.
-A file that cannot be read leaves the table in force as it was, and says
-why. The reply of each `yuv` photo carries `"lut":{"name":...,"strength":...,"ms":...}`.
-
-Code: `sailfish/lut3d.c` (the tables, shared with the app), `sailfish/looks.c`
+Code: `sailfish/looks.c`
 (the effects in one pass), `sailfish/super8.c` (the Super 8 film, shared with
 the app), `sailfish/leaks.c` (the light leaks, shared with the app), `sailfish/rolapoid.c`
 (the Rolapoid's settings and colours, shared with the app), `sailfish/rolapoid_photo.c`
-(its photo), `cmd_lut`, `cmd_fx` and `cmd_yuv` in
-`sailfish/rawfish-ir.c`; the app's `lutFiles` / `prepareLut`
-(`app/rawfish-ir-preview.cpp`), the menu's `lutCommand`,
-`setFilterLut`, `setLutStrength` (`app/qml/SettingsMenu.qml`) and the panel
-(`app/qml/FiltersPanel.qml`). Tests: `sailfish/tests/lut3d_test.c`, `sailfish/tests/looks_test.c`,
+(its photo), `cmd_fx` and `cmd_yuv` in
+`sailfish/rawfish-ir.c`; the menu's `fxCommand` (`app/qml/SettingsMenu.qml`) and the panel
+(`app/qml/FiltersPanel.qml`). Tests: `sailfish/tests/looks_test.c`,
 `sailfish/tests/super8_test.c`, `sailfish/tests/leaks_test.c`,
 `sailfish/tests/rolapoid_test.c`.

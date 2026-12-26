@@ -2652,11 +2652,10 @@ ApplicationWindow {
                 }
             }
             // The Rolapoid turned on: its camera and zoom (rolapoidFrame);
-            // off: those of before (rolapoidBack). A colour table that cannot be used, said in the viewfinder.
+            // off: those of before (rolapoidBack).
             Connections {
                 target: settingsMenu
                 onRolapoidOnChanged: if (settingsMenu.rolapoidOn) page.rolapoidFrame(); else page.rolapoidBack()
-                onLutProblem: { page.noticeText = qsTr("Filter not usable: %1").arg(why); noticeTimer.restart() }
             }
 
             // --- Control deck (portrait): caption header + 4-column grid. ---

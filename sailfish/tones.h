@@ -1,5 +1,5 @@
 /* tones.h -- the filter's toning and split toning (docs/FILTERS.md;
- * patch 0589), applied right after the colour table:
+ * patch 0589), applied before the other effects:
  *
  *  - Toning ("virage"): the picture in black and white, then toned as a
  *    print in a toner bath -- a duotone: black, the toner's colour at the
@@ -17,7 +17,7 @@
  *
  * Each at a strength 0..1 (mixed with the picture). The interface's GPU
  * draws the same with the same formulas (app/rawfish-ir-preview.cpp,
- * kLutGlsl: toneApply, splitApply), the colours given by these functions.
+ * kLookGlsl: toneApply, splitApply), the colours given by these functions.
  * Plain C (C11); checked by sailfish/tests/tones_test.c. */
 #ifndef INDRAW_TONES_H
 #define INDRAW_TONES_H

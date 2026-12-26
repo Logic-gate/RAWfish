@@ -1,5 +1,5 @@
 /* looks_test.c -- host test of sailfish/looks.c (check-host.sh): nothing
- * on, nothing changed; the LUT alone, the same as lut3d_apply_yuv; the
+ * on, nothing changed; the
  * bleach bypass (a grey darkened below mid grey, lightened above, the
  * saturation lowered); the vignette (the centre untouched, the corners at
  * 1 - 0.8 x strength, symmetric); the film grain (zero on average, its
@@ -18,16 +18,6 @@
 static int failed;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); failed = 1; } } while (0)
 
-static char *cube(int n)                              /* a table: 1 - x on red */
-{
-    size_t cap = 64 + (size_t)n * n * n * 40, len = 0;
-    char *t = malloc(cap);
-    int r, g, b;
-    len += (size_t)snprintf(t + len, cap - len, "LUT_3D_SIZE %d\n", n);
-    for (b = 0; b < n; ++b) for (g = 0; g < n; ++g) for (r = 0; r < n; ++r)
-        len += (size_t)snprintf(t + len, cap - len, "%.6f %.6f %.6f\n", 1.0 - (double)r / (n - 1), (double)g / (n - 1), (double)b / (n - 1));
-    return t;
-}
 static void frame(ir_yuv_t *f, int w, int h, unsigned seed)
 {
     int i;
@@ -46,32 +36,16 @@ static int same(const ir_yuv_t *a, const ir_yuv_t *b)
 
 int main(void)
 {
-    char err[200];
-    lut3d_t l;
-    char *t = cube(9);
     ir_yuv_t a, b;
     looks_t lk;
     float c[3], o[3];
     int cases = 0;
-    if (lut3d_parse_cube(t, strlen(t), &l, err, sizeof err)) { printf("cube: %s\n", err); return 1; }
 
     /* nothing on: no change */
     memset(&lk, 0, sizeof lk);
-    lk.lut = &l; lk.lut_strength = 0;
     frame(&a, 64, 48, 3); frame(&b, 64, 48, 3);
     CHECK(!looks_active(&lk), "active with everything at 0");
     CHECK(looks_apply_yuv(&lk, &a) == 0 && same(&a, &b), "nothing on changed the frame");
-    cases++;
-    /* the LUT alone: the same bytes as lut3d_apply_yuv */
-    lk.lut_strength = 60;
-    looks_apply_yuv(&lk, &a);
-    lut3d_apply_yuv(&l, 60, &b);
-    {
-        int i, worst = 0;
-        for (i = 0; i < 64 * 48; ++i) if (abs(a.y[i] - b.y[i]) > worst) worst = abs(a.y[i] - b.y[i]);
-        for (i = 0; i < 64 * 48 / 4; ++i) { if (abs(a.u[i] - b.u[i]) > worst) worst = abs(a.u[i] - b.u[i]); if (abs(a.v[i] - b.v[i]) > worst) worst = abs(a.v[i] - b.v[i]); }
-        CHECK(worst <= 1, "LUT alone differs from lut3d_apply_yuv by %d", worst);
-    }
     unframe(&a); unframe(&b);
     cases++;
 
@@ -251,8 +225,6 @@ int main(void)
         CHECK(o[0] > o[2], "sepia then bleach: %f %f %f", o[0], o[1], o[2]);
         cases += 5;
     }
-    lut3d_free(&l);
-    free(t);
     if (failed) { printf("looks: FAILED\n"); return 1; }
     printf("looks: OK (%d cases)\n", cases);
     return 0;

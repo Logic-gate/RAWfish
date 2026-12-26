@@ -14,7 +14,6 @@
 #ifndef INDRAWPREVIEW_H
 #define INDRAWPREVIEW_H
 
-#include "../sailfish/lut3d.h"   /* lut3d_t: the filter's colour table */
 #include "../sailfish/rolapoid.h"  /* rolapoid_tone_t: the Rolapoid filter's colours */
 #include "../sailfish/super8.h"  /* super8_state_t: the filter's Super 8 film */
 #include "../sailfish/leaks.h"   /* leaks_state_t: the filter's light leaks */
@@ -419,17 +418,6 @@ public:
     Q_INVOKABLE bool deleteFile(const QString &path);
     /* Reads a JSON object file (e.g. the simple-mode layout), {} if absent. */
     Q_INVOKABLE QVariantMap readJsonFile(const QString &path);
-    /* The filter's colour tables (docs/FILTERS.md): the LUT folder
-     * (~/.config/com.rawfish/rawfish-ir/luts, made if missing), its .cube
-     * and .png files, and one of them made ready for the CLI (a .cube in
-     * the cache): {ok, path, size} or {ok: false, error}. */
-    Q_PROPERTY(QString lutDir READ lutDir CONSTANT)
-    QString lutDir() const;
-    Q_INVOKABLE QStringList lutFiles() const;
-    Q_INVOKABLE QVariantMap prepareLut(const QString &name);
-    /* The table last made ready, drawn in the viewfinder at strength %
-     * (0..100), or not (on false). */
-    Q_INVOKABLE void setViewLut(bool on, int strength);
     /* The filter's bleach bypass, vignette, film grain, soft focus and
      * Super 8 film in the viewfinder, 0..100 % each. */
     Q_INVOKABLE void setViewLook(int bleach, int vignette, int grain, int soft, int super8, int leaks, bool super8On);
@@ -672,18 +660,6 @@ private:
     QTimer *m_procTimer = nullptr; /* ends "processing": quiet after the file, or the 45 s cap */
     void setProcessing(bool on) { if (on != m_processing) { m_processing = on; emit processingChanged(); } }
     QString m_jpgDir, m_dngDir, m_prefix;   /* output settings in force         */
-    QString m_lutStamp;                     /* the LUT last made ready: name|size|date (prepareLut) */
-    int m_lutSize = 0;                      /* and its points a side                */
-    /* the viewfinder's copy of that table (setViewTable): RGBA bytes laid
-     * out for the GPU, its layout, a serial for the upload; and whether it
-     * is drawn, at what strength (setViewLut) */
-    void setViewTable(const lut3d_t &l);
-    QByteArray m_lutViewData;
-    int m_lutN = 0, m_lutCols = 0;          /* points a side; slices a row       */
-    QSize m_lutTexSize;
-    quint64 m_lutSerial = 0;
-    bool m_viewLutOn = false;
-    qreal m_viewLutStrength = 1.0;
     qreal m_viewBleach = 0.0, m_viewVignette = 0.0;   /* setViewLook, 0..1 */
     qreal m_viewGrain = 0.0, m_viewSoft = 0.0;
     QVector4D m_viewAdjust;                 /* setViewAdjust: haze, contrast, vibrance, saturation, -1..1 */
