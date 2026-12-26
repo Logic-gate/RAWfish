@@ -580,7 +580,7 @@ static int view_command(const char *line)
     return 1;
 }
 
-/* "sh name=N type=jpg|raw|yuv hdr=0|1 q=Q noise=M edge=M bracket=off|0|1|2|3 bracket_n=3|5|7 denoise_sigma=D
+/* "sh name=N type=jpg|raw|yuv hdr=0|1 q=Q noise=M edge=M bracket=off|0|1|2|3 bracket_n=3|5|7
  *     frames=1|2|4|8 nr=classic|tiles colour=0..5 median=0..4 luma=0..3 sharpen=0..5 dng=0|1"
  *     (frames to dng for yuv):
  * a press of the shutter (the self-timer is the interface's). The capture
@@ -592,7 +592,7 @@ static int shoot_command(const char *line)
     ctl_focus_state_t fs;
     const char *v;
     memset(&r, 0, sizeof r);
-    r.bracket = -1; r.denoise = 1; r.quality = 95;
+    r.bracket = -1; r.quality = 95;
     if ((v = field(line, "name"))) sscanf(v, "%63s", r.name);
     if ((v = field(line, "type"))) { r.raw = !strncmp(v, "raw", 3); r.yuv = !strncmp(v, "yuv", 3); }
     r.hdr = (v = field(line, "hdr")) && atoi(v) == 1;
@@ -609,9 +609,6 @@ static int shoot_command(const char *line)
     if ((v = field(line, "edge"))) sscanf(v, "%23s", r.edge);
     if ((v = field(line, "bracket"))) r.bracket = !strncmp(v, "off", 3) ? -1 : atoi(v);
     r.bracket_n = (v = field(line, "bracket_n")) ? atoi(v) : 3;   /* bracket 0: 3, 5 or 7 frames */
-    /* denoise_sigma: the Σ stack's poses per frame (renamed from 'denoise',
-     * which read like a noise-reduction mode; the old name still accepted) */
-    if ((v = field(line, "denoise_sigma")) || (v = field(line, "denoise"))) r.denoise = atoi(v);
     if (!c.exp || !c.foc) return 1;
     ctl_exp_state(c.exp, &xs);
     ctl_focus_state(c.foc, &fs);

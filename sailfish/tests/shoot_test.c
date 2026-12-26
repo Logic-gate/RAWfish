@@ -17,7 +17,7 @@ int main(void)
     memset(&r, 0, sizeof r); memset(&xs, 0, sizeof xs); memset(&fs, 0, sizeof fs);
     snprintf(r.name, sizeof r.name, "photo");
     r.quality = 95; snprintf(r.noise, sizeof r.noise, "off_noise"); snprintf(r.edge, sizeof r.edge, "fast_edge");
-    r.bracket = -1; r.denoise = 1;
+    r.bracket = -1;
     xs.full_auto = 1; xs.fixed_pair = 0; xs.iso = 400; xs.shutter_ns = 16666667;
     fs.mode = CTL_FOCUS_CONT; fs.diopters = 1.0;
 
@@ -87,10 +87,10 @@ int main(void)
               "hdr as a JPG: one yuv line with hdr=1 and the pair");
     }
     r.hdr = 0; r.bracket = -1;
-    /* 4. a stacked shutter with a pair: a stack with the denoise factor. */
-    xs.shutter_ns = 2e9; r.denoise = 2;
+    /* 4. a stacked shutter with a pair: a stack. */
+    xs.shutter_ns = 2e9;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
-    CHECK(n == 1 && !strcmp(lines[0], "stack photo film=2.000 iso=400 stk_denoise=2"), "Σ2s: a stack, denoise x2");
+    CHECK(n == 1 && !strcmp(lines[0], "stack photo film=2.000 iso=400"), "Σ2s: a stack");
     /* 4b. Σ with a bracket that reached us anyway (the interface sends
      *     "off" with Σ): still one stack, never three (the stack comes first). */
     r.bracket = 2; r.raw = 1;
@@ -98,7 +98,7 @@ int main(void)
     CHECK(n == 1 && !strncmp(lines[0], "stack ", 6), "Σ with a bracket: one stack, the bracket ignored");
     r.bracket = -1; r.raw = 0;
     /* 5. bracket x3 in JPEG: one burst with the pair; in raw three shots. */
-    xs.shutter_ns = 16666667; r.denoise = 1; r.bracket = 0; r.raw = 0; fs.mode = CTL_FOCUS_ONCE;
+    xs.shutter_ns = 16666667; r.bracket = 0; r.raw = 0; fs.mode = CTL_FOCUS_ONCE;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
     CHECK(n == 1 && !strcmp(lines[0], "burst photo n=3 q=95 off_noise fast_edge exp=0.0166667 iso=400"), "x3 JPEG: a burst, the pair along");
     r.raw = 1;

@@ -122,8 +122,7 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
     }
     /* A stacked shutter with a pair: a stack. */
     if (!xs->full_auto && is_stacked(ns, smax)) {
-        if (!put(lines[0], &len, "stack %s film=%.3f iso=%d stk_denoise=%d",
-                 req->name, ns / 1e9, iso, req->denoise > 1 ? req->denoise : 1))
+        if (!put(lines[0], &len, "stack %s film=%.3f iso=%d", req->name, ns / 1e9, iso))
             return 0;
         return 1;
     }

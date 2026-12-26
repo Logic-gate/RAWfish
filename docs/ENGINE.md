@@ -64,9 +64,8 @@ seconds (`0.008`, `0.5`, `4`).
 | `jpeg` / `raw` | `ms=1` | the milliseconds (`_mmm`) always in the name: the photos of a bracket (the app sends it for each of its photos) |
 | | `vres=KEY,...` (up to 8, e.g. `vres=0x80060010,0x80060011`) | diagnosis: the photo result's own values for these keys (chipset keys that only a result carries), in `"vendor_results"`; a key the result lacks says `"absent"`. See docs/VENDOR-TESTS.md |
 | `stack NAME film=T` | `sub=T` sub-frame length | default and maximum: the single-exposure ceiling (1/2 s, or `observed_shutter_max_ns`) |
-| | `stk_denoise=1\|2\|4` extra frames divided out | 1 |
 | | `iso=N` | the sensor's range |
-| | | frames = film/sub x denoise, at most 4096; see `STACKING.md` |
+| | | frames = film/sub, at most 4096; see `STACKING.md` |
 | `burst NAME` | `n=N` frames | 2..8, default 3 |
 | | `q=Q`, noise and edge modes | as for `jpeg` |
 | | `exp=SEC iso=N` | default: the live automatic pair, frozen for the burst |
@@ -252,7 +251,7 @@ as events.
 | `vw tap U V` | a tap at a display-window point: the controller maps it to the viewfinder frame and runs the focus sequence (as `fc ref`) |
 | `vw clear` / `vw state` | the reference point forgotten / the state once |
 
-| `sh name=N type=jpg\|raw\|yuv [hdr=1] q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 denoise_sigma=D [dng=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw; `hdr=1`: the HDR photo, `hdr` in raw, `yuv ... hdr=1` with type yuv), run as if typed; the self-timer is the interface's |
+| `sh name=N type=jpg\|raw\|yuv [hdr=1] q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 [dng=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw; `hdr=1`: the HDR photo, `hdr` in raw, `yuv ... hdr=1` with type yuv), run as if typed; the self-timer is the interface's |
 
 Event: `vwstate zoom= loupe= view=x,y,w,h ref=has,u,v` -- the view window to
 show (array-normalised) and the reference point in display-window
@@ -314,10 +313,10 @@ A manual 1/60 s at ISO 400, focused at 1.5 m, quality 90, no noise reduction:
 
     printf 'jpeg street q=90 off_noise focus=1.5m exp=0.0167 iso=400\nquit\n' | rawfish-ir-cli run 0 max
 
-A Σ8s stack at ISO 400 with the denoise x2 (32 sub-frames, about 22 s), into
+A Σ8s stack at ISO 400 (16 sub-frames, about 11 s), into
 its own folder:
 
-    printf 'stack night film=8 iso=400 stk_denoise=2\nquit\n' | rawfish-ir-cli --dngdir ~/Pictures/night run 0 max max raw=max
+    printf 'stack night film=8 iso=400\nquit\n' | rawfish-ir-cli --dngdir ~/Pictures/night run 0 max max raw=max
 
 Three JPEGs as fast as the sensor allows (a short moment), at a fixed 1/250 s:
 

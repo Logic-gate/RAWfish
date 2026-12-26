@@ -14,7 +14,10 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0733)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0735)
+- Σ photos (patch 0735): the setting that took 2x or 4x the frames for less noise
+  (`stackDenoise`, the CLI's `stk_denoise=`) is gone. For less noise, a longer Σ at
+  a lower ISO. The PC scripts still read the files made with it.
 - The filters' panel (patch 0733): the Colour filter (tables of yours, `.cube` or
   Hald images) is gone, with the CLI's `lut` and the example files.
   New order: Contrast, Saturation, Vibrance, Grain, Bleach, Vignette, Soft,

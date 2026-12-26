@@ -11,7 +11,7 @@
  * moiré, sharpening: framed together, if the Settings page asks), level;
  * then, hidden unless the Settings page's switches are on, the focus
  * calibration and the scenes (grouped modes override the atomic controls).
- * The Σ denoise and the zebra and peaking tweaks are in rawfish-ir.conf only.
+ * The zebra and peaking tweaks are in rawfish-ir.conf only.
  * The band opens on its left end. The fine white balance lives on the
  * deck (the ± around the shutter), no longer here; the capture's 3A wait is
  * the engine's default (1.5 s). Values persist in the app's settings file
@@ -379,7 +379,6 @@ Item {
         settleTimer.restart()                      // the size is the RAW's (settleSize)
         if (viewfinder) viewfinder.sendCommand("# hdr: " + (hdrOn ? "on" : "off"))
     }
-    property int stackDenoise: 1                   // stack: frames multiplied then divided out (1, 2, 4)
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
     property bool logChecks: false                 // the reports carry the viewfinder-vs-photo histograms (a check)
     property string zebraJpegMode: "luma"          // JPEG zebra: luma (a pixel that comes out white) or channel (any one)
@@ -624,7 +623,6 @@ Item {
         if (bracket === "0") bracket = "0x3"           // its name until 0.3.11-551
         jpgLoad()                                  // our JPG's processing: this camera's (per camera)
         hdrMenu = num("hdrMenu", 1, 0, 1) === 1
-        stackDenoise = pick("stackDenoise", "1", ["1", "2", "4"]) * 1
         menuDiscovered = num("menuDiscovered", 0, 0, 1) === 1
         galleryDiscovered = num("galleryDiscovered", 0, 0, 1) === 1
         filtersDiscovered = num("filtersDiscovered", 0, 0, 1) === 1

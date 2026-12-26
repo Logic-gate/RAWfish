@@ -6296,22 +6296,17 @@ IR_API int indraw_set_focus_calibration(const float *real_d, const float *hal_d,
  * black/white levels scaled to match -- a lossless brute sum, correct exposure.
  *   path         .dng -> a DNG; else uint32 sum pixels + path.json
  *   film_ns      wanted film-equivalent exposure; it sets the BRIGHTNESS. The
- *                base frame count is film_ns / sub_ns.
+ *                frame count is film_ns / sub_ns.
  *   sub_ns       per-frame exposure (0 -> 500 ms, the measured safe maximum);
  *                shorter sub-frames clip highlights later, at the cost of more
  *                frames for the same film_ns
- *   stk_denoise  1, 2 or 4: stack this many times the base frames to cut noise
- *                by sqrt(stk_denoise) more, then rescale back to film_ns's
- *                brightness (so denoise changes noise, not brightness)
  *   iso          manual ISO (0 -> sensor minimum)
- * N = (film_ns / sub_ns) * stk_denoise frames are summed; the sum is divided by
- * stk_denoise (and by any extra power of two needed to fit 16 bits) so the
- * written pixels carry the brightness of film_ns. Black/white levels are
- * multiplied by the same net frame-equivalent, keeping exposure truthful.
+ * N = film_ns / sub_ns frames are summed: the written pixels carry the
+ * brightness of film_ns (docs/STACKING.md).
  * Each frame is manual-exposure with AE off; AF is turned OFF for the whole
  * burst so the focus cannot drift. The preview is paused throughout. */
 static int indraw_stack_impl(const char *path, const char *datetime, int64_t film_ns, int64_t sub_ns,
-                    int stk_denoise, int iso, char *out, size_t out_size)
+                    int iso, char *out, size_t out_size)
 {
     /* Per-frame ceiling: the device override (observed_shutter_max_ns) if set,
      * else the built-in 1/2 s that we proved exact on the JP2. This is the one
@@ -6321,7 +6316,7 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
     uint32_t *acc = NULL;
     uint8_t *data = NULL;
     int w = 0, h = 0, i, n, rc = IR_OK;
-    int64_t base;                                  /* base frame count (int64)      */
+    int64_t base;                                  /* frame count (int64)           */
     int aborted = 0;                               /* stopped early (indraw_request_abort) */
     int want_dng = path_is_dng(path);
     double base_eff;                               /* frames of light in the result */
@@ -6345,22 +6340,19 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
     if (!g.session || !g.raw_request)
         return fail(out, out_size, IR_ESTATE, "stack", "camera not open with a raw16 stream", 0);
     if (!strcmp(path, "-")) return fail(out, out_size, IR_EARG, "stack", "needs a real path", 0);
-    if (stk_denoise != 1 && stk_denoise != 2 && stk_denoise != 4)
-        return fail(out, out_size, IR_EARG, "stack", "stk_denoise must be 1, 2 or 4", stk_denoise);
     if (snprintf(side, sizeof side, "%s.json", path) >= (int)sizeof side ||
         snprintf(tmp, sizeof tmp, "%s.part", path) >= (int)sizeof tmp)
         return fail(out, out_size, IR_EARG, "stack", "path too long", 0);
     if (sub_ns <= 0) sub_ns = SAFE_SUB;
     if (sub_ns > SAFE_SUB) sub_ns = SAFE_SUB;    /* never above the safe maximum   */
-    base = (film_ns + sub_ns - 1) / sub_ns;      /* base frames set brightness (int64) */
+    base = (film_ns + sub_ns - 1) / sub_ns;      /* the frames set the brightness (int64) */
     if (base < 1) base = 1;
-    /* 4096 frames: 8 min at 1/2 s with the denoise x4 (32-bit accumulator:
+    /* 4096 frames: 34 min at 1/2 s (32-bit accumulator:
      * 4096 x 1023 fits with room). Beyond that the per-frame HAL latency and
      * the heat make it a bad idea. */
-    if (base * (int64_t)stk_denoise > 4096)      /* test in int64, before the cast */
-        return fail(out, out_size, IR_EARG, "stack", "too many frames (max 4096)",
-                    (int)(base > 4096 ? 4096 : base));
-    n = (int)(base * stk_denoise);               /* extra frames for less noise    */
+    if (base > 4096)                             /* test in int64, before the cast */
+        return fail(out, out_size, IR_EARG, "stack", "too many frames (max 4096)", 4096);
+    n = (int)base;
     base_eff = (double)base;
     /* How the stack becomes a DNG: see the "if (want_dng)" block below. */
 
@@ -6462,13 +6454,13 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
     {
         /* Tell the UI how it went (frames, time: it refines its estimates). An
          * abort leaves `i` of n frames in the sum: the picture is then a stack
-         * of i frames divided as planned, i.e. the brightness of i/denoise
-         * sub-frames, and every level and the EXIF exposure follow that. */
+         * of i frames, as bright as i sub-frames, and every level and the EXIF
+         * exposure follow that. */
         char ev[160];
         snprintf(ev, sizeof ev, "stack_done frames=%d n=%d aborted=%d ms=%.0f\n", aborted ? i : n, n, aborted, now_ms() - t0);
         emit_event(ev);
         if (aborted) {
-            base_eff = (double)i / (double)stk_denoise;
+            base_eff = (double)i;
             n = i;
             film_ns = (int64_t)(base_eff * (double)sub_ns + 0.5);
             base = (int64_t)(base_eff + 0.5);              /* reports (int64)      */
@@ -6494,21 +6486,21 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
          * sum keeps the brightness of the total exposure -- docs/STACKING.md).
          * The sum holds the light of n frames plus n black pedestals. Per pixel,
          * with Bk = this CFA phase's black of frame k (its own measured black):
-         *     v = (sum - sum_k Bk) / denoise   -> base frames of light, no black
+         *     v = sum - sum_k Bk               -> n frames of light, no black
          *     v = min(v, W - B)                -> what saturates, saturates
          *     out = scale x (v + B)            -> one black B on top
          * B and W are the single frame's black and white (from frame 0), and
          * `scale` = the largest integer with scale x W <= 65535 (64 for a
          * 10-bit sensor): the DNG's black and white are multiplied by the same
          * factor, so a raw developer sees exactly the same picture, but the
-         * fractions left by the per-frame blacks and the denoise division are
+         * fractions left by the per-frame blacks are
          * kept instead of being rounded to whole sensor units.
          * Earlier versions scaled black/white by the frame count (a developer
          * then cancels the gain: a Σ8s as bright as 1/2 s) or kept one black
          * under n pedestals (lifted, magenta shadows).
          * Noise profile: in units of the single-frame range the shot term is
-         * unchanged by the sum, the read term grows with base, the denoise
-         * averaging divides both. EXIF exposure = the photo-equivalent. */
+         * unchanged by the sum, the read term grows with the frames.
+         * EXIF exposure = the photo-equivalent. */
         dng_params_t dp;
         uint16_t *px16 = malloc((size_t)w * h * 2);
         char sw[32], dt[24];
@@ -6534,7 +6526,7 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
             for (y = 0; y < h; ++y)
                 for (x = 0; x < w; ++x) {
                     const int ph = ((y & 1) << 1) | (x & 1);
-                    double v = ((double)acc[(size_t)y * w + x] - blk_frame_sum[ph]) / stk_denoise;
+                    double v = (double)acc[(size_t)y * w + x] - blk_frame_sum[ph];
                     if (v < -B[ph]) v = -B[ph];            /* never below 0 in the file */
                     if (v > W - B[ph]) v = W - B[ph];      /* saturation, as one exposure */
                     v = scale * (v + B[ph]);
@@ -6545,10 +6537,7 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
         dp.black = dp.black * scale;
         dp.white = dp.white * scale;
         if (dp.have_black4) for (k = 0; k < 4; ++k) dp.black4[k] = dp.black4[k] * scale;
-        if (dp.have_noise) {
-            dp.noise[0] *= 1.0 / stk_denoise;             /* signal (shot) term       */
-            dp.noise[1] *= base_eff / stk_denoise;        /* read-noise term          */
-        }
+        if (dp.have_noise) dp.noise[1] *= base_eff;       /* the read-noise term, once a frame */
         rc = dng_write(path, &dp);
         if (!rc) write_dng_preview(path, &dp);        /* best effort: a thumbnail   */
         free(px16);
@@ -6560,11 +6549,11 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
         jw_add(&w_, "{\"ok\":true,\"path\":");
         jw_str(&w_, path);                       /* JSON-escaped path            */
         jw_add(&w_, ",\"sidecar\":\"-\",\"size\":[%d,%d],\"bytes\":%lld,"
-                    "\"frames\":%d%s,\"sub_exposure_ns\":%lld,\"stk_denoise\":%d,"
+                    "\"frames\":%d%s,\"sub_exposure_ns\":%lld,"
                     "\"film_exposure_ns\":%lld,\"iso\":%d,"
                     "\"equiv\":{\"brightness_ns\":%lld,\"noise_like_ns\":%lld},"
                     "\"saturated\":%s,\"ms\":{\"total\":%.1f}}",
-               w, h, (long long)w * h * 2, n, dmg, (long long)sub_ns, stk_denoise,
+               w, h, (long long)w * h * 2, n, dmg, (long long)sub_ns,
                (long long)(base * sub_ns), g.r_iso,
                /* brightness equivalent: the film exposure (base frames) */
                (long long)(base * sub_ns),
@@ -6598,10 +6587,10 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
     fprintf(f, "{\n  \"indraw\": \"%s\",\n  \"camera_id\": \"%s\",\n"
                "  \"make\": \"%s\",\n  \"model\": \"%s\",\n  \"photo_orientation\": %d,\n"
                "  \"layout\": {\"format\": \"uint32le\", \"width\": %d, \"height\": %d},\n"
-               "  \"stack\": {\"frames\": %d, \"sub_exposure_ns\": %lld, \"stk_denoise\": %d, "
+               "  \"stack\": {\"frames\": %d, \"sub_exposure_ns\": %lld, "
                "\"film_exposure_ns\": %lld, \"iso\": %d},\n"
                "  \"image_timestamp\": %lld,\n  \"matches_result\": %s,\n  \"static\": {",
-            IR_VERSION, g.camera_id, g.make, g.model, (int)photo_orientation_deg(), w, h, n, (long long)sub_ns, stk_denoise,
+            IR_VERSION, g.camera_id, g.make, g.model, (int)photo_orientation_deg(), w, h, n, (long long)sub_ns,
             (long long)(base * sub_ns), g.r_iso,
             (long long)img_ts, res_ts == img_ts ? "true" : "false");
     dump_tags(f, g.chars, k_raw_static, sizeof k_raw_static / sizeof k_raw_static[0]);
@@ -6625,10 +6614,10 @@ static int indraw_stack_impl(const char *path, const char *datetime, int64_t fil
     jw_str(&w_, side);                           /* escaped sidecar path         */
     if (n_damaged) snprintf(dmg, sizeof dmg, ",\"damaged_frames\":%d", n_damaged);
     jw_add(&w_, ",\"size\":[%d,%d],"
-                "\"bytes\":%lld,\"frames\":%d%s,\"sub_exposure_ns\":%lld,\"stk_denoise\":%d,"
+                "\"bytes\":%lld,\"frames\":%d%s,\"sub_exposure_ns\":%lld,"
                 "\"film_exposure_ns\":%lld,\"iso\":%d,\"peak_above_black\":%.0f,"
                 "\"saturated\":%s,\"ms\":{\"total\":%.1f}}",
-           w, h, (long long)w * h * 4, n, dmg, (long long)sub_ns, stk_denoise,
+           w, h, (long long)w * h * 4, n, dmg, (long long)sub_ns,
            (long long)(base * sub_ns), g.r_iso, peak - black * n,
            n_sat ? "true" : "false", t_written - t0);
 
@@ -7445,7 +7434,7 @@ IR_API int indraw_raw(const char *path, const char *datetime, int focus_mode,
 }
 
 IR_API int indraw_stack(const char *path, const char *datetime, int64_t film_ns, int64_t sub_ns,
-                    int stk_denoise, int iso, char *out, size_t out_size)
+                    int iso, char *out, size_t out_size)
 {
     int rc;
     meter_quiesce();
@@ -7455,7 +7444,7 @@ IR_API int indraw_stack(const char *path, const char *datetime, int64_t film_ns,
     burst_focus_wait();                          /* the lens at its distance, a search over (0553) */
     focus_freeze();
     lens_note("before");
-    rc = indraw_stack_impl(path, datetime, film_ns, sub_ns, stk_denoise, iso, out, out_size);
+    rc = indraw_stack_impl(path, datetime, film_ns, sub_ns, iso, out, out_size);
     lens_note("after");
     focus_thaw();
     meter_release();

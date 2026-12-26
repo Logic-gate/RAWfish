@@ -116,10 +116,8 @@ which keep their ambience colour (notch buttons use secondaryHighlightColor).
   lens position the HAL reports; no new scan), the preview is paused and the
   app shows black with the progress (frames done, time left) and an
   "abort -- keep what is done" button: an abort writes the frames added so
-  far, labelled with the exposure really reached. The "Denoise" setting
-  takes 2x or 4x the frames and divides them out: same brightness, noise
-  divided by 1.4 or 2, the shot that much longer (shown in the brackets).
-  Hard limit: 4096 frames (8 min x4). The screen is kept on for the whole
+  far, labelled with the exposure really reached.
+  Hard limit: 4096 frames. The screen is kept on for the whole
   stack (black, so cheap on an OLED) and every control but the abort is
   locked, so the user always sees the shot is running and cannot disturb
   it; if the user switches the screen off anyway, the engine is kept only
@@ -277,7 +275,7 @@ right: Mode (simple/advanced), Timer, Format, Resolution, Quality, White
 balance, Warmth, Tint, Noise and Sharpening (photos), Vf noise and Vf sharpen
 (the viewfinder's own processing, optional from the Settings app), Bracket (off; x3 / x5 / x7 = a burst
 at one exposure; +/-1..3 stops), Flash (off/auto/on/torch, when the camera has one),
-Grid, Σ denoise (stacks), AF wait, Focus cal. (when enabled in the Settings app;
+Grid, AF wait, Focus cal. (when enabled in the Settings app;
 two taps), Peak, Zebra, Scenes (grouped modes; they grey the atomic controls
 they drive). The full list with explanations: docs/USER-GUIDE.md.
 
@@ -364,7 +362,7 @@ Camera2 rule). The viewfinder's own rotation stays the page's business.
 ## Shooting: the page sends a request (0.47.8)
 
 A press of the shutter sends `sh ...` with the settings (type, quality,
-processing, bracket, denoise); the controller (`ctl_shoot.c`,
+processing, bracket); the controller (`ctl_shoot.c`,
 ARCHITECTURE.md step 6, host test `shoot_test.c`) decides the capture lines
 from its exposure and focus states. The page keeps the self-timer and the
 stack overlay (fed by the engine's progress events).

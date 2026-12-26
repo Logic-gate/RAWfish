@@ -11,7 +11,7 @@
  *   lens where the live focus put it (no re-scan);
  * - a shutter beyond the single-exposure ceiling, with a pair, is a STACK:
  *   film = the photo-equivalent seconds, the engine adds sub-frames at the
- *   ceiling; stk_denoise = extra frames divided out;
+ *   ceiling;
  * - bracket "0" in JPEG is a real burst of bracket_n (3, 5 or 7: one
  *   capture call, back to back); in raw as many shots in turn; bracket N:
  *   three real exposures at
@@ -44,7 +44,6 @@ typedef struct {
     char noise[24], edge[24];   /* the photo's processing modes (jpeg), "" = none */
     int bracket;                /* -1 off, 0 = same exposure (bracket_n frames), 1..3 stops (3 frames) */
     int bracket_n;              /* bracket 0: 3, 5 or 7 frames (others: 3) */
-    int denoise;                /* stacks: 1, 2 or 4 */
 } ctl_shoot_req_t;
 
 #define CTL_SHOOT_MAX_LINES 8   /* x7 in JPEG + DNG: the burst, then seven raw shots in turn */

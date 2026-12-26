@@ -903,7 +903,7 @@ ApplicationWindow {
             // wheels can show the live intermediate exposure in auto.
             // "1/125", "0.5s", and for stacks "Σ2m (5:12)": the photo-equivalent
             // time, then in brackets the REAL time the shot will take (frames x
-            // measured time per frame, with the denoise factor), since a stack
+            // measured time per frame), since a stack
             // is sub-frames plus the HAL's latency between them. The Σ is drawn
             // 30 % smaller than the digits.
             function timeText(s) {
@@ -921,7 +921,7 @@ ApplicationWindow {
             }
             // Real duration of a stack: frames x (sub-frame + HAL latency).
             function stackSeconds(ns) {
-                var frames = Math.ceil(ns / exposure.shutterMaxNs) * settingsMenu.stackDenoise
+                var frames = Math.ceil(ns / exposure.shutterMaxNs)
                 return frames * (exposure.shutterMaxNs / 1e9 + settingsMenu.frameLatencyMs / 1000)
             }
             // The wheel's three parts for a speed: the value ("2m"), the small
@@ -1524,7 +1524,6 @@ ApplicationWindow {
                                        + settingsMenu.bracketFields()
                                        // JPG + DNG with a bracket: the JPEG series, then the DNGs
                                        + (!isRaw && !isYuv && settingsMenu.effBracket !== "off" && page.dngWithJpg ? " dng=1" : "")
-                                       + " denoise_sigma=" + settingsMenu.stackDenoise
                                        // A flash fires on one frame: with "on" or "auto" our JPG is
                                        // one frame, whatever the Frames column says (a merge of
                                        // flashed and unflashed frames would be a mess).

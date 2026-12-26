@@ -168,9 +168,6 @@ static const conf_key_t k_conf_keys[] = {
         "Mode last used (simple 0, advanced 1); read when \"Mode at start\" is \"last\".\n"
         "A new install opens in simple mode.\n"
         "                                              values: 0, 1            default 0\n" },
-    { "menu", "stackDenoise", "1", "list:1,2,4",
-        "Σ stacks: 1 = the stack's own frames; 2 or 4 = that many times more frames,\n"
-        "divided out (less noise, 2x or 4x the time).  values: 1, 2, 4         default 1\n" },
     { "menu", "hdrMenu", "1", "list:0,1",
         "The camera menu's HDR column, on the cameras with RAW; 0 hides it.\n"
         "Read at the start of the app.                 values: 0, 1            default 1\n" },

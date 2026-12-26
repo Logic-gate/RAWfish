@@ -220,7 +220,7 @@ printf 'stack night-16s film=16 sub=0.5 iso=100\nquit\n' \
     | ./rawfish-ir-cli --log rawfish-ir.log run 0 4096x3072 raw=4096x3072
 ```
 
-`stack NAME film=T [sub=T] [stk_denoise=1|2|4] [iso=N]` builds a film-equivalent long exposure by
+`stack NAME film=T [sub=T] [iso=N]` builds a film-equivalent long exposure by
 stacking RAW sub-frames (the HAL caps a real single exposure near 1/2 s) and writes one DNG,
 `NAME_..._.dng`. (Older raw `.stack` sums, uint32 with a `.json`, are read by the PC scripts.)
 AF is turned off for the whole burst, so the frames share one focus.
@@ -228,24 +228,21 @@ AF is turned off for the whole burst, so the frames share one focus.
 It is a lossless **brute sum**: N sub-frames are added in 32-bit, and the DNG's black/white levels
 are scaled by the frame-equivalent, so the exposure stays truthful and no precision is thrown away.
 
-- **`film=T`** sets the **brightness**, like a classic T-second exposure. The base frame count is
+- **`film=T`** sets the **brightness**, like a classic T-second exposure. The frame count is
   `T / sub` (so `film=16 sub=0.5` -> 32 frames). The written black/white levels become `black*N`
   and `white*N`.
 - **`sub=T`** is each sub-frame's exposure (default and max 0.5 s). Shorter sub-frames clip
   highlights later, at the cost of more frames for the same `film`.
-- **`stk_denoise=1|2|4`** stacks that many times the base frames and rescales back to `film`'s
-  brightness, cutting noise by a further `sqrt(stk_denoise)` without changing brightness.
 
-Film-equivalent brightness (`sub` 1/2 s), noise falls as sqrt(total frames):
+Film-equivalent brightness (`sub` 1/2 s), noise falls as sqrt(frames):
 
 ```
-film   base frames   stk_denoise=1    stk_denoise=2    stk_denoise=4
-                      frames / noise   frames / noise   frames / noise
- 1 s       2          2  / x1.4        4  / x2.0        8  / x2.8
- 2 s       4          4  / x2.0        8  / x2.8        16 / x4.0
- 4 s       8          8  / x2.8        16 / x4.0        32 / x5.7
- 8 s      16          16 / x4.0        32 / x5.7        64 / x8.0
-16 s      32          32 / x5.7        64 / x8.0        128 / x11.3
+film   frames   noise
+ 1 s       2   x1.4
+ 2 s       4   x2.0
+ 4 s       8   x2.8
+ 8 s      16   x4.0
+16 s      32   x5.7
 ```
 
 Known limits: ~0.2 s gaps between frames (bright moving points become dotted trails); without a
@@ -348,8 +345,8 @@ printf 'exposure exp=0.008 iso=400\nev 2\nmeter on rate=5\nexposure auto\nmeter 
   to, for the manual focus wheel (the app's "Focus cal." menu; `docs/DEVICE-PROFILES.md`).
 - `scene off|N` sets a Camera2 scene mode (caps lists `scene_modes`): a grouped control under
   which the HAL drives AE/AWB/AF itself; the app greys the atomic controls while one is on.
-- `stack NAME film=T [sub=T] [stk_denoise=1|2|4] [iso=N]` stacks `film/sub` sub-frames (times
-  `stk_denoise`, divided out) into one DNG of exposure `film`; up to 4096 frames. The focus is
+- `stack NAME film=T [sub=T] [iso=N]` stacks `film/sub` sub-frames
+  into one DNG of exposure `film`; up to 4096 frames. The focus is
   frozen at the lens position the HAL last reported (no scan: focus before the shot). While it
   runs the SF2M channel carries `progress kind=stack frame=i n=N elapsed_ms=...` per frame and
   ends with `stack_done frames=F n=N aborted=0|1 ms=...`. **SIGUSR1** to the `rawfish-ir-cli` process, or

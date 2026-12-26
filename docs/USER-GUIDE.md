@@ -263,7 +263,7 @@ anywhere on the menu (on a button too: nothing is picked then), to close.
 | Level | the level's zero: "factory" (the sensor's) or "zeroed" (recorded by holding "level" with the phone upright) |
 | Focus cal. | the focus calibration assistant (when enabled in Settings) |
 
-The band reopens where you left it (while the app runs). The Σ denoise (2x or 4x the frames for a Σ shot) is set in `rawfish-ir.conf`, not in the menu.
+The band reopens where you left it (while the app runs).
 
 In **simple** mode the menu keeps the mode, the HDR (if the camera has RAW),
 the flash (if the camera has one), the grid and the level, plus the timer, format and white balance (these

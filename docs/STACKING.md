@@ -3,12 +3,12 @@
 
 ## What the engine computes
 
-A Σ shot is `n = base x denoise` RAW16 sub-frames of `sub` seconds (the
+A Σ shot is `n` RAW16 sub-frames of `sub` seconds (the
 single-exposure ceiling, 1/2 s on the JP2), with the focus frozen. They are
 added pixel by pixel in 32 bits. The DNG is then written as **one exposure of
-`base x sub` seconds** would be:
+`n x sub` seconds** would be:
 
-    v   = (sum of the n frames - sum of the n frames' own black levels) / denoise
+    v   = (sum of the n frames - sum of the n frames' own black levels)
     v   = min(v, W - B)          what saturates, saturates, as in one exposure
     out = scale x (v + B)
 
@@ -17,11 +17,8 @@ frame's black taken from the HAL's per-frame measure (`SENSOR_DYNAMIC_BLACK_LEVE
 when it gives one, and `scale` the largest integer keeping `scale x W` in 16
 bits (64 on a 10-bit sensor). The DNG's black and white are multiplied by the
 same `scale`, so a raw developer computes exactly `(out - black) / (white - black)`
-= the light of `base` sub-frames over one frame's range; the factor only keeps
-the fractions that the per-frame blacks and the denoise division leave.
-
-`denoise` takes 2x or 4x the frames and divides them back: same brightness,
-noise divided by sqrt(denoise), the shot that many times longer.
+= the light of the `n` sub-frames over one frame's range; the factor only keeps
+the fractions that the per-frame blacks leave.
 
 ## The viewfinder of a stack
 
@@ -76,8 +73,8 @@ and the brightness came out exact (within 0.2 %, black drift included). So:
 
 ## What actually lowers the noise
 
-1. **The Denoise setting** (2x / 4x frames): sqrt(2) / 2 better, at 2x / 4x the
-   time. Same result as a longer Σ at a lower ISO, when one exists.
+1. **A longer Σ at a lower ISO**, the same brightness: more light. Twice the
+   time at half the ISO gathers twice the light: up to sqrt(2) better.
 2. **The sub-frames' read noise.** Many phone sensors switch to a high
    conversion gain above some ISO, where the read noise drops several times
    (dual conversion gain). In the same simulation, 16 sub-frames whose read
@@ -110,8 +107,8 @@ and the brightness came out exact (within 0.2 %, black drift included). So:
    - For a **fixed brightness**, ISO does not help: going from Σ8s ISO 100 to
      Σ2s ISO 400 collects 4 times less light. The read noise of the JP2 is
      already low at that point, so the remaining noise of a dim stack is
-     mostly the shot noise of the light itself: only more light (a longer Σ,
-     the Denoise setting) reduces it.
+     mostly the shot noise of the light itself: only more light (a longer Σ)
+     reduces it.
    - At ISO 100 a dim scene sits in a few DN of a 10-bit readout: this is
      where the quantisation is most visible, and where the 16-bit headroom of
      the stack's output matters.

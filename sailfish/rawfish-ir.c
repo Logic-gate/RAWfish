@@ -66,7 +66,7 @@ typedef int (*indraw_raw_fn)(const char *path, const char *datetime, int focus_m
                          float focus_diopters, int ae_precapture, int64_t exposure_ns,
                          int iso, int variant, int timeout_ms, char *out, size_t n);
 typedef int (*indraw_stack_fn)(const char *path, const char *datetime, int64_t film_ns,
-                           int64_t sub_ns, int stk_denoise, int iso, char *out, size_t n);
+                           int64_t sub_ns, int iso, char *out, size_t n);
 typedef int (*indraw_noiseprofile_fn)(const char *path, int64_t sub_ns, char *out, size_t n);
 typedef int (*indraw_hdr_fn)(const char *path, const char *datetime, int64_t exposure_ns, int iso,
                              char *out, size_t n);
@@ -1534,7 +1534,7 @@ static void usage(void)
             "                                 from this exposure, else from the RAW meter's; needs raw=)\n"
             "         hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT]]   (the next HDR photos' look: 0..100\n"
             "                     each, 50 15 30 100 50 by default; warmth and tint -50..50, added to the camera's, 0 0)\n"
-            "         stack NAME film=T [sub=T] [stk_denoise=1|2|4] [iso=N]\n"
+            "         stack NAME film=T [sub=T] [iso=N]\n"
             "         noiseprofile FILE.json [sub=T]   (darktable noise profile)\n"
             "         focus MODE|hold|rawD [nowait]   (set preview focus live; hold = the lens where it is; rawD = the HAL lens value D)\n"
             "         preview [off_noise|...] [off_edge|...]   (live viewfinder noise/edge)\n"
@@ -1895,7 +1895,7 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
     char *prefix = strtok_r(NULL, " \t\r\n", save); /* filename prefix (1st)   */
     char file[1200];                                  /* built timestamped path  */
     char *tok;
-    int iso = 0, stk_denoise = 1;                 /* denoise x1 by default         */
+    int iso = 0;
     int64_t film_ns = 0, sub_ns = 0;
     struct timespec now;
     char dt[24];
@@ -1915,9 +1915,6 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
             if (!parse_exposure(tok + 5, &film_ns)) { emit("{\"ok\":false,\"error\":\"stack: bad film\"}"); return 1; }
         } else if (!strncmp(tok, "sub=", 4)) {
             if (!parse_exposure(tok + 4, &sub_ns)) { emit("{\"ok\":false,\"error\":\"stack: bad sub\"}"); return 1; }
-        } else if (!strncmp(tok, "stk_denoise=", 12)) {
-            /* 1, 2 or 4: the engine says so; here only "a number" */
-            if (!parse_int(tok + 12, 1, 4, &stk_denoise)) { emit("{\"ok\":false,\"error\":\"stack: bad stk_denoise (1, 2 or 4)\"}"); return 1; }
         } else if (!strncmp(tok, "iso=", 4)) {
             if (!PARSE_ISO(tok, iso)) { emit("{\"ok\":false,\"error\":\"stack: bad iso\"}"); return 1; }
         }
@@ -1925,7 +1922,7 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
     }
     if (!film_ns) { emit("{\"ok\":false,\"error\":\"stack: film= required\"}"); return 1; }
     if (!stack) { emit("{\"ok\":false,\"error\":\"stack: bridge has no indraw_stack\"}"); return 1; }
-    if (stack(file, dt, film_ns, sub_ns, stk_denoise, iso, out, OUT_SIZE)) { emit(out); return 1; }
+    if (stack(file, dt, film_ns, sub_ns, iso, out, OUT_SIZE)) { emit(out); return 1; }
     emit(out);
     return 0;
 }
