@@ -14,7 +14,10 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0729)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0731)
+- With HDR on, the zebra and the right bar of the histogram are faint, and
+  "HDR" is written beside it (patch 0731): both show what is white in the
+  viewfinder, of which the photo keeps up to 3 stops more.
 - The launcher icon (patch 0729): a warmer green, shaded across its diagonal; a
   soft shadow under the sushi roll, which now stands out from it; the
   reflections on its ring and its eye face the same light.

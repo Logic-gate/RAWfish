@@ -50,6 +50,7 @@ struct OverlayParams {
      * (one channel alone, which a developer rebuilds from the two others)
      * lightly. -1: everything striped fully. */
     double share = -1, lostShare = -1;
+    bool faint = false;       /* the stripes faint (HDR: what is striped may be kept by the photo) */
     QRect region;
 };
 /* What the RAW zebra keeps from one frame to the next, so that it does not
@@ -254,6 +255,8 @@ class IndrawPreview : public QQuickItem
     Q_PROPERTY(bool zebraRawShare READ zebraRawShare WRITE setZebraRawShare NOTIFY aidsChanged)
     /* The RAW zebra's share times this (rawfish-ir.conf zebraTweak: +30 %
      * = 0.7, a third less striped; -30 % = 1.3). */
+    /* Faint stripes, dark ones only (HDR; patch 0731). */
+    Q_PROPERTY(bool zebraFaint READ zebraFaint WRITE setZebraFaint NOTIFY aidsChanged)
     Q_PROPERTY(qreal zebraShareScale READ zebraShareScale WRITE setZebraShareScale NOTIFY aidsChanged)
     /* The focus point's magnifier: a disc of bubbleRadius (item pixels, 0 =
      * none) centred on bubbleCentre (item coordinates, the item's rotation
@@ -354,6 +357,8 @@ public:
     void setBubbleRadius(qreal r);
     qreal zebraShareScale() const { return m_zebraShareScale; }
     void setZebraShareScale(qreal s);
+    bool zebraFaint() const { return m_zebraFaint; }
+    void setZebraFaint(bool on);
     void setZebraLevel(int level);
     int peakEdge() const;
     void setPeakEdge(int edge);
@@ -752,6 +757,7 @@ private:
     int m_zebraLevel = 250;
     bool m_zebraLuma = false;
     bool m_zebraRawShare = false;
+    bool m_zebraFaint = false;
     QPointF m_bubbleCentre;
     qreal m_bubbleRadius = 0;
     qreal m_rawClipShare = -1;     /* the RAW meter's zclip, 0..1; -1 not measured yet */

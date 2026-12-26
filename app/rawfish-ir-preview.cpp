@@ -1944,6 +1944,7 @@ static QImage overlayCore(const OverlayBase &ob, const Pix &src, const OverlayPa
     QImage overlay(w, h, QImage::Format_ARGB32_Premultiplied);
     const QRgb zebraA = qRgba(255, 255, 255, 220), zebraB = qRgba(0, 0, 0, 220);
     const QRgb zebraLight = qRgba(128, 128, 128, 128);    /* premultiplied: white at half opacity */
+    const QRgb zebraFaint = qRgba(0, 0, 0, 80);           /* faint: dark stripes alone, they show on white */
     const QRgb peak = qRgba(255, 40, 40, 255);
     const bool peaking = prm.peaking && ob.lap;
     const short *lapAll = ob.lap;
@@ -2012,12 +2013,14 @@ static QImage overlayCore(const OverlayBase &ob, const Pix &src, const OverlayPa
                 }
                 if (zmask) zmask[y * w + x] = uchar(z);
                 const bool stripe = ((x + y) >> sh) & 1;
-                if (z == 2) v = stripe ? zebraA : zebraB;               /* lost: full stripes */
+                if (z && prm.faint) { if (stripe && v == 0) v = zebraFaint; }
+                else if (z == 2) v = stripe ? zebraA : zebraB;               /* lost: full stripes */
                 else if (z == 1 && stripe && v == 0) v = zebraLight;   /* one channel: light, peaking kept */
             } else if (prm.zebra) {
                 const bool hit = zLuma ? src.luma(x, y) >= level     /* Rec.601 luma */
                                        : src.maxCh(x, y) >= level;   /* any channel */
-                if (hit) v = (((x + y) >> sh) & 1) ? zebraA : zebraB;
+                if (hit && prm.faint) { if ((((x + y) >> sh) & 1) && v == 0) v = zebraFaint; }
+                else if (hit) v = (((x + y) >> sh) & 1) ? zebraA : zebraB;
             }
             out[x] = v;
         }
@@ -2402,7 +2405,7 @@ void IndrawPreview::buildOverlay()
     m_aidsGpu = m_hwbId && m_aidsGpuPref && !(m_zebra && m_zebraRawShare);
     if (m_aidsGpu) { m_overlay = QImage(); m_overlayPending = false; update(); return; }
     if (m_overlayBusy) { m_overlayPending = true; return; }
-    OverlayParams p; p.zebra = m_zebra; p.peaking = m_peaking; p.zebraLuma = m_zebraLuma; p.level = m_zebraLevel; p.edge = m_peakEdge; p.width = m_peakWidth;
+    OverlayParams p; p.zebra = m_zebra; p.peaking = m_peaking; p.zebraLuma = m_zebraLuma; p.level = m_zebraLevel; p.edge = m_peakEdge; p.width = m_peakWidth; p.faint = m_zebraFaint;
     if (m_zebraRawShare) {                               /* the RAW zebra: the measured share, over what is shown */
         p.share = m_rawClipShare >= 0 ? qMin<qreal>(1, m_rawClipShare * m_zebraShareScale) : 0;
         if (m_rawLostShare >= 0) p.lostShare = qMin<qreal>(1, m_rawLostShare * m_zebraShareScale);
@@ -2442,6 +2445,7 @@ void IndrawPreview::setZebraShareScale(qreal s)
     m_zebraShareScale = s;
     emit aidsChanged(); buildOverlay(); update();
 }
+void IndrawPreview::setZebraFaint(bool on) { if (m_zebraFaint == on) return; m_zebraFaint = on; emit aidsChanged(); buildOverlay(); update(); }
 void IndrawPreview::setZebraRawShare(bool on)
 {
     if (m_zebraRawShare == on) return;
@@ -2781,7 +2785,7 @@ private:
     QOpenGLContext *m_ctx = nullptr;   /* the context the names belong to */
 };
 struct AidsDraw {
-    bool peak = false, zebra = false;
+    bool peak = false, zebra = false, faint = false;
     int edge = 40, level = 250, extra = 0;
     QSize cells;
 };
@@ -2844,7 +2848,9 @@ public:
                "    }\n"
                "    if (doZebra > 0.5) {\n"
                "        highp float v = floor(texture2D(valT, (c + 0.5) / size).r * 255.0 + 0.5);\n"
-               "        if (v >= level) col = mod(floor((c.x + c.y) / 4.0), 2.0) > 0.5 ? vec4(1.0, 1.0, 1.0, 0.862745) : vec4(0.0, 0.0, 0.0, 0.862745);\n"
+               "        bool odd = mod(floor((c.x + c.y) / 4.0), 2.0) > 0.5;\n"
+               "        if (doZebra > 1.5) { if (v >= level && odd && col.a == 0.0) col = vec4(0.0, 0.0, 0.0, 0.313725); }\n"      /* faint */
+               "        else if (v >= level) col = odd ? vec4(1.0, 1.0, 1.0, 0.862745) : vec4(0.0, 0.0, 0.0, 0.862745);\n"
                "    }\n"
                "    gl_FragColor = col * qt_Opacity;\n"
                "}\n";
@@ -2875,7 +2881,7 @@ public:
         p->setUniformValue(m_level, GLfloat(m->d.level));
         p->setUniformValue(m_extra, GLfloat(m->d.extra));
         p->setUniformValue(m_doPeak, GLfloat(m->d.peak ? 1 : 0));
-        p->setUniformValue(m_doZebra, GLfloat(m->d.zebra ? 1 : 0));
+        p->setUniformValue(m_doZebra, GLfloat(!m->d.zebra ? 0 : m->d.faint ? 2 : 1));
         QOpenGLFunctions *gl = QOpenGLContext::currentContext()->functions();
         gl->glActiveTexture(GL_TEXTURE1);
         gl->glBindTexture(GL_TEXTURE_2D, m->tex->tex(1));
@@ -4115,6 +4121,7 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         }
         aidsDraw.peak = m_peaking && lapMap;
         aidsDraw.zebra = m_zebra && valMap;
+        aidsDraw.faint = m_zebraFaint;
         aidsDraw.edge = m_peakEdge; aidsDraw.level = m_zebraLevel;
         aidsDraw.extra = qMax(1, (qMin(m_peakWidth, 6) + 1) / 2) - 1;
         aidsDraw.cells = m_aidCells;

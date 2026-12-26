@@ -1760,6 +1760,9 @@ ApplicationWindow {
                     // Histogram/meter source: the RAW16 meter for raw (linear,
                     // the latitude of the file), the viewfinder for jpg.
                     histogramSource: page.imageType === "raw" ? "raw" : "vf"
+                    // HDR: what is striped may well be kept by the photo's short
+                    // frames: faint stripes
+                    zebraFaint: settingsMenu.hdrOn
                     rotation: page.viewRotation()
                     displayRotation: page.viewRotation()   // so fill fits the rotated frame
                     photoRotation: page.photoRotation()    // up for the Super 8 film and the Rolapoid's card, as the photo's
@@ -2885,6 +2888,16 @@ ApplicationWindow {
                                                          parent.height - y - blockMin - 3 * page.deckMm))
                             opacity: settingsMenu.simpleHides("histogram") ? 0.0 : 0.85
                             readonly property real barW: Math.max(2, Math.round(Theme.paddingSmall / 2))
+                            readonly property bool hdr: settingsMenu.hdrOn
+                            onHdrChanged: requestPaint()
+                            // why its right bar is faint
+                            Label {
+                                anchors { right: parent.right; rightMargin: 2 * parent.barW; top: parent.top }
+                                visible: parent.hdr
+                                text: qsTr("HDR")
+                                color: app.deckTextColor; opacity: 0.7
+                                font.pixelSize: Theme.fontSizeTiny
+                            }
                             function drawChannel(ctx, values, color, x0, w, h) {
                                 if (!values || values.length === 0) return
                                 ctx.beginPath()
@@ -2928,7 +2941,9 @@ ApplicationWindow {
                                 var hi = Math.min(1, viewfinder.histClipHigh / 10) * height
                                 ctx.fillStyle = Qt.rgba(0.4, 0.6, 1.0, 0.9)
                                 ctx.fillRect(0, height - lo, barW, lo)
-                                ctx.fillStyle = Qt.rgba(1.0, 0.3, 0.3, 0.9)
+                                // HDR: the white of the viewfinder may well be kept by
+                                // the photo (its short frames): a hint, no longer a loss
+                                ctx.fillStyle = Qt.rgba(1.0, 0.3, 0.3, hdr ? 0.3 : 0.9)
                                 ctx.fillRect(width - barW, height - hi, barW, hi)
                             }
                             Connections {
