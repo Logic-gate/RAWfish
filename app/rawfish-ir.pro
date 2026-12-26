@@ -16,7 +16,6 @@ CONFIG += sailfishapp
 SOURCES += \
     main.cpp \
     rawfish-ir-preview.cpp \
-    hwprobe.cpp \
     hwframes.cpp \
     procstats.cpp \
     ../sailfish/super8.c \
@@ -28,7 +27,6 @@ SOURCES += \
 
 HEADERS += \
     rawfish-ir-preview.h \
-    hwprobe.h \
     hwframes.h \
     hwegl.h \
     procstats.h \

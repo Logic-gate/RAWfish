@@ -12,7 +12,9 @@
  *      section's "[name]" and its keys ("key=default", or "key=...   (written
  *      by the app; absent until then)" for a key with no default), then the
  *      [camera_2] example with the camera keys; no text line looks like one.
- *   4. every key of k_conf_reset_at_version ("section/key") is in the table.
+ *   4. every key of k_conf_reset_at_version ("section/key") is in the table;
+ *   5. the names of before: each leads to a key of the table, none is still
+ *      a key (nor twice), and the values convert.
  */
 #define _POSIX_C_SOURCE 200809L
 #include "../conftable.h"
@@ -43,6 +45,33 @@ int main(void)
             if (!strcmp(full, k_conf_reset_at_version[i])) found = 1;
         }
         if (!found) FAIL("k_conf_reset_at_version: \"%s\" is not a key of the table", k_conf_reset_at_version[i]);
+    }
+    /* 5: the names of before */
+    for (i = 0; k_conf_former[i].key; ++i) {
+        int found = 0;
+        for (j = 0; k_conf_keys[j].key; ++j) {
+            if (!strcmp(k_conf_keys[j].key, k_conf_former[i].key)) found = 1;
+            if (!strcmp(k_conf_keys[j].key, k_conf_former[i].former)) FAIL("k_conf_former: \"%s\" is still a key", k_conf_former[i].former);
+        }
+        if (!found) FAIL("k_conf_former: \"%s\" is not a key of the table", k_conf_former[i].key);
+        for (j = 0; j < i; ++j) if (!strcmp(k_conf_former[j].former, k_conf_former[i].former)) FAIL("k_conf_former: \"%s\" twice", k_conf_former[i].former);
+    }
+    {
+        static const struct { conf_convert_t how; const char *in, *out; } v[] = {
+            { CONF_AS_IS, "4:3", "4:3" }, { CONF_TWEAK_TO_PERCENT, "-30", "130" }, { CONF_TWEAK_TO_PERCENT, "0", "100" },
+            { CONF_TWEAK_TO_PERCENT, "30", "70" }, { CONF_ONE_IN_N_TO_FPS, "1", "30" }, { CONF_ONE_IN_N_TO_FPS, "2", "15" },
+            { CONF_ONE_IN_N_TO_FPS, "4", "7" }, { CONF_ONE_IN_N_TO_FPS, "5", NULL }, { CONF_ONE_IN_N_TO_FPS, "x", NULL } };
+        static const char *const fr[][4] = {          /* method, classic, tiles -> frames */
+            { "", "", "", "default" }, { "default", "default", "default", "default" }, { "classic", "default", "2", "1" },
+            { "classic", "4", "2", "4" }, { "tiles", "2", "8", "8" }, { "tiles", "2", "default", "4" },
+            { "default", "4", "default", "4" }, { "default", "4", "8", "8" } };
+        char out[32];
+        for (i = 0; i < (int)(sizeof v / sizeof *v); ++i) {
+            const int bad = conf_former_value(v[i].how, v[i].in, out, sizeof out);
+            if (bad != (v[i].out ? 0 : -1) || (v[i].out && strcmp(out, v[i].out))) FAIL("conf_former_value(%d, \"%s\")", (int)v[i].how, v[i].in);
+        }
+        for (i = 0; i < (int)(sizeof fr / sizeof *fr); ++i)
+            if (strcmp(conf_former_frames(fr[i][0], fr[i][1], fr[i][2]), fr[i][3])) FAIL("conf_former_frames %d", i);
     }
     /* 1, 2: the table */
     for (i = 0; k_conf_keys[i].key; ++i, ++nkeys) {

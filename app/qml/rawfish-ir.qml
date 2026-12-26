@@ -468,15 +468,15 @@ ApplicationWindow {
             // it back (onSettledChanged): the circle stayed, and needed a second
             // tap. The state's styling now only touches a circle meant to show.
             property bool circleShown: false
-            // Vibrations of a set length (rawfish-ir.conf: hapticShutter,
-            // hapticType, in ms; 0 = none): at the release, and a very short tick
+            // Vibrations of a set length (rawfish-ir.conf: vibrateShutterMs,
+            // vibrateTypeChangeMs, in ms; 0 = none): at the release, and a very short tick
             // when TYPE changes. A system event was tried first: the system
             // camera's shutter event did not vibrate (it is tied to the shutter
             // sound), and a pulley menu's tick was too strong for TYPE; a
             // HapticsEffect lets the length be chosen. With thanks to IvanV
             // (ProCam) for the idea.
-            HapticsEffect { id: shutterFeedback; intensity: 1.0; duration: settingsMenu.hapticShutterMs }
-            HapticsEffect { id: typeFeedback; intensity: 1.0; duration: settingsMenu.hapticTypeMs }
+            HapticsEffect { id: shutterFeedback; intensity: 1.0; duration: settingsMenu.vibrateShutterMs }
+            HapticsEffect { id: typeFeedback; intensity: 1.0; duration: settingsMenu.vibrateTypeChangeMs }
             // A bracket in jpg is taken by the camera's own JPEG, not by our
             // processing: said when the bracket is chosen, or when the type comes
             // to jpg with a bracket already chosen.
@@ -569,8 +569,8 @@ ApplicationWindow {
             property string fineShown: ""
             property string fineText: ""
             function fineWb(what, d) {
-                if (what === "warmth") { settingsMenu.stepWarmth(d); page.fineText = (d > 0 ? "+" : "−") + settingsMenu.fineWarmthStep + "%" }
-                else { settingsMenu.stepTint(d); page.fineText = (d > 0 ? "+" : "−") + settingsMenu.fineTintStep + "%" }
+                if (what === "warmth") { settingsMenu.stepWarmth(d); page.fineText = (d > 0 ? "+" : "−") + settingsMenu.wbWarmthButtonStep + "%" }
+                else { settingsMenu.stepTint(d); page.fineText = (d > 0 ? "+" : "−") + settingsMenu.wbTintButtonStep + "%" }
                 page.pickMessage = false
                 page.fineShown = what
                 fineTimer.interval = 2000; fineTimer.restart()
@@ -654,12 +654,12 @@ ApplicationWindow {
             // white the count starts again from it (the pick resets the shift
             // and the tint), and steps from there show as usual. "Tmp" is
             // short so as not to overlap the wheel beside it.
-            readonly property string warmthOffset: (settingsMenu.wbShift === 0 ? "0" : (settingsMenu.wbShift > 0 ? "+" : "−") + Math.abs(settingsMenu.wbShift)) + "% " + qsTr("Tmp")
+            readonly property string warmthOffset: (settingsMenu.wbWarmer === 0 ? "0" : (settingsMenu.wbWarmer > 0 ? "+" : "−") + Math.abs(settingsMenu.wbWarmer)) + "% " + qsTr("Tmp")
             readonly property string tintOffset: (settingsMenu.tint === 0 ? "0" : (settingsMenu.tint > 0 ? "+" : "−") + Math.abs(settingsMenu.tint)) + "% " + qsTr("tint")
             // Orange when warmer than the camera's white, blue when cooler;
             // magenta when tinted that way, green the other; a measured white
             // in cyan; the deck's colour at zero.
-            readonly property color warmthColor: settingsMenu.wbShift > 0 ? "#ffb060" : settingsMenu.wbShift < 0 ? "#80b8ff" : (settingsMenu.wbFixed !== "" || settingsMenu.wbOffsetHere) ? "#80d8ff" : app.deckTextColor
+            readonly property color warmthColor: settingsMenu.wbWarmer > 0 ? "#ffb060" : settingsMenu.wbWarmer < 0 ? "#80b8ff" : (settingsMenu.wbFixed !== "" || settingsMenu.wbOffsetHere) ? "#80d8ff" : app.deckTextColor
             readonly property color tintColor: settingsMenu.tint > 0 ? "#ff70d0" : settingsMenu.tint < 0 ? "#80e0a0" : (settingsMenu.wbFixed !== "" || settingsMenu.wbOffsetHere) ? "#80d8ff" : app.deckTextColor
             // The tint as a Duv in thousandths: "+4" green side, "−4" magenta side.
             function duvLabel(duv) {
@@ -784,7 +784,7 @@ ApplicationWindow {
                     page.pendingRestore = true
                     if (page.loupeOpen) page.loupe = 1
                     page.applyZoom(); page.applyFocus()
-                    if (deviceConf.extraLog || settingsMenu.logChecks) viewfinder.sendCommand("checks on")   // Settings "Detailed log" (or rawfish-ir.conf logChecks)
+                    if (deviceConf.extraLog || settingsMenu.detailedLog) viewfinder.sendCommand("checks on")   // Settings "Detailed log" (or rawfish-ir.conf detailedLog)
                     viewfinder.sendCommand("fc scene " + (page.sceneOn ? "on" : "off"))
                     if (viewfinder.caps.focalEq !== undefined) page.restoreAtCaps()   // the caps come before the first frame
                     if (orientLoader.item && orientLoader.item.valid) viewfinder.sendCommand("orient " + orientLoader.item.degrees)
@@ -857,7 +857,7 @@ ApplicationWindow {
                 id: exposure
                 viewfinder: viewfinder
                 imageType: page.imageType
-                previewFps: settingsMenu.sigmaPreviewFps
+                previewFps: settingsMenu.stackViewfinderFps
                 // No exposure change while the loupe moves without a reference
                 // (the controller pauses it by itself during a focus search).
                 paused: page.loupeGesture && !page.lightRef
@@ -1327,7 +1327,7 @@ ApplicationWindow {
                 c.destroy()
                 // The white's base (rawfish-ir.conf [camera_N], by hand; patch
                 // 0689): what 0 on the sliders means, added to them.
-                var bw = settingsMenu.whiteBase(id, "whiteBaseWarmth"), bt = settingsMenu.whiteBase(id, "whiteBaseTint")
+                var bw = settingsMenu.whiteBase(id, "whiteBaseWarmer"), bt = settingsMenu.whiteBase(id, "whiteBaseMoreMagenta")
                 if (bw !== 0 || bt !== 0) {
                     viewfinder.sendCommand("# camera white: camera " + id + ", base from rawfish-ir.conf: warmth " + bw + ", tint " + bt)
                     w = Math.max(-50, Math.min(50, w + bw)); t = Math.max(-50, Math.min(50, t + bt))
@@ -1440,19 +1440,19 @@ ApplicationWindow {
             // uses the device's edge threshold.
             function applyAidThresholds() {
                 var c = viewfinder.caps
-                var pk = (1 + settingsMenu.peakTweak / 100), zb = (1 + settingsMenu.zebraTweak / 100)
+                var pk = (200 - settingsMenu.peakingStrength) / 100, zb = settingsMenu.zebraStrength / 100   // 1 at 100 %
                 viewfinder.peakEdge = Math.round((c.peakEdge > 0 ? c.peakEdge : 40) * pk)
                 viewfinder.peakWidth = c.peakWidth > 0 ? c.peakWidth : 2
-                // jpg: the tweak moves the headroom (255 - level), not the level.
+                // jpg: the strength scales the headroom (255 - level): 130 % stripes
+                // earlier (it went the other way until patch 0737).
                 var level = c.zebraJpeg > 0 ? c.zebraJpeg : 250
                 viewfinder.zebraLevel = Math.round(255 - (255 - level) * zb)
                 // JPEG: a pixel is striped when it comes out white (luminance),
                 // unless rawfish-ir.conf asks for the channel test.
                 viewfinder.zebraLuma = settingsMenu.zebraJpegMode !== "channel"
-                // raw: the RAW's measured share; the tweak scales it (+30 %:
-                // a third less striped, as "later" means for the jpg level)
+                // raw: the RAW's measured share; the strength scales it
                 viewfinder.zebraRawShare = page.imageType === "raw"
-                viewfinder.zebraShareScale = 1 - settingsMenu.zebraTweak / 100
+                viewfinder.zebraShareScale = zb
             }
             onImageTypeChanged: {
                 viewfinder.sendCommand("# type: " + imageType)   // logged: a type that changes by itself is a bug to see
@@ -1505,7 +1505,7 @@ ApplicationWindow {
                 // The release: a short vibration as the capture starts (at the
                 // press, or at the end of the timer's countdown); the white flash
                 // comes later, when the photo is taken and the phone may move.
-                if (settingsMenu.hapticShutterMs > 0) shutterFeedback.start()
+                if (settingsMenu.vibrateShutterMs > 0) shutterFeedback.start()
                 // Our own JPEG (type=yuv) is one photo: a bracket in jpg goes to the
                 // camera's JPEG (type=jpg), whose stream the session holds as soon
                 // as a bracket is chosen (see sessionStreams). Since 0.2.0 the
@@ -1564,10 +1564,10 @@ ApplicationWindow {
                 // newest capture before it shows (Jolla's _positionViewAtBeginning).
                 onMovingChanged: if (moving && currentIndex === 1 && galleryLoader.item) galleryLoader.item.toNewest()
                 // The gallery reached once: its swipe handle is not shown any
-                // more (rawfish-ir.conf galleryDiscovered=0 brings it back).
-                onCurrentIndexChanged: if (currentIndex === 0 && !settingsMenu.galleryDiscovered) {
-                    settingsMenu.galleryDiscovered = true
-                    settingsMenu.save("galleryDiscovered", 1)
+                // more (rawfish-ir.conf galleryHintSeen=0 brings it back).
+                onCurrentIndexChanged: if (currentIndex === 0 && !settingsMenu.galleryHintSeen) {
+                    settingsMenu.galleryHintSeen = true
+                    settingsMenu.save("galleryHintSeen", 1)
                 }
                 model: VisualItemModel {
                     Item {
@@ -1798,7 +1798,6 @@ ApplicationWindow {
                         if (frames > 0 && ms > 0) {
                             var perFrame = ms / frames, sub = exposure.shutterMaxNs / 1e6
                             settingsMenu.frameLatencyMs = Math.max(0, Math.round(perFrame - sub))
-                            settingsMenu.save("frameLatencyMs", settingsMenu.frameLatencyMs)
                         }
                     }
                     // The DNG's preview (NAME_vf.jpg) now comes from the engine's
@@ -1812,10 +1811,13 @@ ApplicationWindow {
                     anchors.fill: parent
                     color: "white"
                     opacity: 0
-                    NumberAnimation {
+                    // On, then off at once: faded out over 220 ms, it looked like
+                    // a second, weaker flash (patch 0737).
+                    SequentialAnimation {
                         id: flashAnim
-                        target: captureFlash; property: "opacity"
-                        from: 0.8; to: 0.0; duration: 220
+                        PropertyAction { target: captureFlash; property: "opacity"; value: 0.8 }
+                        PauseAnimation { duration: 60 }
+                        PropertyAction { target: captureFlash; property: "opacity"; value: 0 }
                     }
                 }
                 Label {
@@ -1865,19 +1867,19 @@ ApplicationWindow {
                 SwipeHandle {
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.paddingMedium }
                     name: qsTr("menu"); direction: "down"
-                    visible: page.handlesAllowed && !settingsMenu.menuDiscovered
+                    visible: page.handlesAllowed && !settingsMenu.menuHintSeen
                 }
                 SwipeHandle {
                     anchors { left: parent.left; leftMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
                     name: qsTr("gallery"); direction: "right"
-                    visible: page.handlesAllowed && !settingsMenu.galleryDiscovered
+                    visible: page.handlesAllowed && !settingsMenu.galleryHintSeen
                 }
                 // the filters' panel's: at the right, an
                 // arrow to the left
                 SwipeHandle {
                     anchors { right: parent.right; rightMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
                     name: qsTr("filters"); direction: "left"
-                    visible: page.handlesAllowed && !settingsMenu.filtersDiscovered
+                    visible: page.handlesAllowed && !settingsMenu.filtersHintSeen
                 }
                 // The probe asked in Settings: the screen waits for it.
                 Label {
@@ -2561,7 +2563,7 @@ ApplicationWindow {
             SettingsMenu {
                 id: settingsMenu
                 viewfinder: viewfinder
-                exclusiveStreams: page.exclusiveStreams     // halJpegNoise=auto: hq on the camera's JPEG
+                exclusiveStreams: page.exclusiveStreams     // halJpegNoiseReduction=auto: hq on the camera's JPEG
                 focusCalibrationMenu: deviceConf.focusCalibrationMenu
                 startMode: menuConf.startMode
                 showScenes: menuConf.showScenes
@@ -2618,8 +2620,8 @@ ApplicationWindow {
                 onOpenChanged: {
                     y = open ? viewfinderZone.y : viewfinderZone.y - height
                     // found: its swipe handle is not shown any more
-                    // (rawfish-ir.conf menuDiscovered=0 brings it back)
-                    if (open && !menuDiscovered) { menuDiscovered = true; save("menuDiscovered", 1) }
+                    // (rawfish-ir.conf menuHintSeen=0 brings it back)
+                    if (open && !menuHintSeen) { menuHintSeen = true; save("menuHintSeen", 1) }
                 }
                 z: 6
                 visible: y > viewfinderZone.y - height
@@ -2643,10 +2645,10 @@ ApplicationWindow {
                     menu: settingsMenu
                     viewfinder: viewfinder
                     // opened once: its swipe handle is not shown any more
-                    // (rawfish-ir.conf filtersDiscovered=0 brings it back)
-                    onOpened: if (!settingsMenu.filtersDiscovered) {
-                        settingsMenu.filtersDiscovered = true
-                        settingsMenu.save("filtersDiscovered", 1)
+                    // (rawfish-ir.conf filtersHintSeen=0 brings it back)
+                    onOpened: if (!settingsMenu.filtersHintSeen) {
+                        settingsMenu.filtersHintSeen = true
+                        settingsMenu.save("filtersHintSeen", 1)
                     }
                 }
             }
@@ -2834,7 +2836,7 @@ ApplicationWindow {
                             onCycle: {
                                 var t = page.typeChoices          // see typeChoices
                                 page.imageType = t[(t.indexOf(page.imageType)+1) % t.length]
-                                if (settingsMenu.hapticTypeMs > 0) typeFeedback.start()   // a very short tick
+                                if (settingsMenu.vibrateTypeChangeMs > 0) typeFeedback.start()   // a very short tick
                             }
                         }
                         CycleButton {

@@ -12,9 +12,8 @@
  * photo's size (camera 0: 8192x6144 for 4096x3072). This file is the second:
  * when none exists, the LARGEST listed stream, averaged down by the factor
  * that brings it closest to the size asked, if it comes close enough. The
- * engine uses it only when asked to (yuv=jpeg+largest, set by the interface
- * from rawfish-ir.conf's jpgYuvFromLargestStream, on by default; 0 turns
- * it off).
+ * engine uses it only when asked to (yuv=jpeg+largest, as the interface
+ * always does).
  *
  * Camera 1 as the example: its largest stream is 6560x4928, the photo asked
  * 3264x2448. Divided by 2 the stream gives 3280x2464: 0.5 % wider and

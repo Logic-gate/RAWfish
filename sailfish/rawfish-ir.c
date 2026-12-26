@@ -474,9 +474,8 @@ static const ov_field_t k_ov_fields[] = {
     { "hdr_tint_less",           0, 50 },                       /* and how much less magenta tint */
     { "photo_white_effect",      100, 300 },                    /* how strong that white comes out in the picture, % (colourfix.h, effect=) */
     /* our JPG's processing by default on this camera (jpg_default_csv;
-     * jpg_method is a word, below; luma_nr is jpg_luma_nr's name until 0.3.11-550) */
-    { "jpg_frames",              1, 8 },                        /* 1, 2, 4, 8 */
-    { "jpg_tile_frames",         2, 8 },                        /* 2, 4, 8 */
+     * luma_nr is jpg_luma_nr's name until 0.3.11-550) */
+    { "jpg_merge_frames",        1, 8 },                        /* 1, 2, 4, 8 */
     { "jpg_colour_nr",           0, 5 },
     { "jpg_moire",               0, 4 },
     { "jpg_luma_nr",             0, 3 },
@@ -489,7 +488,7 @@ static const char *const k_ov_struct[] = { "camera_id", "overrides", "focus_cali
                                            "real_m", "hal_diopters", "cameras",
                                            "vendor_request", "tag", "type", "value", "on",
                                            "shading", "still_template", "session_request",
-                                           "raw_stream", "jpeg_max", "streams", "fps_max", "hidden", "jpg_method",
+                                           "raw_stream", "jpeg_max", "streams", "fps_max", "hidden",
                                            "camera_order",
                                            /* a shipped device profile's own keys */
                                            "match", "make", "models", "raw", "notch", "shading_file", "distortion_file",
@@ -1521,11 +1520,9 @@ static void usage(void)
             "                                [colour=0..5] [median=0..4] [luma=0..3] [sharpen=0..5]\n"
             "                                (colour: our colour filter, 1, 2, 3, 5, 8 x the noise (denoise=on = 2); median:\n"
             "                                 a 3x3 .. 9x9 on the colour first (false colour); with n=2..8 the frames are\n"
-            "                                 aligned and merged; luma: ours on the luminance, after the merge, averaging\n"
+            "                                 aligned part by part and merged; luma: ours on the luminance, after the merge, averaging\n"
             "                                 what differs by less than 1, 1.5, 2.2 x the noise (none given: the device\n"
             "                                 profile's jpg_luma_nr, else 0); sharpen: ours, 0.5 .. 4 x the fine detail, last)\n"
-            "                                [nr=classic|tiles]   (nr=tiles: each tile of a frame aligned on its own\n"
-            "                                 before the merge)\n"
             "                                (N YUV frames in one burst, 1..8, the camera's NR and sharpening off; the\n"
             "                                 first compressed by us; save=yuv keeps every frame as NAME-fK.yuv + .json)\n"
             "                                [hdr=1 [dng=1]]   (the HDR photo as our JPG: its own RAW frames, merged and\n"
@@ -1543,7 +1540,6 @@ static void usage(void)
             "         vf aids N [E] (stream mode, with vf hwb: the aids' values per 2x2 cell as SF2A; N = 1 peaking,\n"
             "                      2 luma max, 4 channel max, 8 2x2 mean luma, summed; 0 none; E: one frame in E, 1-4)\n"
             "         vf yuv|rgb   (stream mode: viewfinder frames as SF2Y I420, converted by the interface, or SF2P RGB888)\n"
-            "         hwprobe PATH N   (stream mode: the next N frames' buffer handles to the unix socket PATH; zero-copy probe)\n"
             "         exposure auto | exp=SEC iso=N   (live preview exposure: AE, or a manual pair)\n"
             "         ev STEPS   (AE compensation in HAL steps, see the caps line)\n"
             "         meter on|off [rate=HZ]   (RAW16 exposure meter -> SF2M meter lines)\n"
@@ -1692,7 +1688,7 @@ static int cmd_checks(void *bridge, char **save, char *out)
 
 /* focuswait MS: how long a photo may wait for a continuous-AF search in
  * progress at the release (0 = never). The app sends rawfish-ir.conf's
- * focusScanWait at each start. */
+ * focusWaitMaxMs at each start. */
 static int cmd_focuswait(void *bridge, char **save, char *out)
 {
     typedef int (*fw_fn)(int, char *, size_t);
@@ -2615,32 +2611,22 @@ static int profile_choice(const char *id, const char *key, const int *allowed, i
     return def;
 }
 
-/* Our JPG's processing by default on camera `id` (0.3.11, patch 0551), into
- * csv as "method,frames,tile_frames,colour,moire,luma,sharpen": the device
- * profile's per-camera keys jpg_method (classic | tiles), jpg_frames (1 2 4
- * 8), jpg_tile_frames (2 4 8), jpg_colour_nr (0..5), jpg_moire (0..4),
- * jpg_luma_nr (0..3; luma_nr until 0.3.11-550) and jpg_sharpen (0..5); each
- * absent, or not one of its values, is the app's own default
- * (JPG_DEFAULT_BUILTIN in the engine: classic,1,4,2,0,0,3; until 0.3.11-551
- * a jpg_tile_split came fourth, the pose per frame, removed in 0553). The
- * engine reports it in the caps line: the menu's defaults, what "default"
- * means for this camera in rawfish-ir.conf.
+/* Our JPG's processing by default on camera `id` (0.3.11), into csv as
+ * "frames,colour,moire,luma,sharpen": the device profile's per-camera keys
+ * jpg_merge_frames (1 2 4 8), jpg_colour_nr (0..5), jpg_moire (0..4),
+ * jpg_luma_nr (0..3) and jpg_sharpen (0..5); each absent, or not one of its
+ * values, is the app's own default (JPG_DEFAULT_BUILTIN in the engine:
+ * 1,2,0,0,3). The engine reports it in the caps line: the menu's defaults,
+ * what "default" means for this camera in rawfish-ir.conf.
  * Returns the luma level (for g_luma_default). */
 static int jpg_default_csv(const char *id, char *csv, size_t n)
 {
-    static const int k_frames[] = { 1, 2, 4, 8 }, k_tile_frames[] = { 2, 4, 8 };
+    static const int k_frames[] = { 1, 2, 4, 8 };
     static const int k_0_5[] = { 0, 1, 2, 3, 4, 5 };
-    char method[16] = "classic", msg[200];
     int luma;
-    if (ov_string(id, "jpg_method", method, sizeof method) && strcmp(method, "classic") && strcmp(method, "tiles")) {
-        snprintf(msg, sizeof msg, "device profile: jpg_method \"%s\" for camera %s is not classic or tiles -- ignored", method, id);
-        ov_log(msg);
-        snprintf(method, sizeof method, "classic");
-    }
     luma = profile_choice(id, "jpg_luma_nr", k_0_5, 4, profile_choice(id, "luma_nr", k_0_5, 4, 0));
-    snprintf(csv, n, "%s,%d,%d,%d,%d,%d,%d", method,
-             profile_choice(id, "jpg_frames", k_frames, 4, 1),
-             profile_choice(id, "jpg_tile_frames", k_tile_frames, 3, 4),
+    snprintf(csv, n, "%d,%d,%d,%d,%d",
+             profile_choice(id, "jpg_merge_frames", k_frames, 4, 1),
              profile_choice(id, "jpg_colour_nr", k_0_5, 6, 2),
              profile_choice(id, "jpg_moire", k_0_5, 5, 0),
              luma,
@@ -2834,7 +2820,6 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     int luma = g_luma_default;                 /* our luminance filter, 0..3 (luma=; else the device profile's) */
     float luma_sigma_seen = 0.0f;              /* the noise it measured after the merge (0: not run) */
     double luma_ms = 0.0;
-    int method = YUV_MERGE_CLASSIC;              /* nr=tiles: the merge by tiles */
     int detail_scale = 1;                        /* the filters' scale for this photo (1, or 2 for an enlarged 50 MP) */
     char dngfile[1200] = "";
     ir_yuv_t dn, lfx; yuv_denoise_report_t rep;
@@ -2871,8 +2856,6 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         }
         else if (!strncmp(tok, "focus=", 6)) { if (!parse_focus(tok + 6, &focus_mode, &focus_diopters)) { emit("{\"ok\":false,\"error\":\"yuv: bad focus\"}"); return 1; } }
         else if (!strncmp(tok, "n=", 2)) { n = atoi(tok + 2); if (n < 1 || n > YUV_MERGE_MAX) { emit("{\"ok\":false,\"error\":\"yuv: n=1..8\"}"); return 1; } }
-        else if (!strcmp(tok, "nr=tiles")) method = YUV_MERGE_TILES;
-        else if (!strcmp(tok, "nr=classic")) method = YUV_MERGE_CLASSIC;
         else if (!strncmp(tok, "ev=", 3)) {         /* ev=0,-2,... one per frame */
             char *q = tok + 3, *endp;
             nev = 0;
@@ -2972,7 +2955,6 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         const ir_yuv_t *in = (n == 1 && nev == 0) ? &f : frames;
         int nin = (n == 1 && nev == 0) ? 1 : n;
         yuv_set_pick_sharpest(nev == 0);                  /* frames of different exposures (ev=): always the first */
-        yuv_set_merge_method(method);
         if (yuv_denoise(in, nin, colour, median, &dn, &rep)) { if (n == 1 && nev == 0) yfree(&f); else for (k = 0; k < n; ++k) yfree(&frames[k]); emit("{\"ok\":false,\"stage\":\"yuv\",\"error\":\"denoise failed (memory)\"}"); return 1; }
     }
     if (luma > 0) {                                       /* ours on the luminance: after the merge, before the sharpening */
@@ -3108,7 +3090,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
          * viewer's Exif panel: frames merged, colour filter, false-colour
          * median and sharpening levels. */
         snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s%s)",
-                 hdr ? "JPG from RAW, HDR" : "JPG from YUV", nm, method == YUV_MERGE_TILES ? " tiles" : "",
+                 hdr ? "JPG from RAW, HDR" : "JPG from YUV", nm, nm > 1 && !hdr ? " tiles" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
                  colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied || rolapoided ? ", filter" : "");
         /* the filter, by its name and strength, and its effects
@@ -3141,7 +3123,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         snprintf(desc, sizeof desc, "RAWfish-ir %s: %d frame%s %s %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s%s",
                  hdr ? "HDR JPG from RAW" : "JPG from YUV", nm, nm > 1 ? "s" : "",
                  hdr ? "merged and brought to the viewfinder's" : "of", et, f.iso, evs,
-                 nm > 1 && !hdr ? (method == YUV_MERGE_TILES ? ", merged by tiles" : ", merged whole") : "",
+                 nm > 1 && !hdr ? ", merged by tiles" : "",
                  nm > 1 && nev > 0 ? " (the first frame's exposure)" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
                  colourfixed ? "; colour shading fixed" : "",
@@ -3171,7 +3153,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             char kind[24];
             if (hdr) snprintf(kind, sizeof kind, "hdr%d", nm);
             else if (nm == 1) snprintf(kind, sizeof kind, "single");
-            else snprintf(kind, sizeof kind, "%s%d", nev > 0 ? "ev" : method == YUV_MERGE_TILES ? "tiles" : "classic", nm);
+            else snprintf(kind, sizeof kind, "%s%d", nev > 0 ? "ev" : "tiles", nm);
             /* "_luma<N>" only when the filter ran: the names of before stay as they were */
             /* "_bb<N>" and "_vig<N>", the bleach bypass and the vignette */
             if (fx_applied && g_fx_bleach > 0) snprintf(ltag + strlen(ltag), sizeof ltag - strlen(ltag), "_bb%d", g_fx_bleach);
@@ -3233,14 +3215,13 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                 snprintf(tm + strlen(tm), sizeof tm - strlen(tm), "%s%.0f", j ? "," : "", rep.tiles_moved_pct[j]);
             }
             snprintf(out + strlen(out), OUT_SIZE - strlen(out),
-                     ",\"denoise\":{\"method\":\"%s\",\"frames\":%d,\"scale\":%d,\"colour\":%d,\"median\":%d,\"sigma\":%.2f,\"sigma_pair\":%.2f,\"sigma_merge\":%.2f,"
+                     ",\"denoise\":{\"frames\":%d,\"scale\":%d,\"colour\":%d,\"median\":%d,\"sigma\":%.2f,\"sigma_pair\":%.2f,\"sigma_merge\":%.2f,"
                      "\"ms\":{\"align\":%.0f,\"merge\":%.0f,\"colour\":%.0f},"
                      "\"ref\":%d,\"sharpness_pct\":[%s],\"shifts\":[%s],\"merged_pct\":[%s]%s%s%s}",
-                     rep.method == YUV_MERGE_TILES ? "tiles" : "classic", nf, detail_scale, colour, median, rep.sigma, rep.sigma_pair, rep.sigma_merge,
+                     nf, detail_scale, colour, median, rep.sigma, rep.sigma_pair, rep.sigma_merge,
                      rep.ms_align, rep.ms_merge, rep.ms_colour, rep.ref + 1, sp, sh, mp,
-                     /* tiles: each frame's share of tiles aligned apart from its global shift */
-                     rep.method == YUV_MERGE_TILES && nf > 1 ? ",\"tiles_moved_pct\":[" : "",
-                     rep.method == YUV_MERGE_TILES && nf > 1 ? tm : "", rep.method == YUV_MERGE_TILES && nf > 1 ? "]" : "");
+                     /* each frame's share of tiles aligned apart from its global shift */
+                     nf > 1 ? ",\"tiles_moved_pct\":[" : "", nf > 1 ? tm : "", nf > 1 ? "]" : "");
         }
         if (luma > 0) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"luma\":{\"level\":%d,\"sigma\":%.2f,\"ms\":%.0f}", luma, luma_sigma_seen, luma_ms);
         if (sharpen) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"sharpen\":{\"level\":%d,\"ms\":%.0f}", sharpen, rep.ms_sharpen);
@@ -4267,13 +4248,6 @@ int main(int argc, char **argv)
             else if (!strcmp(cmd, "viewwin")) failures += cmd_viewwin(vwf, &save, out);
             else if (!strcmp(cmd, "loupe")) failures += cmd_loupe(lf, &save, out);
             else if (!strcmp(cmd, "shading")) failures += cmd_shading(&save, out);
-            else if (!strcmp(cmd, "hwprobe")) {               /* "hwprobe PATH N": zero-copy probe (branch zero_copy) */
-                typedef int (*hp_fn)(const char *, int, char *, size_t);
-                hp_fn hpf = (hp_fn)a_dlsym(bridge, "indraw_hwprobe");
-                char *pth = strtok_r(NULL, " \t\r\n", &save), *num = strtok_r(NULL, " \t\r\n", &save);
-                if (!hpf) { emit("{\"ok\":false,\"error\":\"hwprobe: not in this engine\"}"); failures++; }
-                else { failures += hpf(pth, num ? atoi(num) : 0, out, OUT_SIZE) != 0; emit(out); }
-            }
             else if (!strcmp(cmd, "vf")) {                    /* "vf yuv|rgb": the viewfinder frames' format (SF2Y | SF2P) */
                 typedef int (*vf_fn)(const char *, char *, size_t);
                 vf_fn vff = (vf_fn)a_dlsym(bridge, "indraw_stream_format");

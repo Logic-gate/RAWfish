@@ -26,7 +26,7 @@ A swipe from right to left **that starts inside the image** (one from the
 screen's very edge is the system's) pulls the panel in from the right; it
 follows the finger and opens past a fifth. Until it has been opened once,
 an arrow at the right of the image shows the way, with "swipe" and
-"filters" in turn (`filtersDiscovered` in `rawfish-ir.conf`; 0 brings it
+"filters" in turn (`filtersHintSeen` in `rawfish-ir.conf`; 0 brings it
 back).
 
 It has two positions (patch 0580):
@@ -65,7 +65,7 @@ moves, the photo's is sent when the finger lifts. A line says when the type
 in force is not our JPG (raw, a bracket): the filter then does
 nothing. Kept in `rawfish-ir.conf`, `[filters]`.
 
-**The effects shown** (patch 0613): `[filters]` `filterShown` lists the
+**The effects shown** (patch 0613): `[filters]` `filtersShown` lists the
 squares the panel shows, by key, comma-separated, in any order (the panel
 keeps its own): `contrast`, `saturation`, `vibrance`, `grain`, `bleach`, `vignette`,
 `soft`, `haze`, `rolapoid`, `tone`, `split`, `super8`, `leaks`; all by default. One left out is not
@@ -88,7 +88,7 @@ so that a filter left on is not forgotten. Only when the filters apply
 
 Four adjustments of the picture itself, chosen in the panel like the
 effects (on and off by a tap, their levels kept in `rawfish-ir.conf`
-`[filters]`: `filterHaze`, `filterContrast`, `filterVibrance`,
+`[filters]`: `filterHazeRemoval`, `filterContrast`, `filterVibrance`,
 `filterSaturation`), but **not laid over the finished picture**: they are
 applied as early as our JPG allows, on the merged and denoised frame, right
 after the colour shading fix and before the lens fix, the sharpening and
@@ -411,7 +411,7 @@ never past white). They drift slowly along their edge and breathe (their
 light rising and falling over two to six seconds), last three to ten
 seconds, fade out, and others come in elsewhere; now and then only one. In
 the viewfinder they are held on one moment, a new one at each turning on,
-or move with `filterAnimate=1` (patch 0599); **the photo shows them as the viewfinder did at
+or move with `filtersAnimated=1` (patch 0599); **the photo shows them as the viewfinder did at
 the shutter** (`fx moment lk=SEED:STEPS`, `leaks_replay`; patch 0588), as
 for the Super 8 film. Applied after the vignette, before the grain. In the
 description: `; light leaks 50 %`; in the name (detailed log): `_leak50`.
@@ -425,11 +425,11 @@ it is turned on (from off: its square, or its slider up from 0), and holds
 it; turned off and on again, it draws a new one. The film and the leaks
 are run at once from a fresh seed for 30 to 900 frames (one to thirty
 seconds of film, as a photo's chance moment) and held there; the grain
-keeps the pattern drawn. `[filters]` `filterAnimate=1` animates them
+keeps the pattern drawn. `[filters]` `filtersAnimated=1` animates them
 instead: a new frame of each at every camera frame, as before (a new start
-at every turning on too); `filterAnimate=0` freezes them always.
+at every turning on too); `filtersAnimated=0` freezes them always.
 
-`filterAnimate=default` (patch 0701) leaves it to the phone: the device
+`filtersAnimated=default` (patch 0701) leaves it to the phone: the device
 profile's `"film_animate": 1`, set on the Jolla Phone 2 only, animates them
 while the Super 8 film is on -- the film, and the grain and the leaks it
 brings; without the film they are frozen. On another phone: frozen.
@@ -448,8 +448,8 @@ Two effects applied first, in this order, before the
 bleach bypass and the rest (so the leaks and the Super 8 film's
 scratches stay in colour over them; `sailfish/tones.c`):
 
-- **Toning** ("virage"; `[filters]` `filterTone`, 0..100 %, and
-  `filterToner`): the picture in black and white, toned as a print in a
+- **Toning** ("virage"; `[filters]` `filterToning`, 0..100 %, and
+  `filterToningColour`): the picture in black and white, toned as a print in a
   toner bath. A duotone: each pixel's luminance l (0.299 R + 0.587 G +
   0.114 B) mapped from black through the toner's colour at the mid grey to
   white, then mixed with the picture at the strength. The toner, chosen in
@@ -459,7 +459,7 @@ scratches stay in colour over them; `sailfish/tones.c`):
   0.53 0.80), copper (red-brown, 0.75 0.42 0.33), green (0.42 0.56 0.40),
   platinum (a warm, faint neutral, 0.55 0.50 0.43). Each colour's
   luminance is about 0.5: the picture's tones stay where they were.
-- **Split toning** (`filterSplit`, 0..100 %, and `filterPair`): the picture
+- **Split toning** (`filterSplitToning`, 0..100 %, and `filterSplitColours`): the picture
   kept in colour, its shadows pushed towards one hue and its light parts
   towards another, a pair chosen in the panel: teal-orange, blue-yellow,
   purple-gold, green-magenta. The push is each hue less its own grey (the

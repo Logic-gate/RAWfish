@@ -2,7 +2,6 @@
  * rawfish-ir-preview.cpp -- see rawfish-ir-preview.h.
  */
 #include "rawfish-ir-preview.h"
-#include "hwprobe.h"
 #include "hwframes.h"
 #include "hwegl.h"
 #include "procstats.h"
@@ -340,15 +339,10 @@ void IndrawPreview::start()
         QString ys = QSettings(settingsPath(), QSettings::IniFormat).value(confKey(QStringLiteral("jpgYuvStream")), QStringLiteral("jpeg")).toString().trimmed();
         static const QRegularExpression ok(QStringLiteral("^(jpeg|max|[0-9]{3,5}x[0-9]{3,5})$"));
         if (!ok.match(ys).hasMatch()) ys = QStringLiteral("jpeg");
-        /* jpgYuvFromLargestStream (on by default since it was tried on the
-         * phone, 14 Nov 2026): with "jpeg", and where no listed stream is a
-         * multiple of the photo's size, the camera's largest stream averaged
-         * down (the selfie camera's viewfinder lagged without). Only "0" turns
-         * it off (a key absent counts as on, as the example's default); with
-         * max or WxH it means nothing. */
-        if (ys == QLatin1String("jpeg") &&
-            QSettings(settingsPath(), QSettings::IniFormat).value(confKey(QStringLiteral("jpgYuvFromLargestStream")), QStringLiteral("1")).toString().trimmed() != QLatin1String("0"))
-            ys = QStringLiteral("jpeg+largest");
+        /* where no listed stream is a multiple of the photo's size, the
+         * camera's largest one averaged down (the JP2's selfie camera, whose
+         * viewfinder lagged without; tried on the phone, 14 Nov 2026) */
+        if (ys == QLatin1String("jpeg")) ys = QStringLiteral("jpeg+largest");
         args << QStringLiteral("yuv=") + ys;
     }
     {   /* only the streams the type and the settings need (yuv dropped after it failed) */
@@ -367,36 +361,16 @@ void IndrawPreview::start()
     m_hwbId = 0;
     /* The frames' format (syncVfMode): zero copy unless rawfish-ir.conf
      * viewfinderZeroCopy=0, the YUV pipe unless viewfinderYuv=0; the
-     * viewfinder's buffers from vfBuffers (4-10, default 6). */
+     * viewfinder's buffers from viewfinderFramesInMemory (4-10, default 6). */
     {
         QSettings conf(settingsPath(), QSettings::IniFormat);
         m_liveConf.clear();
         readLiveConf(false);
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        const int nb = conf.value(confKey(QStringLiteral("vfBuffers")), 6).toInt();
+        const int nb = conf.value(confKey(QStringLiteral("viewfinderFramesInMemory")), 6).toInt();
         if (nb >= 4 && nb <= 10) env.insert(QStringLiteral("RAWFISH_VF_BUFFERS"), QString::number(nb));
         m_process->setProcessEnvironment(env);
         if (m_hwframes) m_hwframes->clearFailed();   /* each engine tries again */
-    }
-    /* hwprobe (branch zero_copy, docs/ROADMAP.md): rawfish-ir.conf hwProbe=N
-     * sends the engine's next N viewfinder buffers to be imported here
-     * without a copy (hwprobe.h); hwProbeGpuUsage=1 has them allocated for
-     * GPU sampling too. Off unless asked; read at each engine start. */
-    {
-        QSettings conf(settingsPath(), QSettings::IniFormat);
-        m_hwpFrames = qBound(0, conf.value(confKey(QStringLiteral("hwProbe")), 0).toInt(), 20);
-        m_hwpAsked = false;
-        if (m_hwpFrames > 0) {
-            if (!m_hwprobe) {
-                m_hwprobe = new HwProbe(this);
-                connect(m_hwprobe, &HwProbe::bufferArrived, this, &QQuickItem::update);
-                m_hwprobe->listen(cache + QStringLiteral("/hwprobe.sock"), cache);
-            }
-            QProcessEnvironment env = m_process->processEnvironment();
-            if (conf.value(confKey(QStringLiteral("hwProbeGpuUsage")), 0).toInt() == 1)
-                env.insert(QStringLiteral("RAWFISH_PREVIEW_GPU_USAGE"), QStringLiteral("1"));
-            m_process->setProcessEnvironment(env);
-        }
     }
     /* Inside the Sailjail sandbox /usr/bin only holds the app binary
      * (firejail --private-bin), so "rawfish-ir-cli" in the PATH does not exist
@@ -701,7 +675,7 @@ static QString confKey(const QString &key)
     if (key.contains(QLatin1Char('/'))) return key;
     for (int i = 0; k_conf_keys[i].key; ++i) {
         const conf_key_t &k = k_conf_keys[i];
-        if (!*k.section || !strcmp(k.section, "camera")) continue;   /* the top's old keys; [camera_N] named by the menu */
+        if (!strcmp(k.section, "camera")) continue;                  /* [camera_N]: named by the menu */
         if (key == QLatin1String(k.key)) return QLatin1String(k.section) + QLatin1Char('/') + key;
     }
     return key;                                   /* unknown: at the top (dropped at the next start) */
@@ -714,41 +688,73 @@ static QString confText(const QVariant &v)
     return v.type() == QVariant::StringList ? v.toStringList().join(QLatin1Char(',')) : v.toString().trimmed();
 }
 
-/* Is "group/key", or a top-level "key", one of the table's? */
+/* What `s` holds for the key `k`, whose place in the file is `full`
+ * ("section/key"; "camera_2/key"), invalid if nothing: the one rule for every
+ * file of before, a version's or a patch's. In its place first; else under its
+ * name in another section, or at the top (files before the sections); else
+ * under its former name, wherever that lies, converted (k_conf_former). A
+ * camera's keys: in its own section only. */
+static QVariant confStored(const QSettings &s, const conf_key_t &k, const QString &full)
+{
+    if (s.contains(full)) return s.value(full);
+    const bool camera = !strcmp(k.section, "camera");
+    QStringList groups;
+    if (camera) groups << full.section(QLatin1Char('/'), 0, 0);
+    else {
+        groups << QString();
+        for (const QString &g : s.childGroups()) if (!g.startsWith(QLatin1String("camera_"))) groups << g;
+    }
+    auto find = [&](const char *name) {
+        for (const QString &g : groups) {
+            const QString at = g.isEmpty() ? QString::fromLatin1(name) : g + QLatin1Char('/') + QLatin1String(name);
+            if (s.contains(at)) return s.value(at);
+        }
+        return QVariant();
+    };
+    QVariant v = find(k.key);
+    for (int i = 0; !v.isValid() && k_conf_former[i].key; ++i) {
+        if (strcmp(k_conf_former[i].key, k.key)) continue;
+        const QVariant old = find(k_conf_former[i].former);
+        char now[256];
+        if (old.isValid() && conf_former_value(k_conf_former[i].how, confText(old).toUtf8().constData(), now, sizeof now) == 0) v = QString::fromUtf8(now);
+    }
+    if (!v.isValid() && camera && !strcmp(k.key, "jpgMergeFrames")) {
+        const QVariant m = find("jpgNrMethod"), c = find("jpgFrames"), t = find("jpgTileFrames");
+        if (m.isValid() || c.isValid() || t.isValid())
+            v = QString::fromUtf8(conf_former_frames(confText(m).toUtf8().constData(), confText(c).toUtf8().constData(), confText(t).toUtf8().constData()));
+    }
+    return v;
+}
+
+/* Is "section/key" one of the table's? */
 static const conf_key_t *confKnown(const QString &full)
 {
     static const QRegularExpression cam(QStringLiteral("^camera_[0-9]+$"));
     const int slash = full.indexOf(QLatin1Char('/'));
     const QString group = slash > 0 ? full.left(slash) : QString(), key = slash > 0 ? full.mid(slash + 1) : full;
     const QByteArray k = key.toUtf8();
-    if (group.isEmpty()) return conf_find("", k.constData());
     if (cam.match(group).hasMatch()) return conf_find("camera", k.constData());
     return conf_find(group.toUtf8().constData(), k.constData());
 }
 
 /* A new rawfish-ir.conf at `path`: every key at its default, and the values
- * of `oldPath` (the user's file of before: a new version's, kept in its
- * backup folder, or this one before the sections, copied there first) for
- * the keys the table still has and that pass their check -- in their
- * section, or at the top of a file of before the sections. A key no longer
- * in the table is left out, a value no longer allowed takes the default.
- * The [camera_N] sections are carried the same way ("auto" becomes
- * "default") -- except for a new version (newVersion; 0.3.11, patch 0555):
- * there our JPG's processing of each camera (its jpg* keys in [camera_N]:
- * denoise, frames, colour NR, moire, Luma NR, sharpen; not the lens fix,
- * lensFix, kept as every other value) starts again at "default", and
- * the one-for-all JPG keys of before the sections are not carried, so that
- * the new version's defaults (its device profiles' jpg_* keys) apply; every
- * other value is carried. A new version that is CONF_RESET_VERSION also
- * puts back at their default the keys whose meaning changed in it
- * (k_conf_reset_at_version, conftable.h; patch 0657). Written to a new
- * file, then put in place. Returns a line for the log, "" on success with
- * nothing to say. */
-static QString confRebuild(const QString &path, const QString &oldPath, bool newVersion)
+ * of `oldPath` (the file of the version before, kept in its backup folder)
+ * that confStored finds and that pass their check. A key no longer in the
+ * table is left out, a value no longer allowed takes the default. The
+ * [camera_N] sections are carried the same way -- except our JPG's
+ * processing of each camera (its jpg* keys: frames, colour NR, moire, Luma
+ * NR, sharpen; not the lens fix, lensFix, kept as every other value), which
+ * starts again at "default", so that the new version's defaults (its device
+ * profiles' jpg_* keys) apply (0.3.11, patch 0555). A version that is
+ * CONF_RESET_VERSION also puts back at their default the keys whose meaning
+ * changed in it (k_conf_reset_at_version, conftable.h; patch 0657). Written
+ * to a new file, then put in place. Returns a line for the log, "" on success
+ * with nothing to say. */
+static QString confRebuild(const QString &path, const QString &oldPath)
 {
     /* the keys whose meaning changed in this version, if it is the one named */
     QStringList resetHere, resetKeys;
-    if (newVersion && QString::fromLatin1(APP_VERSION).section(QLatin1Char('-'), 0, 0) == QLatin1String(CONF_RESET_VERSION))
+    if (!oldPath.isEmpty() && QString::fromLatin1(APP_VERSION).section(QLatin1Char('-'), 0, 0) == QLatin1String(CONF_RESET_VERSION))
         for (int i = 0; k_conf_reset_at_version[i]; ++i) resetHere << QLatin1String(k_conf_reset_at_version[i]);
     static const QRegularExpression cam(QStringLiteral("^camera_[0-9]+$"));
     const QString tmp = path + QStringLiteral(".new");
@@ -761,12 +767,8 @@ static QString confRebuild(const QString &path, const QString &oldPath, bool new
         for (int i = 0; k_conf_keys[i].key; ++i) {
             const conf_key_t &k = k_conf_keys[i];
             if (!strcmp(k.section, "camera")) continue;          /* below, per camera */
-            const QString key = QLatin1String(k.key);
-            const QString full = *k.section ? QLatin1String(k.section) + QLatin1Char('/') + key : key;
-            QVariant v;
-            if (old && old->contains(full)) v = old->value(full);
-            else if (old && *k.section && old->contains(key)) v = old->value(key);   /* a file of before the sections */
-            if (newVersion && !*k.section && v.isValid()) { ++jpgBack; continue; }   /* the old one-for-all JPG keys: not carried */
+            const QString full = QLatin1String(k.section) + QLatin1Char('/') + QLatin1String(k.key);
+            const QVariant v = old ? confStored(*old, k, full) : QVariant();
             if (v.isValid() && resetHere.contains(full)) {                       /* its meaning changed: its default */
                 resetKeys << full;
                 if (k.def) s.setValue(full, QString::fromUtf8(k.def));
@@ -787,17 +789,18 @@ static QString confRebuild(const QString &path, const QString &oldPath, bool new
                     const conf_key_t &k = k_conf_keys[i];
                     if (strcmp(k.section, "camera")) continue;
                     const QString full = g + QLatin1Char('/') + QLatin1String(k.key);
-                    QString v = old->contains(full) ? confText(old->value(full)) : QString::fromUtf8(k.def);
+                    const QVariant was = confStored(*old, k, full);
+                    QString v = was.isValid() ? confText(was) : QString::fromUtf8(k.def);
                     if (v == QLatin1String("auto")) v = QStringLiteral("default");   /* the luma's word until 0.3.11-550 */
-                    /* a new version: its own JPG defaults (the jpg* keys only:
-                     * the lens fix, lensFix, is the user's choice, kept) */
-                    if (newVersion && !strncmp(k.key, "jpg", 3) && v != QLatin1String("default")) {
+                    /* its own JPG defaults (the jpg* keys only: the lens fix,
+                     * lensFix, is the user's choice, kept) */
+                    if (!strncmp(k.key, "jpg", 3) && v != QLatin1String("default")) {
                         ++jpgBack;
                         s.setValue(full, QStringLiteral("default"));
                         continue;
                     }
                     if (!conf_value_ok(k.check, v.toUtf8().constData())) { ++refused; refusedKeys << full; v = QString::fromUtf8(k.def); }
-                    else if (old->contains(full)) ++carried;   /* absent: its default, not carried */
+                    else if (was.isValid()) ++carried;   /* absent: its default, not carried */
                     s.setValue(full, v);
                 }
             }
@@ -815,68 +818,46 @@ static QString confRebuild(const QString &path, const QString &oldPath, bool new
                                           .arg(resetKeys.size()).arg(resetKeys.join(QStringLiteral(", "))) : QString());
 }
 
-/* Is the file at `path` of before the sections (0.3.11-550 and earlier): a
- * key of the table that has a section, at the top or under [General]? Read
- * as text, not through QSettings: the file is about to be replaced, and
- * QSettings must not hold a copy of it (see above). */
-static bool confBeforeSections(const QString &path)
-{
-    QFile f(path);
-    QString section;
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
-    for (const QByteArray &raw : f.readAll().split('\n')) {
-        const QByteArray line = raw.trimmed();
-        if (line.startsWith('[') && line.endsWith(']')) { section = QString::fromUtf8(line.mid(1, line.size() - 2)); continue; }
-        const int eq = line.indexOf('=');
-        if (eq <= 0 || line.startsWith(';') || (!section.isEmpty() && section != QLatin1String("General"))) continue;
-        const QString key = QString::fromUtf8(line.left(eq)).trimmed();
-        if (confKey(key) != key) return true;
-    }
-    return false;
-}
-
 /* rawfish-ir.conf whole at each start:
  *  - a new version (archiveOnNewVersion moved the old file to its backup
- *    folder): a new file, the old one's values carried (confRebuild) --
- *    but our JPG's processing per camera at "default", the new version's;
+ *    folder): a new file, the old one's values carried (confRebuild);
  *  - no file (a new install, or deleted): a new file at the defaults;
- *  - a file of before the sections: copied to a backup folder, then
- *    rebuilt from that copy, every value kept;
- *  - otherwise the keys the file lacks are added at their defaults, and the
- *    keys the table does not have (an older version's, or a key put in the
- *    wrong section) are dropped -- except the old one-for-all JPG keys at
- *    the top, which the menu carries into [camera_N] once (it needs the
- *    cameras' list, which only the engine gives). */
+ *  - otherwise each key the file lacks takes the value it had under another
+ *    name or in another section (confStored), else its default; then the keys
+ *    the table does not have go. */
 QString IndrawPreview::s_confNote;
 void IndrawPreview::writeDefaultSettings()
 {
     const QString path = settingsPath();
     if (!s_confFromBackup.isEmpty() && QFile::exists(s_confFromBackup)) {
-        s_confNote = confRebuild(path, s_confFromBackup, true);
+        s_confNote = confRebuild(path, s_confFromBackup);
         return;
     }
-    if (!QFile::exists(path)) { s_confNote = confRebuild(path, QString(), false); return; }
-    if (confBeforeSections(path)) {
-        const QString backup = QDir::homePath() + QStringLiteral("/.config/com.rawfish/rawfish-ir/backup-before-sections-")
-                             + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")) + QStringLiteral("/config");
-        const QString copy = backup + QStringLiteral("/rawfish-ir.conf");
-        if (!QDir().mkpath(backup) || !QFile::copy(path, copy)) { s_confNote = QStringLiteral("rawfish-ir.conf: could not keep a copy before sorting it into sections: left as it is"); return; }
-        s_confNote = confRebuild(path, copy, false);
-        return;
-    }
+    if (!QFile::exists(path)) { s_confNote = confRebuild(path, QString()); return; }
     QSettings s(path, QSettings::IniFormat);
     int changed = 0;
-    for (const QString &k : s.allKeys())
-        if (!confKnown(k)) { s.remove(k); ++changed; }
+    QStringList followed;                         /* the values that changed names or places, for the log */
+    auto complete = [&](const conf_key_t &k, const QString &section, bool withDefault) {
+        const QString full = section + QLatin1Char('/') + QLatin1String(k.key);
+        if (s.contains(full)) return;
+        const QVariant v = confStored(s, k, full);
+        if (v.isValid() && conf_value_ok(k.check, confText(v).toUtf8().constData())) { s.setValue(full, v); followed << full; }
+        else if (k.def && withDefault) s.setValue(full, QString::fromUtf8(k.def));
+        else return;
+        ++changed;
+    };
+    const QStringList groups = s.childGroups();
     for (int i = 0; k_conf_keys[i].key; ++i) {
         const conf_key_t &k = k_conf_keys[i];
-        if (!k.def || !*k.section || !strcmp(k.section, "camera")) continue;   /* the menu writes the cameras' */
-        const QString full = QLatin1String(k.section) + QLatin1Char('/') + QLatin1String(k.key);
-        if (s.contains(full)) continue;
-        s.setValue(full, QString::fromUtf8(k.def));
-        ++changed;
+        if (strcmp(k.section, "camera")) { complete(k, QLatin1String(k.section), true); continue; }
+        for (const QString &g : groups)
+            if (g.startsWith(QLatin1String("camera_"))) complete(k, g, false);   /* its defaults: the menu writes them */
     }
+    for (const QString &k : s.allKeys())
+        if (!confKnown(k)) { s.remove(k); ++changed; }
     if (changed) s.sync();
+    if (!followed.isEmpty()) s_confNote = QStringLiteral("rawfish-ir.conf: %1 value(s) kept under a new name or in a new section: %2")
+                                                  .arg(followed.size()).arg(followed.join(QStringLiteral(", ")));
 }
 
 /* The reset, while the interface runs: through QSettings itself (its cached
@@ -888,7 +869,7 @@ static void resetToDefaults(const QString &path)
     s.clear();
     for (int i = 0; k_conf_keys[i].key; ++i) {
         const conf_key_t &k = k_conf_keys[i];
-        if (k.def && *k.section && strcmp(k.section, "camera"))
+        if (k.def && strcmp(k.section, "camera"))
             s.setValue(QLatin1String(k.section) + QLatin1Char('/') + QLatin1String(k.key), QString::fromUtf8(k.def));
     }
     s.sync();
@@ -918,11 +899,6 @@ QVariant IndrawPreview::setting(const QString &key, const QVariant &def) const
 void IndrawPreview::setSetting(const QString &key, const QVariant &value)
 {
     QSettings(settingsPath(), QSettings::IniFormat).setValue(confKey(key), value);
-}
-/* A key taken out of rawfish-ir.conf (an old key carried into new ones). */
-void IndrawPreview::removeSetting(const QString &key)
-{
-    QSettings(settingsPath(), QSettings::IniFormat).remove(confKey(key));
 }
 
 void IndrawPreview::abortCapture()
@@ -984,7 +960,7 @@ void IndrawPreview::setViewLook(int bleach, int vignette, int grain, int soft, i
         && qFuzzyCompare(1.0 + e, 1.0 + m_viewSuper8) && qFuzzyCompare(1.0 + l, 1.0 + m_viewLeaks)
         && (super8On || e > 0) == m_viewSuper8On) return;
     /* an effect turned on (from off): a new moment of it (patch 0599),
-     * drawn at the next paint -- frozen there unless filterAnimate */
+     * drawn at the next paint -- frozen there unless filtersAnimated */
     if (g > 0 && m_viewGrain <= 0) m_grainReseed = true;
     if ((super8On || e > 0) && !m_viewSuper8On) m_s8Started = false;
     if (l > 0 && m_viewLeaks <= 0) m_lkStarted = false;
@@ -1126,7 +1102,7 @@ void IndrawPreview::setViewRolapoid(bool on, int strength)
 
 /* The filter's moving effects (grain, Super 8 film, light leaks) animated
  * in the viewfinder, or frozen on one moment (the default; [filters]
- * filterAnimate; patch 0599). GUI thread. */
+ * filtersAnimated; patch 0599). GUI thread. */
 void IndrawPreview::setViewAnimate(bool on)
 {
     if (m_viewAnimate == on) return;
@@ -1364,13 +1340,6 @@ void IndrawPreview::parseFrames()
         }
         syncVfMode();
         ++m_frameSerial;                                             /* the render thread uploads it once */
-        if (m_hwprobe) {               /* hwprobe: asked once per engine, its lines logged */
-            if (m_hwpFrames > 0 && !m_hwpAsked && m_process) {
-                m_hwpAsked = true;
-                sendCommand(QStringLiteral("hwprobe %1 %2").arg(m_hwprobe->path()).arg(m_hwpFrames));
-            }
-            for (const QString &r : m_hwprobe->takeResults()) sendCommand(QStringLiteral("# hwprobe app: ") + r);
-        }
         if (m_frameSize != QSize(int(newestW), int(newestH))) {     /* the page sizes the viewfinder from it */
             m_frameSize = QSize(int(newestW), int(newestH));
             emit frameSizeChanged();
@@ -1380,7 +1349,7 @@ void IndrawPreview::parseFrames()
     if (pos >= size) m_buffer.clear();
     else if (pos > 0) m_buffer.remove(0, pos);
     /* the overlay again: with a new frame -- zero copy: with new maps
-     * (one frame in aidsEvery; they come after their frame) */
+     * (calculateZebraPeakFps; they come after their frame) */
     if (m_hwbId ? m_aidsNew : gotFrame) buildOverlay();
     m_aidsNew = false;
 
@@ -2109,12 +2078,11 @@ void IndrawPreview::readLiveConf(bool announce)
     QSettings conf(path, QSettings::IniFormat);
     const bool zc = conf.value(confKey(QStringLiteral("viewfinderZeroCopy")), QStringLiteral("1")).toString().trimmed() != QLatin1String("0");
     const bool yuv = conf.value(confKey(QStringLiteral("viewfinderYuv")), QStringLiteral("1")).toString().trimmed() != QLatin1String("0");
-    const int secs = qBound(0, conf.value(confKey(QStringLiteral("statsLog")), 0).toInt(), 3600);
-    const int every = qBound(1, conf.value(confKey(QStringLiteral("aidsEvery")), 2).toInt(), 4);
-    const bool gpu = conf.value(confKey(QStringLiteral("aidsGpu")), QStringLiteral("1")).toString().trimmed() != QLatin1String("0");
+    const int secs = qBound(0, conf.value(confKey(QStringLiteral("statsLogEverySec")), 0).toInt(), 3600);
+    const int fps = qBound(7, conf.value(confKey(QStringLiteral("calculateZebraPeakFps")), 15).toInt(), 30);
     const int screenMin = qBound(0, conf.value(confKey(QStringLiteral("screenOnMinutes")), 5).toInt(), 60);
-    const QString now = QStringLiteral("statsLog=%1 viewfinderZeroCopy=%2 viewfinderYuv=%3 aidsEvery=%4 aidsGpu=%5 screenOnMinutes=%6")
-                            .arg(secs).arg(zc ? 1 : 0).arg(yuv ? 1 : 0).arg(every).arg(gpu ? 1 : 0).arg(screenMin);
+    const QString now = QStringLiteral("statsLogEverySec=%1 viewfinderZeroCopy=%2 viewfinderYuv=%3 calculateZebraPeakFps=%4 screenOnMinutes=%5")
+                            .arg(secs).arg(zc ? 1 : 0).arg(yuv ? 1 : 0).arg(fps).arg(screenMin);
     if (now == m_liveConf) return;     /* saved, but none of these changed */
     m_liveConf = now;
     m_zeroCopy = zc;
@@ -2126,10 +2094,9 @@ void IndrawPreview::readLiveConf(bool announce)
         m_hwframes->listen(cache + QStringLiteral("/hwframes.sock"));
     }
     m_statsSecs = secs;
-    m_aidsEvery = every;
+    m_aidsEvery = qRound(30.0 / fps);            /* one frame in 1, 2, 3 or 4 */
     m_screenOnMin = screenMin;
     updateKeepScreenOn();
-    if (m_aidsGpuPref != gpu) { m_aidsGpuPref = gpu; buildOverlay(); }
     if (!m_stats) m_stats = new ProcStats;
     if (!m_statsTimer) {
         m_statsTimer = new QTimer(this);
@@ -2253,9 +2220,8 @@ void IndrawPreview::buildOverlay()
 {
     if ((!m_zebra && !m_peaking) || !hasFrame()) { m_overlay = QImage(); m_overlayPending = false; m_aidsGpu = false; return; }
     /* zero copy: the GPU draws the aids from the maps (AidsMaterial) --
-     * but the RAW zebra, which keeps state from frame to frame, and when
-     * rawfish-ir.conf aidsGpu=0 */
-    m_aidsGpu = m_hwbId && m_aidsGpuPref && !(m_zebra && m_zebraRawShare);
+     * but the RAW zebra, which keeps state from frame to frame */
+    m_aidsGpu = m_hwbId && !(m_zebra && m_zebraRawShare);
     if (m_aidsGpu) { m_overlay = QImage(); m_overlayPending = false; update(); return; }
     if (m_overlayBusy) { m_overlayPending = true; return; }
     OverlayParams p; p.zebra = m_zebra; p.peaking = m_peaking; p.zebraLuma = m_zebraLuma; p.level = m_zebraLevel; p.edge = m_peakEdge; p.width = m_peakWidth; p.faint = m_zebraFaint;
@@ -3634,7 +3600,6 @@ static QSGGeometryNode *discNode(QSGMaterial *mat, const QRectF &sub, const QSiz
 QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 {
     FrameRoot *root = static_cast<FrameRoot *>(oldNode);
-    if (m_hwprobe) m_hwprobe->renderPending(window());   /* zero-copy probe: off screen, GL current */
     if (!hasFrame() || width() <= 0 || height() <= 0 || !window()) {
         delete root;
         return nullptr;

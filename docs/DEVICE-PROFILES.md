@@ -319,10 +319,8 @@ cause can be looked for and a shipped profile written.
   `[camera_N]`) and the value the menu's green ring marks, while the user has
   not chosen one for this camera. Each key absent, or not one of its
   values, is the app's own default (in brackets):
-  - `"jpg_method": "classic" | "tiles"` -- the frames merged whole, or by
-    tiles (classic);
-  - `"jpg_frames": 1 | 2 | 4 | 8` -- the classic merge's frames (1);
-  - `"jpg_tile_frames": 2 | 4 | 8` -- the tile merge's frames (4);
+  - `"jpg_merge_frames": 1 | 2 | 4 | 8` -- the frames merged into one photo (1:
+    no merge);
   - `"jpg_colour_nr": 0..5` -- the colour noise filter (2);
   - `"jpg_moire": 0..4` -- the false-colour filter (0);
   - `"jpg_luma_nr": 0..3` -- the luminance noise filter (0): 1..3
@@ -339,7 +337,7 @@ cause can be looked for and a shipped profile written.
   chosen for it (`lensFix=default` in its `[camera_N]`;
   `docs/LENS-DISTORTION.md`). 1 on the JP2's 18 mm.
 - `"film_animate": 0 | 1` (patch 0701): 1, the Super 8 film moves in the
-  viewfinder by default (`filterAnimate=default`; docs/FILTERS.md); 0 or
+  viewfinder by default (`filtersAnimated=default`; docs/FILTERS.md); 0 or
   absent, it is frozen on a moment. 1 on the Jolla Phone 2's three cameras.
 - `"photo_white_in_camera": 0 | 1` (patch 0677): 1, our JPG's white (the
   user's warmth and tint, below) is asked of the camera itself; 0 or
@@ -366,7 +364,7 @@ cause can be looked for and a shipped profile written.
 - `"jpg_colour_fix": "red=R1,R2,... strength=S dark=D warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
   (0.3.11, patches 0617-0629): the colour shading and vignetting fix of
   our JPG on this camera, applied while `jpgColourFix=1` in
-  `rawfish-ir.conf` (`[shooting]`, the default; the CLI's
+  `rawfish-ir.conf` (`[jpeg]`, the default; the CLI's
   `colourfix on|off`). Its words, separated by spaces:
   - `red=`: the red cast measured on our JPG of a flat grey field (R/G, %
     over the median), on rings at (i + 0.5) / n of the half-diagonal,

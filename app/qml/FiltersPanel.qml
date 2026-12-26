@@ -99,7 +99,7 @@ Item {
              : k === "100" ? qsTr("Fine (100)") : k === "400" ? qsTr("Medium (400)")
              : k === "1600" ? qsTr("Coarse (1600)") : k === "3200" ? qsTr("Very coarse (3200, pushed)") : k
     }
-    // the effects shown: [filters] filterShown (patch 0613)
+    // the effects shown: [filters] filtersShown (patch 0613)
     readonly property var effects: !menu ? allEffects
         : allEffects.filter(function (e) { return menu.filterIsShown(e.key) })
     // the chosen effect hidden: the first shown one instead
@@ -304,8 +304,8 @@ Item {
                 delegate: MouseArea {
                     id: kindArea
                     width: kinds.width; height: Theme.itemSizeExtraSmall
-                    readonly property bool chosen: fp.menu && (fp.effect === "tone" ? fp.menu.filterToner
-                                                               : fp.effect === "grain" ? fp.menu.filterGrainSize : fp.menu.filterPair) === modelData
+                    readonly property bool chosen: fp.menu && (fp.effect === "tone" ? fp.menu.filterToningColour
+                                                               : fp.effect === "grain" ? fp.menu.filterGrainSize : fp.menu.filterSplitColours) === modelData
                     property real startX: 0
                     property real startY: 0
                     property bool swiped: false

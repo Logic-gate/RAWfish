@@ -8,7 +8,7 @@
  * that starts on the handle is a swipe like any other).
  *
  * The camera page shows it until the thing has been opened once
- * (rawfish-ir.conf, [internal]: menuDiscovered, galleryDiscovered), then
+ * (rawfish-ir.conf, [viewfinder]: menuHintSeen, galleryHintSeen), then
  * never again. It replaces the menu's "peek" at the start (the menu came
  * down a quarter of the image and went back up; until patch 0569).
  */

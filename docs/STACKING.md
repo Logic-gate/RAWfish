@@ -23,7 +23,7 @@ the fractions that the per-frame blacks leave.
 ## The viewfinder of a stack
 
 A stack cannot be previewed as such. The controller previews ONE frame of
-the same exposure (ISO x time): as short as `sigmaPreviewFps` (10/s by
+the same exposure (ISO x time): as short as `stackViewfinderFps` (10/s by
 default) allows, the ISO raised to match; past the maximum ISO the frame is
 lengthened up to the 0.5 s ceiling; past that, the frame is darker than the
 photo by a known factor (the deficit), which the exposure loop multiplies

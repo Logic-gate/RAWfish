@@ -4,8 +4,8 @@
  *
  * The one place the settings are written down. The app reads it to place a
  * key in its section (confKey), to complete the file with the keys it lacks,
- * to carry the user's values into a new file (a new version, or the file of
- * before the sections) and to write rawfish-ir.conf.readme, the user's
+ * to carry the user's values into a new file or under a key's new name
+ * (k_conf_former) and to write rawfish-ir.conf.readme, the user's
  * reference, which nothing reads (conf_write_readme; rawfish-ir.conf.example
  * until 0.3.11-551). Plain C, also valid C++: the app includes it, and so
  * does a host test (check-host.sh), which checks that every default passes
@@ -44,8 +44,9 @@ static const char *const k_conf_head =
         "  (the sections, and the keys in each), without comments: look here for what\n"
         "  a key means. Its values are yours; the values here are the defaults.\n"
         "- A new install writes it with every key at its default. A new version of\n"
-        "  the app carries your values into a new file (keys it no longer has are left\n"
-        "  out, a value no longer allowed takes its default) and keeps the earlier\n"
+        "  the app carries your values into a new file (a key renamed since keeps its\n"
+        "  value, one it no longer has is left out, a value no longer allowed takes\n"
+        "  its default) and keeps the earlier\n"
         "  file in ~/.config/com.rawfish/rawfish-ir/backup-<earlier version>-<date>/;\n"
         "  only our JPG's processing of each camera ([camera_N], its jpg* keys)\n"
         "  starts again at \"default\", the new version's defaults.\n"
@@ -58,12 +59,13 @@ static const char *const k_conf_head =
         "  settings\" (the file is kept as rawfish-ir.conf.bak), or delete the file\n"
         "  with the app closed.\n"
         "\n"
-        "The sections (in this file in a reading order): [menu] the camera menu's\n"
-        "choices, [shooting] how a photo is taken, [viewfinder], [white_balance],\n"
-        "[lens_shading], [filters] the filter on our JPG, [kept] the values kept for\n"
-        "a manual start, [advanced] tests and diagnostics, [internal] the app's own\n"
-        "bookkeeping, and one [camera_N] per camera for our JPG's processing, the\n"
-        "lens fix and the white's base (see the end).\n"
+        "The sections (in this file in a reading order): [menu] the camera menu,\n"
+        "[hdr] the HDR photo's look, [shooting] how a photo is taken, [jpeg] the\n"
+        "JPEGs' processing, [viewfinder], [white_balance], [lens_shading], [filters]\n"
+        "the filters and adjustments of our JPG, [kept] the values kept for a manual\n"
+        "start, [advanced] tests and diagnostics, [internal] the app's own\n"
+        "bookkeeping, and one [camera_N] per camera: our JPG's processing, the lens\n"
+        "fix and the white's correction (see the end).\n"
         "\n"
         "Settings NOT in this file (dconf, from Settings > Apps > RAWfish-ir):\n"
         "  /apps/rawfish-ir/menu/startMode     last | simple | advanced   mode at start\n"
@@ -79,11 +81,13 @@ static const char *const k_conf_head =
  * "camera" stands for one [camera_N] per camera. */
 static const conf_section_t k_conf_sections[] = {
     { "menu",
-        "--- The camera menu's choices --------------------------------------------\n" },
+        "--- The camera menu --------------------------------------------\n" },
     { "hdr",
         "--- The HDR photo's look: read at each HDR photo, so the app can stay open ---\n" },
     { "shooting",
         "--- How a photo is taken -------------------------------------------------\n" },
+    { "jpeg",
+        "--- The JPEGs' processing, every camera alike (each camera's own: [camera_N]) ---\n" },
     { "viewfinder",
         "--- The viewfinder and its aids --------------------------------------------\n" },
     { "white_balance",
@@ -91,7 +95,7 @@ static const conf_section_t k_conf_sections[] = {
     { "lens_shading",
         "--- Lens shading (vignetting) in the DNG -------------------------------------\n" },
     { "filters",
-        "--- The filter: a look applied to our JPG (docs/FILTERS.md) -------------------\n" },
+        "--- Filters and adjustments of our JPG (docs/FILTERS.md) ---------------------\n" },
     { "kept",
         "--- Kept for \"Start in manual focus and exposure\" --------------------------\n" },
     { "advanced",
@@ -99,7 +103,7 @@ static const conf_section_t k_conf_sections[] = {
     { "internal",
         "--- The app's own bookkeeping: not to edit -------------------------------------\n" },
     { "camera",
-        "--- Per camera: our JPG's processing, the lens fix, [camera_N] --------------\n"
+        "--- [camera_N]: per camera, our JPG's processing, the lens fix, the white's correction ---\n"
         "JPG is RAWfish-ir's JPEG: the camera's image before its own noise reduction\n"
         "and sharpening (its YUV stream), processed by RAWfish-ir, then compressed.\n"
         "The menu shows these with Settings > \"JPG processing in the camera menu\".\n"
@@ -121,20 +125,71 @@ static const conf_section_t k_conf_sections[] = {
  * version carries them again. "section/key".
  * 0.3.13 (patch 0657): the warmth shift counted in % of the red/blue ratio
  * (it was steps of 5 %), the warmth and tint buttons' steps 2 %
- * and 1 % by default (fineWarmthStep 1 meant 5 %, now 1 %; fineTintStep was 5); patch
- * 0671: filterShown, whose list of before would hide the new squares; patch
- * 0701: filterAnimate, whose 0 was the default, now "default". */
+ * and 1 % by default (wbWarmthButtonStep 1 meant 5 %, now 1 %; wbTintButtonStep was 5); patch
+ * 0671: filtersShown, whose list of before would hide the new squares; patch
+ * 0701: filtersAnimated, whose 0 was the default, now "default". */
 #define CONF_RESET_VERSION "0.3.13"
 static const char *const k_conf_reset_at_version[] = {
-    "white_balance/wbShift", "white_balance/fineWarmthStep", "white_balance/fineTintStep",
-    "filters/filterShown", "filters/filterAnimate", NULL
+    "white_balance/wbWarmer", "white_balance/wbWarmthButtonStep", "white_balance/wbTintButtonStep",
+    "filters/filtersShown", "filters/filtersAnimated", NULL
+};
+
+/* The names keys had before, so that a user's values follow them (confStored,
+ * rawfish-ir-preview.cpp): a key with no value of its own takes that of its
+ * former name, converted when the numbers changed too. The one place for a
+ * rename: nothing is added to rawfish-ir.conf, and the former key goes with
+ * the others the table does not have. A key that only moved to another
+ * section needs no line here. Patch 0737.
+ * The frames merged (one key since the merge without tiles, "classic", is
+ * gone) are read by conf_former_frames, below. */
+typedef enum { CONF_AS_IS, CONF_TWEAK_TO_PERCENT, CONF_ONE_IN_N_TO_FPS } conf_convert_t;
+typedef struct { const char *key, *former; conf_convert_t how; } conf_former_t;
+static const conf_former_t k_conf_former[] = {
+    { "imageProportion", "format", CONF_AS_IS },
+    { "hdrShowInMenu", "hdrMenu", CONF_AS_IS },
+    { "hdrLightenShadows", "hdrShadows", CONF_AS_IS },
+    { "hdrDarkenHighlights", "hdrHighlights", CONF_AS_IS },
+    { "hdrKeepTexture", "hdrRelief", CONF_AS_IS },
+    { "hdrColourStrength", "hdrColour", CONF_AS_IS },
+    { "hdrWarmer", "hdrWarmth", CONF_AS_IS },
+    { "hdrMoreMagenta", "hdrTint", CONF_AS_IS },
+    { "focusWaitMaxMs", "focusScanWait", CONF_AS_IS },
+    { "vibrateShutterMs", "hapticShutter", CONF_AS_IS },
+    { "vibrateTypeChangeMs", "hapticType", CONF_AS_IS },
+    { "halJpegNoiseReduction", "halJpegNoise", CONF_AS_IS },
+    { "peakingStrength", "peakTweak", CONF_TWEAK_TO_PERCENT },   /* -30, 0, 30: negative was more */
+    { "zebraStrength", "zebraTweak", CONF_TWEAK_TO_PERCENT },
+    { "viewfinderNoiseReduction", "viewfinderNoise", CONF_AS_IS },
+    { "stackViewfinderFps", "sigmaPreviewFps", CONF_AS_IS },
+    { "menuHintSeen", "menuDiscovered", CONF_AS_IS },
+    { "filtersHintSeen", "filtersDiscovered", CONF_AS_IS },
+    { "galleryHintSeen", "galleryDiscovered", CONF_AS_IS },
+    { "wbWarmer", "wbShift", CONF_AS_IS },
+    { "wbMoreMagenta", "tint", CONF_AS_IS },
+    { "wbWarmthButtonStep", "fineWarmthStep", CONF_AS_IS },
+    { "wbTintButtonStep", "fineTintStep", CONF_AS_IS },
+    { "filterHazeRemoval", "filterHaze", CONF_AS_IS },
+    { "filtersShown", "filterShown", CONF_AS_IS },
+    { "filtersAnimated", "filterAnimate", CONF_AS_IS },
+    { "filterToning", "filterTone", CONF_AS_IS },
+    { "filterToningColour", "filterToner", CONF_AS_IS },
+    { "filterSplitToning", "filterSplit", CONF_AS_IS },
+    { "filterSplitColours", "filterPair", CONF_AS_IS },
+    { "detailedLog", "logChecks", CONF_AS_IS },
+    { "calculateZebraPeakFps", "aidsEvery", CONF_ONE_IN_N_TO_FPS },   /* one frame in 1..4, of 30 a second */
+    { "statsLogEverySec", "statsLog", CONF_AS_IS },
+    { "viewfinderFramesInMemory", "vfBuffers", CONF_AS_IS },
+    { "lastModeAdvanced", "advanced", CONF_AS_IS },
+    { "whiteBaseWarmer", "whiteBaseWarmth", CONF_AS_IS },
+    { "whiteBaseMoreMagenta", "whiteBaseTint", CONF_AS_IS },
+    { NULL, NULL, CONF_AS_IS }
 };
 
 static const conf_key_t k_conf_keys[] = {
     /* [menu] */
     { "menu", "timerSec", "0", "list:0,3,10",
         "Self-timer before a shot, seconds.            values: 0, 3, 10        default 0\n" },
-    { "menu", "format", "", "list:,4:3,16:9",
+    { "menu", "imageProportion", "", "list:,4:3,16:9",
         "Image proportion of the JPEG (\"\" = the sensor's own, 4:3 on most phones).\n"
         "                                              values: \"\", 4:3, 16:9   default \"\"\n" },
     { "menu", "captureSize", "", "re:^([1-9][0-9]{2,4}x[1-9][0-9]{2,4})?$",
@@ -145,11 +200,6 @@ static const conf_key_t k_conf_keys[] = {
     { "menu", "jpegQuality", "95", "list:20,40,60,80,90,95,100",
         "JPEG quality (JPG and HAL JPG).\n"
         "                                values: 20, 40, 60, 80, 90, 95, 100   default 95\n" },
-    { "menu", "awbMode", "1", "range:1..8",
-        "White-balance preset: 1 auto, 2 incandescent, 3 fluorescent, 4 warm fluorescent,\n"
-        "5 daylight, 6 cloudy, 7 twilight, 8 shade (only those the camera lists).\n"
-        "Back to 1 (auto) at each start of the app.\n"
-        "                                              range 1..8              default 1\n" },
     /* "0" is 0x3's name until 0.3.11-551, still read (as 0x3) */
     { "menu", "bracket", "off", "list:off,0x3,0x5,0x7,1,2,3,0",
         "Bracketing: off; 0x3, 0x5, 0x7 = three, five or seven shots at the same\n"
@@ -164,58 +214,55 @@ static const conf_key_t k_conf_keys[] = {
     { "menu", "sceneMode", "0", "range:0..18",
         "Scene mode (Camera2 number; 0 off). Used only when the scenes are shown.\n"
         "                                              range 0..18             default 0\n" },
-    { "menu", "advanced", "0", "list:0,1",
-        "Mode last used (simple 0, advanced 1); read when \"Mode at start\" is \"last\".\n"
-        "A new install opens in simple mode.\n"
-        "                                              values: 0, 1            default 0\n" },
-    { "menu", "hdrMenu", "1", "list:0,1",
+    { "menu", "hdrShowInMenu", "1", "list:0,1",
         "The camera menu's HDR column, on the cameras with RAW; 0 hides it.\n"
         "Read at the start of the app.                 values: 0, 1            default 1\n" },
     /* [hdr] */
-    { "hdr", "hdrShadows", "50", "range:0..100",
+    { "hdr", "hdrLightenShadows", "50", "range:0..100",
         "How far the dark parts are lightened; 0: not, a dark room stays dark. The more\n"
         "contrast in the scene, the more it does.      range 0..100            default 50\n" },
-    { "hdr", "hdrHighlights", "100", "range:0..100",
+    { "hdr", "hdrDarkenHighlights", "100", "range:0..100",
         "How far the light parts (a window, the sky) are darkened; 0: as on an\n"
         "ordinary photo.                               range 0..100            default 100\n" },
-    { "hdr", "hdrRelief", "50", "range:0..100",
+    { "hdr", "hdrKeepTexture", "50", "range:0..100",
         "0: each pixel by its own light alone, the picture is even but flat. More:\n"
         "small contrasts (folds, bark, a skirting board) are kept; near 100, soft\n"
         "light or dark edges can show around things.   range 0..100            default 50\n" },
     { "hdr", "hdrContrast", "15", "range:0..100",
         "Contrast: darker darks, lighter lights.       range 0..100            default 15\n" },
-    { "hdr", "hdrColour", "30", "range:0..100",
+    { "hdr", "hdrColourStrength", "30", "range:0..100",
         "Colours: 30 as the camera's, 0 paler, 100 much stronger.\n"
         "                                              range 0..100            default 30\n" },
-    { "hdr", "hdrWarmth", "0", "range:-50..50",
+    { "hdr", "hdrWarmer", "0", "range:-50..50",
         "Warmer (+) or colder (-) than your other photos, on every camera; the DNG's\n"
         "white too. In % of red against blue.          range -50..50           default 0\n" },
-    { "hdr", "hdrTint", "0", "range:-50..50",
+    { "hdr", "hdrMoreMagenta", "0", "range:-50..50",
         "More magenta (+) or greener (-), likewise.    range -50..50           default 0\n" },
     /* [shooting] */
-    { "shooting", "focusScanWait", "1000", "range:0..3000",
+    { "shooting", "focusWaitMaxMs", "1000", "range:0..3000",
         "Continuous autofocus caught searching at the release (after a reframing):\n"
         "the photo waits for the search to end, at most this long, then is taken\n"
         "anyway. A lens already settled costs nothing. In milliseconds; 0 = never\n"
         "wait. The JP2's searches take 0.4 to 0.95 s.\n"
         "                                              values: 0 .. 3000      default 1000\n" },
-    { "shooting", "hapticShutter", "40", "range:0..200",
+    { "shooting", "vibrateShutterMs", "40", "range:0..200",
         "Vibration at the release (the press, or the end of the timer), in\n"
         "milliseconds; 0 = none.                       values: 0 .. 200       default 40\n" },
-    { "shooting", "hapticType", "20", "range:0..100",
+    { "shooting", "vibrateTypeChangeMs", "20", "range:0..100",
         "Vibration at a change of TYPE, in milliseconds; 0 = none. Below about\n"
         "15 ms the JP2's vibration motor does not move at all.\n"
         "                                              values: 0 .. 100       default 20\n" },
-    { "shooting", "halJpegNoise", "auto", "list:auto,default,off,fast,hq,minimal",
+    /* [jpeg] */
+    { "jpeg", "halJpegNoiseReduction", "auto", "list:auto,default,off,fast,hq,minimal",
         "Stacks, brackets and bursts use the HAL JPEG and its settings below. On a\n"
         "phone whose session cannot hold the YUV stream (exclusive streams), JPG is\n"
         "the HAL JPEG.\n"
         "The HAL JPEG's noise reduction.               values: auto, default, off, fast, hq, minimal   default auto\n"
         "auto: hq where the session cannot hold RAWfish-ir's YUV stream (a device\n"
         "profile's \"streams\": \"exclusive\"), whose JPG is the camera's JPEG; off elsewhere.\n" },
-    { "shooting", "halJpegSharpen", "hq", "list:default,off,fast,hq",
+    { "jpeg", "halJpegSharpen", "hq", "list:default,off,fast,hq",
         "The HAL JPEG's sharpening.                    values: default, off, fast, hq            default hq\n" },
-    { "shooting", "jpgColourFix", "1", "list:0,1",
+    { "jpeg", "jpgColourFix", "1", "list:0,1",
         "The colour shading and vignetting fix of our JPG, where the camera's\n"
         "device profile has one (docs/DEVICE-PROFILES.md, jpg_colour_fix). On the\n"
         "Jolla Phone 2's 26 mm: half its red centre removed, half the vignetting\n"
@@ -225,10 +272,6 @@ static const conf_key_t k_conf_keys[] = {
         "camera's JPEG is not changed; the DNG has its own lens shading\n"
         "([lens_shading]).\n"
         "                                              values: 0, 1            default 1\n" },
-    { "shooting", "frameLatencyMs", "200", "range:0..5000",
-        "Measured by the app after each stack (time the camera adds between\n"
-        "sub-frames); used for the time estimate under the wheel. Leave it.\n"
-        "                                              range 0..5000 ms        default 200\n" },
     /* [viewfinder] */
     { "viewfinder", "zebraJpegMode", "luma", "list:luma,channel",
         "The zebra in JPG: luma = a pixel is striped when it comes out white (its\n"
@@ -236,22 +279,23 @@ static const conf_key_t k_conf_keys[] = {
         "(a blue sky or a red folder then stripe long before they look burnt). In\n"
         "RAW this key is not used: the zebra stripes what the RAW meter finds\n"
         "clipped in the sensor data (its share, on the viewfinder's brightest\n"
-        "pixels; zebraTweak shifts it): full stripes where two or three colour\n"
+        "pixels; zebraStrength scales it): full stripes where two or three colour\n"
         "channels are lost, light (white only) where one alone is -- mostly the\n"
         "green, which a RAW developer rebuilds from the two others.\n"
         "                                              values: luma, channel   default luma\n" },
-    { "viewfinder", "peakTweak", "0", "list:-30,0,30",
-        "A change in % applied to the device's own thresholds (override-hal.json:\n"
-        "peak_edge, zebra_jpeg, zebra_raw). Negative = more peaking / zebra appears\n"
-        "earlier; positive = less / later. In raw the zebra is the RAW's measured\n"
-        "clipping: the tweak scales the striped share.  values: -30, 0, 30      default 0\n" },
-    { "viewfinder", "zebraTweak", "0", "list:-30,0,30",
-        "" },
-    { "viewfinder", "viewfinderNoise", "hq", "list:default,off,fast,hq,minimal",
+    { "viewfinder", "peakingStrength", "100", "range:50..150",
+        "How readily the focus peaking shows, in %: 100 = the device's own threshold\n"
+        "(override-hal.json: peak_edge), 130 = more edges, 70 = fewer.\n"
+        "                                              range 50..150           default 100\n" },
+    { "viewfinder", "zebraStrength", "100", "range:50..150",
+        "How early the zebra shows, in %: 100 = the device's own threshold\n"
+        "(override-hal.json: zebra_jpeg, zebra_raw), 130 = earlier, 70 = later. In\n"
+        "RAW it scales the share striped.              range 50..150           default 100\n" },
+    { "viewfinder", "viewfinderNoiseReduction", "hq", "list:default,off,fast,hq,minimal",
         "The viewfinder's noise reduction (the HAL's).  values: default, off, fast, hq, minimal   default hq\n" },
     { "viewfinder", "viewfinderSharpen", "hq", "list:default,off,fast,hq",
         "The viewfinder's sharpening (the HAL's).      values: default, off, fast, hq            default hq\n" },
-    { "viewfinder", "sigmaPreviewFps", "10", "range:1..30",
+    { "viewfinder", "stackViewfinderFps", "10", "range:1..30",
         "Target frame rate of the Σ viewfinder: one frame of the stack's exposure, as\n"
         "short as this allows, the ISO raised to match (slower when the maximum ISO\n"
         "is reached). Also the viewfinder's rate for a manual speed of 1/4 s or 1/2 s,\n"
@@ -260,20 +304,35 @@ static const conf_key_t k_conf_keys[] = {
         "screenOnMinutes: the display kept on while the viewfinder runs, up to N\n"
         "minutes after the last touch; 0 = the system's own delay. Applied when\n"
         "this file is saved.                         values: 0 to 60   default 5\n" },
+    { "viewfinder", "menuHintSeen", "0", "list:0,1",
+        "The menu's swipe handle: an arrow at the top of the image, \"swipe\" and\n"
+        "\"menu\" in turn, shown until the menu has been opened once (then 1).\n"
+        "0 shows the handle again.\n"
+        "                                              values: 0, 1            default 0\n" },
+    { "viewfinder", "filtersHintSeen", "0", "list:0,1",
+        "The filters' panel's swipe handle: an arrow at the right of the image,\n"
+        "\"swipe\" and \"filters\" in turn, shown until the panel has been opened\n"
+        "once (then 1). 0 shows the handle again.\n"
+        "                                              values: 0, 1            default 0\n" },
+    { "viewfinder", "galleryHintSeen", "0", "list:0,1",
+        "The gallery's swipe handle: an arrow at the left of the image, \"swipe\"\n"
+        "and \"gallery\" in turn, shown until the gallery has been reached once\n"
+        "(then 1). 0 shows the handle again.\n"
+        "                                              values: 0, 1            default 0\n" },
     /* [white_balance] */
-    { "white_balance", "wbShift", "0", "range:-600..600",
+    { "white_balance", "wbWarmer", "0", "range:-600..600",
         "Warmth shift from the white in force, % on the red/blue ratio (+ warmer;\n"
         "-S undoes +S).                                range -600..600         default 0\n" },
-    { "white_balance", "tint", "0", "range:-300..300",
+    { "white_balance", "wbMoreMagenta", "0", "range:-300..300",
         "Tint shift, % of green (- greener, + magenta). range -300..300        default 0\n" },
     { "white_balance", "wbFixed", "", "re:^([0-9]+(\\.[0-9]+)?(,[0-9]+(\\.[0-9]+)?){3})?$",
         "A white measured on a neutral object (the 2 s press on a readout): gains\n"
         "\"R,Ge,Go,B\"; \"\" = none. At start it is kept unless the countdown\n"
         "\"Tap to cancel the previous white balance\" is tapped.\n"
         "                                              e.g. 1.8868,1,1,1.4961  default \"\"\n" },
-    { "white_balance", "fineWarmthStep", "2", "range:1..10",
+    { "white_balance", "wbWarmthButtonStep", "2", "range:1..10",
         "Size of one press of the warmth button, in % of red/blue. range 1..10 default 2\n" },
-    { "white_balance", "fineTintStep", "1", "range:1..25",
+    { "white_balance", "wbTintButtonStep", "1", "range:1..25",
         "Size of one press of the tint button, in % of green.    range 1..25  default 1\n" },
     /* [lens_shading] */
     { "lens_shading", "shadingPivot", "50", "range:0..100",
@@ -290,7 +349,7 @@ static const conf_key_t k_conf_keys[] = {
         "The largest gain allowed (more amplifies the corners' noise).\n"
         "                                              range 1..8              default 5\n" },
     /* [filters] */
-    { "filters", "filterHaze", "0", "range:0..100",
+    { "filters", "filterHazeRemoval", "0", "range:0..100",
         "Haze removal of our JPG, 0 off .. 100 full (the viewfinder's is approximate).\n"
         "                                              range 0..100            default 0\n" },
     { "filters", "filterContrast", "0", "range:-100..100",
@@ -337,33 +396,33 @@ static const conf_key_t k_conf_keys[] = {
         "getting into an old camera; in the viewfinder a new moment held at each\n"
         "turning on, the photo as the viewfinder. 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
-    { "filters", "filterShown", "contrast,saturation,vibrance,grain,bleach,vignette,soft,haze,rolapoid,tone,split,super8,leaks",
-        "re:^((contrast|saturation|vibrance|grain|bleach|vignette|soft|haze|rolapoid|tone|split|super8|leaks)(,(contrast|saturation|vibrance|grain|bleach|vignette|soft|haze|rolapoid|tone|split|super8|leaks))*)?$",
+    { "filters", "filtersShown", "contrast,saturation,vibrance,grain,bleach,vignette,soft,haze,rolapoid,tone,split,super8,leaks",
+        "re:^([a-z0-9]+(,[a-z0-9]+)*)?$",
         "The filter's effects shown in the panel, by key, comma-separated:\n"
         "contrast, saturation, vibrance, grain, bleach, vignette, soft, haze,\n"
         "rolapoid, tone, split, super8, leaks. One left out is not shown and\n"
-        "stays off; read at the app's start.\n"
+        "stays off, a word it does not know is ignored; read at the app's start.\n"
         "                                              e.g. contrast,grain     default all\n" },
-    { "filters", "filterAnimate", "default", "list:default,0,1",
+    { "filters", "filtersAnimated", "default", "list:default,0,1",
         "The filter's moving effects in the viewfinder (grain, Super 8 film, light\n"
         "leaks): 0 frozen, each on the moment drawn when it was turned on (a new\n"
         "one at every turning on); 1 animated, a new frame at every camera frame;\n"
         "default: frozen, but on the Jolla Phone 2 animated while the Super 8 film\n"
         "is on. The photo shows what the viewfinder shows.\n"
         "                                              values: default, 0, 1   default: default\n" },
-    { "filters", "filterTone", "0", "range:0..100",
+    { "filters", "filterToning", "0", "range:0..100",
         "The filter's toning: the picture in black and white, toned with the toner\n"
-        "of filterToner. 0 off .. 100 full.\n"
+        "of filterToningColour. 0 off .. 100 full.\n"
         "                                              range 0..100            default 0\n" },
-    { "filters", "filterToner", "sepia", "list:sepia,selenium,blue,copper,green,platinum",
+    { "filters", "filterToningColour", "sepia", "list:sepia,selenium,blue,copper,green,platinum",
         "The toning's toner: sepia (the brown of an old print), selenium (a cool\n"
         "purple-brown), blue (cyanotype), copper (red-brown), green, platinum (a\n"
         "warm, faint neutral).                         e.g. blue               default sepia\n" },
-    { "filters", "filterSplit", "0", "range:0..100",
+    { "filters", "filterSplitToning", "0", "range:0..100",
         "The filter's split toning: the picture kept in colour, its shadows pushed\n"
-        "towards one hue and its light parts towards another (filterPair), right\n"
+        "towards one hue and its light parts towards another (filterSplitColours), right\n"
         "after the toning. 0 off .. 100 full.          range 0..100            default 0\n" },
-    { "filters", "filterPair", "teal-orange", "list:teal-orange,blue-yellow,purple-gold,green-magenta",
+    { "filters", "filterSplitColours", "teal-orange", "list:teal-orange,blue-yellow,purple-gold,green-magenta",
         "The split toning's hues, shadows-lights.      e.g. blue-yellow        default teal-orange\n" },
     /* [kept] */
     { "kept", "lastFocusD", NULL, "range:0..100",
@@ -375,7 +434,7 @@ static const conf_key_t k_conf_keys[] = {
     { "kept", "lastShutterNs", NULL, "range:1..100000000000",
         "" },
     /* [advanced] */
-    { "advanced", "logChecks", "false", "list:false,true",
+    { "advanced", "detailedLog", "false", "list:false,true",
         "Checks in the log: each photo's report then carries the histogram the app\n"
         "showed (viewfinder, or RAW meter) and the photo's own, for histo-check.py.\n"
         "About 2 KB of log per photo; off for everyday use. Our JPG photos then\n"
@@ -392,16 +451,6 @@ static const conf_key_t k_conf_keys[] = {
         "WIDTHxHEIGHT the camera lists, which sets the photo's size to that size\n"
         "on EVERY camera (a 1280x960 stream makes 1.2 MP photos). A test key.\n"
         "                                              values: jpeg, max, WxH  default jpeg\n" },
-    { "advanced", "jpgYuvFromLargestStream", "1", "list:0,1",
-        "JPG, with jpgYuvStream=jpeg: where the camera lists no YUV stream that is a\n"
-        "whole multiple of the photo's size (the JP2's selfie camera: its 3264x2448\n"
-        "photo, and an in-between stream makes its viewfinder lag), take the camera's\n"
-        "LARGEST stream and average it down by 2 or 4, when it is that many times the\n"
-        "photo's size within 2 % (3280x2464 photos from its 6560x4928 stream). On the\n"
-        "JP2 that is the selfie camera's 3264x2448 alone, of every size of the three\n"
-        "cameras. Tried on the phone (14 Nov 2026): the selfie's viewfinder no longer\n"
-        "lags. 0 = as before (the in-between stream).\n"
-        "                                              values: 0, 1            default 1\n" },
     { "advanced", "viewfinderYuv", "1", "list:0,1",
         "viewfinderYuv: how the viewfinder's frames come from the engine. 1: as YUV\n"
         "(I420), turned into colour by the phone's GPU -- half the bytes through the\n"
@@ -416,67 +465,39 @@ static const conf_key_t k_conf_keys[] = {
         "2x2 pixels, worked out by the engine). Falls back to viewfinderYuv by\n"
         "itself if anything fails (the log says \"# zero copy: ...\"). 0: off.\n"
         "Applied when this file is saved.            values: 0, 1      default 1\n" },
-    { "advanced", "aidsEvery", "2", "range:1..4",
-        "aidsEvery: with zero copy, the zebra and the peaking are worked out by the\n"
-        "engine on one frame in N (the viewfinder itself keeps every frame): 1 =\n"
-        "every frame (30 a second), 2 = 15, 3 = 10, 4 = 7.5 -- less CPU and battery,\n"
-        "the aids lag the picture a little when the phone moves. Applied when this\n"
-        "file is saved.                              values: 1 to 4    default 2\n" },
-    { "advanced", "aidsGpu", "1", "list:0,1",
-        "aidsGpu: with zero copy, the zebra and the peaking drawn by the GPU from\n"
-        "the engine's values (1), or as an image the app builds each time (0: to\n"
-        "compare; the RAW zebra is always the latter). Applied when this file is\n"
-        "saved.                                      values: 0, 1      default 1\n" },
-    { "advanced", "statsLog", "0", "range:0..3600",
-        "statsLog: every N seconds, a \"# stats\" line in the log: the viewfinder's\n"
+    { "advanced", "calculateZebraPeakFps", "15", "list:30,15,10,7",
+        "How many times a second the zebra and the peaking are worked out (with\n"
+        "viewfinderZeroCopy; the viewfinder itself keeps every frame). Fewer: less CPU\n"
+        "and battery, the stripes and edges lag the picture a little when the phone\n"
+        "moves. Applied when this file is saved.\n"
+        "                                              values: 30, 15, 10, 7   default 15\n" },
+    { "advanced", "statsLogEverySec", "0", "range:0..3600",
+        "statsLogEverySec: every N seconds, a \"# stats\" line in the log: the viewfinder's\n"
         "mode and fps, CPU (100% = one core, as top), RSS, peak RSS and threads of\n"
         "the app and the engine, the system's CPU, the battery (current, voltage,\n"
         "charge, charging or not; unplug the phone to compare consumption). The\n"
         "first line after an engine starts has no engine CPU yet (\"-\").\n"
-        "statsLog, viewfinderZeroCopy and viewfinderYuv apply as soon as this file\n"
+        "statsLogEverySec, viewfinderZeroCopy and viewfinderYuv apply as soon as this file\n"
         "is saved (\"# conf changed: ...\" in the log).\n"
         "                                            values: 0 (off) to 3600  default 0\n" },
-    { "advanced", "vfBuffers", "6", "range:4..10",
-        "vfBuffers: the camera buffers the viewfinder rotates through (the app may\n"
-        "hold all but two). More smooth out a late frame, each costs one frame of\n"
+    { "advanced", "viewfinderFramesInMemory", "6", "range:4..10",
+        "The viewfinder's frames kept in memory, used in turn (the app may hold all\n"
+        "but two). More smooth out a late frame, each costs one frame of\n"
         "memory (1.8 MB at 1280x960). Read when an engine starts.\n"
         "                                            values: 4 to 10   default 6\n" },
-    { "advanced", "hwProbe", "0", "range:0..20",
-        "hwProbe (branch zero_copy, a test): the engine sends its next N viewfinder\n"
-        "buffers to the app to be imported without a copy (eglHybrisCreateRemoteBuffer);\n"
-        "the log says what worked, a picture that came through is saved beside it\n"
-        "(hwprobe-*.png). The viewfinder is unchanged. Read when an engine starts.\n"
-        "                                              values: 0 (off) to 20   default 0\n" },
-    { "advanced", "hwProbeGpuUsage", "0", "list:0,1",
-        "hwProbeGpuUsage: with hwProbe, the viewfinder's buffers allocated for GPU\n"
-        "sampling too (AImageReader_newWithUsage).    values: 0, 1            default 0\n" },
     /* [internal] */
-    { "internal", "sizeDefaultApplied", "0", "list:0,1",
-        "1 once the 12.5 MP default (0.3.1) has been applied over a size stored by\n"
-        "an earlier version's default.\n" },
     { "internal", "knownCameras", "", "any",
         "The camera ids and their sides (back, front), as the last session listed\n"
         "them, for the camera button when no session has opened yet (rewritten at\n"
         "each start).\n" },
     { "internal", "knownFacing", "", "any",
         "" },
-    { "internal", "menuDiscovered", "0", "list:0,1",
-        "The menu's swipe handle: an arrow at the top of the image, \"swipe\" and\n"
-        "\"menu\" in turn, shown until the menu has been opened once (then 1).\n"
-        "0 shows the handle again.\n"
-        "                                              values: 0, 1            default 0\n" },
-    { "internal", "filtersDiscovered", "0", "list:0,1",
-        "The filters' panel's swipe handle: an arrow at the right of the image,\n"
-        "\"swipe\" and \"filters\" in turn, shown until the panel has been opened\n"
-        "once (then 1). 0 shows the handle again.\n"
-        "                                              values: 0, 1            default 0\n" },
-    { "internal", "galleryDiscovered", "0", "list:0,1",
-        "The gallery's swipe handle: an arrow at the left of the image, \"swipe\"\n"
-        "and \"gallery\" in turn, shown until the gallery has been reached once\n"
-        "(then 1). 0 shows the handle again.\n"
-        "                                              values: 0, 1            default 0\n" },
     { "internal", "captureSizeMap", NULL, "any",
         "Each camera's JPEG size, as last chosen on it (JSON, written by the app).\n" },
+    { "internal", "lastModeAdvanced", "0", "list:0,1",
+        "Mode last used (simple 0, advanced 1); read when \"Mode at start\" is \"last\".\n"
+        "A new install opens in simple mode.\n"
+        "                                              values: 0, 1            default 0\n" },
     { "internal", "levelRoll0", NULL, "any",
         "The level's zero, recorded by holding \"level\" with the phone upright\n"
         "(degrees; empty or absent = the sensor's own zero).\n" },
@@ -488,15 +509,10 @@ static const conf_key_t k_conf_keys[] = {
     { "white_balance", "wbOffset", NULL, "any",
         "A measured white carried to another camera (written by the app).\n" },
     /* [camera_N]: our JPG's processing, one section per camera */
-    { "camera", "jpgNrMethod", "default", "list:default,classic,tiles",
-        "The merge: classic (each frame shifted whole onto the sharpest) or tiles\n"
-        "(each part of a frame aligned on its own: for hand-held shots and things\n"
-        "that move a little).                         values: default, classic, tiles   app's default classic\n" },
-    { "camera", "jpgFrames", "default", "list:default,1,2,4,8",
-        "The classic merge's frames: less grain, no texture lost, a little more time.\n"
+    { "camera", "jpgMergeFrames", "default", "list:default,1,2,4,8",
+        "Frames merged into one photo, each part of a frame aligned on its own: less\n"
+        "grain, no texture lost, a little more time; 1 = no merge.\n"
         "                                              values: default, 1, 2, 4, 8       app's default 1\n" },
-    { "camera", "jpgTileFrames", "default", "list:default,2,4,8",
-        "The tile merge's frames.                      values: default, 2, 4, 8          app's default 4\n" },
     { "camera", "jpgNoiseColourFilter", "default", "list:default,0,1,2,3,4,5",
         "Colour noise filter: 0 off, 1..5 = 1, 2, 3, 5, 8 times the measured noise\n"
         "(4 and 5 deliberately too much).             values: default, 0..5             app's default 2\n" },
@@ -519,25 +535,14 @@ static const conf_key_t k_conf_keys[] = {
         "straight); DNGs are never touched. A camera without a profile is not\n"
         "corrected. A new version keeps it.\n"
         "                     values: default, 0, 1   default: the device profile's (1 on the JP2's 18 mm), else 0\n" },
-    { "camera", "whiteBaseWarmth", "0", "range:-50..50",
+    { "camera", "whiteBaseWarmer", "0", "range:-50..50",
         "The camera's white at 0 on the Settings page's warmth slider, in % of the\n"
         "red/blue ratio (+ warmer): added to the slider, not shown there. For a\n"
         "camera whose own white you find off. The two together are kept within\n"
         "-50..50. A new version keeps it.              range -50..50           default 0\n" },
-    { "camera", "whiteBaseTint", "0", "range:-50..50",
+    { "camera", "whiteBaseMoreMagenta", "0", "range:-50..50",
         "The same for the tint slider, in % of green (+ magenta).\n"
         "                                              range -50..50           default 0\n" },
-    /* The one-for-all JPG keys of before 0.3.11-551, at the top of the file:
-     * carried as they are into a new file, until the menu has given each
-     * camera its own (SettingsMenu jpgEnsureKeys) and removed them. Not in
-     * the example. */
-    { "", "jpgNrMethod", NULL, "list:classic,tiles", "" },
-    { "", "jpgFrames", NULL, "list:1,2,4,8", "" },
-    { "", "jpgTileFrames", NULL, "list:2,4,8", "" },
-    { "", "jpgNoiseColourFilter", NULL, "list:0,1,2,3,4,5", "" },
-    { "", "jpgMoireFilter", NULL, "list:0,1,2,3,4", "" },
-    { "", "jpgLumaNoiseFilter", NULL, "list:auto,0,1,2,3", "" },
-    { "", "jpgSharpen", NULL, "list:0,1,2,3,4,5", "" },
     { NULL, NULL, NULL, NULL, NULL }
 };
 
@@ -588,6 +593,37 @@ static inline const conf_key_t *conf_find(const char *section, const char *key)
     for (i = 0; k_conf_keys[i].key; ++i)
         if (!strcmp(k_conf_keys[i].section, section) && !strcmp(k_conf_keys[i].key, key)) return &k_conf_keys[i];
     return NULL;
+}
+
+/* A value written under a key's former name, as the key takes it now, into
+ * out (n bytes); 0, or -1 when it is not a value of before. */
+static inline int conf_former_value(conf_convert_t how, const char *v, char *out, size_t n)
+{
+    static const int fps[] = { 30, 15, 10, 7 };
+    char *end;
+    long x;
+    if (how == CONF_AS_IS) return snprintf(out, n, "%s", v) < (int)n ? 0 : -1;
+    x = strtol(v, &end, 10);
+    if (end == v || *end) return -1;
+    if (how == CONF_TWEAK_TO_PERCENT) x = 100 - x;
+    else if (x >= 1 && x <= 4) x = fps[x - 1];
+    else return -1;
+    snprintf(out, n, "%ld", x);
+    return 0;
+}
+
+/* The frames merged, from the three keys of before in a [camera_N] ("" when
+ * absent): the merge's method and the frames of each. The menu wrote
+ * "default" for a camera's default, so a method named is the other one, and
+ * its frames at "default" were the app's (1 classic, 4 tiles). With the
+ * method at "default", which one it was is the device profile's: the frames
+ * the user chose, if any. */
+static inline const char *conf_former_frames(const char *method, const char *classic, const char *tiles)
+{
+    const int c = *classic && strcmp(classic, "default"), t = *tiles && strcmp(tiles, "default");
+    if (!strcmp(method, "classic")) return c ? classic : "1";
+    if (!strcmp(method, "tiles")) return t ? tiles : "4";
+    return t ? tiles : c ? classic : "default";
 }
 
 /* Writes rawfish-ir.conf.readme (the user's reference) from the table, as

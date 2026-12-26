@@ -252,8 +252,8 @@ class IndrawPreview : public QQuickItem
      * share of the viewfinder's brightest pixels is striped. zebraLevel and
      * zebraLuma then do not apply. Nothing is striped until a first measure. */
     Q_PROPERTY(bool zebraRawShare READ zebraRawShare WRITE setZebraRawShare NOTIFY aidsChanged)
-    /* The RAW zebra's share times this (rawfish-ir.conf zebraTweak: +30 %
-     * = 0.7, a third less striped; -30 % = 1.3). */
+    /* The RAW zebra's share times this (rawfish-ir.conf zebraStrength: 130 %
+     * = 1.3, a third more striped). */
     /* Faint stripes, dark ones only (HDR; patch 0731). */
     Q_PROPERTY(bool zebraFaint READ zebraFaint WRITE setZebraFaint NOTIFY aidsChanged)
     Q_PROPERTY(qreal zebraShareScale READ zebraShareScale WRITE setZebraShareScale NOTIFY aidsChanged)
@@ -371,7 +371,7 @@ public:
     Q_INVOKABLE void restart();
     /* One "# stats ..." line in the engine's log now: CPU, memory and threads
      * of the app and the engine, the system's CPU, the battery (procstats.h).
-     * rawfish-ir.conf statsLog=N writes one every N seconds. */
+     * rawfish-ir.conf statsLogEverySec=N writes one every N seconds. */
     Q_INVOKABLE void logStats();
     /* Asks the engine to stop a running stack at its next sub-frame (SIGUSR1):
      * it writes what it accumulated, labelled with the exposure reached. */
@@ -398,7 +398,6 @@ public:
      * .cpp), or "section/key" (the per-camera [camera_N] keys). */
     Q_INVOKABLE QVariant setting(const QString &key, const QVariant &def) const;
     Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);
-    Q_INVOKABLE void removeSetting(const QString &key);
     /* rawfish-ir.conf back to the defaults: the file is first copied to
      * rawfish-ir.conf.bak (a previous .bak replaced), so nothing is lost,
      * then every key is set to the example's default. Returns the backup's
@@ -435,7 +434,7 @@ public:
     /* The film grain's size, "100" .. "3200" (grain.h; patch 0611). */
     Q_INVOKABLE void setViewGrainSize(const QString &size);
     /* The moving effects (grain, Super 8, leaks) animated, or frozen on the
-     * moment drawn when each was turned on (patch 0599; filterAnimate). */
+     * moment drawn when each was turned on (patch 0599; filtersAnimated). */
     Q_INVOKABLE void setViewAnimate(bool on);
     /* The commented reference files, next to the real ones, refreshed at each
      * start: rawfish-ir.conf.readme in the config dir, written from the app's
@@ -570,17 +569,16 @@ private:
     QSize m_aidCells;
     int m_aidMask = 0;
     int m_aidsSent = -1;           /* "vf aids N" last sent (-1: not since the mode) */
-    int m_aidsEvery = 2;           /* rawfish-ir.conf aidsEvery: the maps of one frame in N */
+    int m_aidsEvery = 2;           /* the maps of one frame in N (calculateZebraPeakFps) */
     int m_aidsEverySent = 0;       /* ... as last sent                         */
     bool m_aidsNew = false;        /* maps came in this read: the overlay is redrawn */
     quint64 m_aidSerial = 0;       /* counts the maps received (the GPU's upload) */
     bool m_aidsGpu = false;        /* the aids drawn by the GPU from the maps now */
-    bool m_aidsGpuPref = true;     /* rawfish-ir.conf aidsGpu                  */
     bool m_aidsGot = false;        /* maps came since the last ask             */
     bool m_aidsUnsupported = false;/* an engine that never sent any: the YUV pipe for the aids */
     QElapsedTimer m_aidsClock;     /* since the last ask                       */
     int aidsMask() const;          /* the maps the aids on now need            */
-    void readLiveConf(bool announce);  /* statsLog, viewfinderZeroCopy, viewfinderYuv, applied at once */
+    void readLiveConf(bool announce);  /* statsLogEverySec, viewfinderZeroCopy, viewfinderYuv, applied at once */
     class ProcStats *m_stats = nullptr;
     class QTimer *m_statsTimer = nullptr;
     class QFileSystemWatcher *m_confWatch = nullptr;
@@ -592,7 +590,7 @@ private:
     bool m_keepScreenOn = false;
     QTimer *m_screenTimer = nullptr;
     void updateKeepScreenOn();
-    int m_statsSecs = 0;           /* rawfish-ir.conf statsLog (0: off)         */
+    int m_statsSecs = 0;           /* rawfish-ir.conf statsLogEverySec (0: off)         */
     quint64 m_statsSerial = 0;     /* m_frameSerial at the last stats line      */
     QElapsedTimer m_statsClock;    /* since the last stats line                 */
     QString m_liveConf;            /* the values last applied, to log changes   */
@@ -638,9 +636,6 @@ private:
     QString m_startedStreams;      /* what the running engine was started with */
     bool m_restartQueued = false;  /* a restart check waits for the end of this event-loop turn */
     QPointer<QProcess> m_retiring; /* the engine told to quit, until it has ended */
-    class HwProbe *m_hwprobe = nullptr;  /* zero-copy probe (hwprobe.h), when asked */
-    int m_hwpFrames = 0;           /* rawfish-ir.conf hwProbe                  */
-    bool m_hwpAsked = false;       /* "hwprobe" sent to this engine            */
     bool m_startPending = false;   /* start() waits for m_retiring to end      */
     bool sessionOutdated() const;  /* what is asked differs from what the engine was started with */
     void restartIfOutdated();

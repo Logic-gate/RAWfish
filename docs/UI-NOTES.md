@@ -307,7 +307,7 @@ sit in `<dngDir>/.previews/` with a `.nomedia` marker.
 Before, a Σ preview ran at the 0.5 s ceiling with the ISO raised by the
 frame count: 2 frames per second at best, so every correction (one per
 ~3 frames, the HAL's latency) and every AF step crawled. Now the
-controller targets a frame rate (`sigmaPreviewFps`, 10/s) and raises the
+controller targets a frame rate (`stackViewfinderFps`, 10/s) and raises the
 ISO to keep the same exposure (time x gain), lengthening the frame only
 when the maximum ISO is reached; past even the ceiling the deficit is
 multiplied back into the measure. Three states reach the interface
@@ -321,7 +321,7 @@ of the HAL (the sensor), not verified; the test is in ROADMAP.
 ## Fine white balance and its readouts (0.47.12)
 
 Either side of the zoom's + and − sit the warmth (5 % red/blue steps, the
-menu's wbShift) and the tint (5 % green, the menu's tint), each shown for a
+menu's wbWarmer) and the tint (5 % green, the menu's tint), each shown for a
 moment when tapped. Beside the shutter, the white balance in force in real
 terms: the engine takes the HAL's colour correction gains (a neutral surface
 is proportional to 1/gains in camera space) and finds its correlated colour
@@ -336,8 +336,8 @@ Automatic and shifted balances alike, since the result's gains are the ones
 applied. The buttons are coloured by what they do (orange / blue for the
 warmth, magenta / green for the tint, white for the zoom); a readout is
 coloured while its shift is not zero and a double tap on it resets that
-shift. The step sizes are hand-edited in rawfish-ir.conf (fineWarmthStep in
-% of the red/blue ratio, fineTintStep in % of green; 2 and 1 by
+shift. The step sizes are hand-edited in rawfish-ir.conf (wbWarmthButtonStep in
+% of the red/blue ratio, wbTintButtonStep in % of green; 2 and 1 by
 default): a preference, not a menu item. Each camera's
 own white (warmth and tint, Settings > Apps > RAWfish-ir; dconf
 /apps/rawfish-ir/wb, seeded from the device profile at the camera's first
@@ -424,7 +424,7 @@ circle's tones sit.
 
 The photo's noise reduction and sharpening travel with each JPEG / burst
 command (the Noise and Sharpen columns); the `preview` command sets the
-viewfinder's only (rawfish-ir.conf viewfinderNoise / viewfinderSharpen;
+viewfinder's only (rawfish-ir.conf viewfinderNoiseReduction / viewfinderSharpen;
 default since 0.3.8 the high-quality noise reduction and sharpening, before
 it fast noise reduction and no sharpening). Earlier one command set both, and a photo choice (no noise
 reduction, sharpening on) turned a high-ISO preview into a maze of sharpened
@@ -613,7 +613,7 @@ HAL corrects it later): the middle is the most exact.
 ## The menu, trimmed (0.47.21 / ui 138)
 
 - Warmth and Tint left the menu: the ± buttons around the shutter do it,
-  with the readouts (the settings are the same: wbShift, tint).
+  with the readouts (the settings are the same: wbWarmer, tint).
 - AF wait left the menu: since the controller decides the shots, a photo
   never asks for a focus scan (the lens is held, or manual); the wait only
   bounds the flash's AE precapture, and 1.5 s is needed for it to meter
@@ -668,8 +668,8 @@ comments, so not loadable JSON, never read; checked that it is valid JSON
 once the comments are stripped). The real override-hal.json stays plain
 values, without comments. Shipped in
 /usr/share/rawfish-ir/examples, copied next to the real files, which are never
-touched. The Peak and Zebra tweak columns left the menu: peakTweak and
-zebraTweak stay in rawfish-ir.conf, the device values in override-hal.json.
+touched. The Peak and Zebra tweak columns left the menu: peakingStrength and
+zebraStrength are in rawfish-ir.conf, the device values in override-hal.json.
 
 ## Any screen, any photo shape (ui 144)
 

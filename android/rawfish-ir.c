@@ -51,7 +51,7 @@
 #include <dlfcn.h>    /* dlsym: NDK functions newer than the base   */
 #include <dirent.h>   /* the lens profiles of this phone (lensdist_any) */
 #include <poll.h>     /* waiting for room on the event pipe       */
-#include <sys/socket.h> /* hwprobe: buffer handles to the interface  */
+#include <sys/socket.h> /* zero copy: buffer handles to the interface  */
 #include <sys/un.h>
 #include <signal.h>   /* sig_atomic_t for the abort flag          */
 #include <sys/stat.h> /* mkdir for the previews folder             */
@@ -97,7 +97,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 
 /* Our JPG's processing when the device profile gives no default (see
  * indraw_set_jpg_default): the app's own, the same in the CLI and the menu. */
-#define JPG_DEFAULT_BUILTIN "classic,1,4,2,0,0,3"
+#define JPG_DEFAULT_BUILTIN "1,2,0,0,3"
 
 static int g_screen_notch = -1;   /* the screen's top cutout, from the device profile (-1 unknown) */
 
@@ -585,7 +585,7 @@ static struct {
     float override_focus_max_d;             /* 0 = none; else the lens' real closest stop, HAL units (below the declared one) */
     int no_touch_focus;                     /* 1: the device profile says a touch cannot focus this camera */
     /* Our JPG's processing by default on this camera, for the caps line
-     * (jpg_default=): "method,frames,tile_frames,colour,moire,luma,sharpen",
+     * (jpg_default=): "frames,colour,moire,luma,sharpen",
      * set by the CLI from the device profile (indraw_set_jpg_default);
      * "" = the app's own defaults. The engine only reports it. */
     char jpg_default[48];
@@ -648,11 +648,6 @@ static struct {
     int vf_buffers;                         /* the viewfinder reader's buffers (RAWFISH_VF_BUFFERS) */
     int aids_mask;                          /* SF2A maps asked ("vf aids N [EVERY]", AID_*), out_lock */
     int aids_every;                         /* ... with one frame in aids_every (1-4; 0 = 1), out_lock */
-    /* hwprobe (branch zero_copy): the next hwp_left viewfinder frames' buffer
-     * handles go to the unix socket hwp_path (out_lock). */
-    char hwp_path[108];
-    int hwp_left;
-    int hwp_gpu_usage;                      /* the preview reader asked for GPU sampling */
     int state_events;                       /* the continuous "ae" line is emitted (1) */
     unsigned events_dropped;                /* event lines dropped on a full pipe (out_lock) */
     int event_fd;                           /* >=0 = state events go to the controller
@@ -971,7 +966,7 @@ static int event_is_state(const char *text)
 {
     return !strncmp(text, "ae ", 3) || !strncmp(text, "vfmeter ", 8) || !strncmp(text, "meter ", 6)
         || !strncmp(text, "vfpace ", 7)             /* diagnostics: never worth a wait */
-        || !strncmp(text, "hwprobe ", 8);
+        || !strncmp(text, "zerocopy ", 9);
 }
 static void emit_event(const char *text)
 {
@@ -1794,12 +1789,12 @@ static void vf_pace(int64_t sensor_ts, double ours_ms)
  * it with libhybris and keeps it; then every frame is a small SF2H packet
  * on the stream naming the buffer (its id). The image is held here until
  * the interface has drawn a newer one and answers "REL1" + the id; then it
- * goes back to the camera. hwprobe (below) showed it works on the JP2
+ * goes back to the camera. Works on the JP2
  * (15 Nov 2026). Listener thread only, but for hwb_release_all at close
  * (hwb_mu). Any failure: the stream falls back to SF2Y, said in the log. */
 /* AHardwareBuffer_Desc and native_handle_t, as the NDK (API 26) has them */
-typedef struct { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; } hwp_desc_t;
-typedef struct { int version, numFds, numInts; int data[]; } hwp_native_handle_t;
+typedef struct { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; } ahb_desc_t;
+typedef struct { int version, numFds, numInts; int data[]; } ahb_native_handle_t;
 typedef struct {
     char magic[4];                     /* "HWB2" */
     uint32_t width, height, stride, format, layers;
@@ -1854,8 +1849,8 @@ static void hwb_drain_releases_locked(void)
 static int hwb_take(AImage *img, const char *path, uint64_t *id, char *err, size_t errn)
 {
     typedef media_status_t (*gethb_fn)(const AImage *, void **);
-    typedef void (*desc_fn)(const void *, hwp_desc_t *);
-    typedef const hwp_native_handle_t *(*nh_fn)(const void *);
+    typedef void (*desc_fn)(const void *, ahb_desc_t *);
+    typedef const ahb_native_handle_t *(*nh_fn)(const void *);
     static gethb_fn gethb; static desc_fn describe; static nh_fn native; static int looked;
     void *ahb = NULL;
     int k, known = 0, rc = -1;
@@ -1896,8 +1891,8 @@ static int hwb_take(AImage *img, const char *path, uint64_t *id, char *err, size
     }
     for (k = 0; k < hwb_nknown; ++k) if (hwb_known[k] == *id) { known = 1; break; }
     if (!known) {
-        hwp_desc_t d;
-        const hwp_native_handle_t *nh;
+        ahb_desc_t d;
+        const ahb_native_handle_t *nh;
         hwb_msg_t m;
         struct msghdr mh;
         struct iovec iov;
@@ -1967,117 +1962,6 @@ static int write_sf2h(int fd, uint64_t id, uint32_t seq, int w, int h)
     return write_all(fd, b, sizeof b);
 }
 
-/* ---- hwprobe (branch zero_copy): can the viewfinder's own buffers reach
- * the interface's GPU without a copy? ----
- *
- * For a few frames, each viewfinder image's AHardwareBuffer is described
- * and its gralloc handle (fds + ints) sent over a unix socket, the fds with
- * SCM_RIGHTS, to the interface, which imports it with libhybris
- * (eglHybrisCreateRemoteBuffer, as a Wayland compositor does), draws it and
- * answers one byte; the image is held until then (500 ms at most). Each step
- * is reported ("hwprobe ..." events, the log). Nothing else changes: the
- * frames still go out as SF2Y/SF2P. The functions are API 26 (the engine
- * is built for 24): looked up at run time. */
-typedef struct {                       /* the message; fds ride along (SCM_RIGHTS) */
-    char magic[4];                     /* "HWB1" */
-    uint32_t seq, width, height, stride, format, layers;
-    uint64_t usage;
-    int32_t nfds, nints;
-    int32_t ints[64];
-} hwp_msg_t;
-static void hwprobe_send(AImage *img, const char *path, int seq)
-{
-    typedef media_status_t (*gethb_fn)(const AImage *, void **);
-    typedef void (*desc_fn)(const void *, hwp_desc_t *);
-    typedef const hwp_native_handle_t *(*nh_fn)(const void *);
-    static gethb_fn gethb; static desc_fn describe; static nh_fn native; static int looked;
-    static int sock = -1;
-    char ev[400];
-    void *ahb = NULL;
-    hwp_desc_t d;
-    const hwp_native_handle_t *nh;
-    hwp_msg_t m;
-    struct msghdr mh;
-    struct iovec iov;
-    char cbuf[CMSG_SPACE(sizeof(int) * 16)];
-    double t0 = now_ms(), t_sent, t_ack;
-    char ack = 0;
-    int k, rc;
-    if (!looked) {
-        void *nw = dlopen("libnativewindow.so", RTLD_NOW);
-        looked = 1;
-        gethb = (gethb_fn)dlsym(RTLD_DEFAULT, "AImage_getHardwareBuffer");
-        describe = (desc_fn)dlsym(nw ? nw : RTLD_DEFAULT, "AHardwareBuffer_describe");
-        native = (nh_fn)dlsym(nw ? nw : RTLD_DEFAULT, "AHardwareBuffer_getNativeHandle");
-    }
-    if (!gethb || !describe || !native) {
-        snprintf(ev, sizeof ev, "hwprobe seq=%d error=missing getHardwareBuffer=%d describe=%d getNativeHandle=%d\n",
-                 seq, gethb != NULL, describe != NULL, native != NULL);
-        emit_event(ev); return;
-    }
-    if (gethb(img, &ahb) != AMEDIA_OK || !ahb) {
-        snprintf(ev, sizeof ev, "hwprobe seq=%d error=AImage_getHardwareBuffer\n", seq); emit_event(ev); return;
-    }
-    memset(&d, 0, sizeof d);
-    describe(ahb, &d);
-    nh = native(ahb);
-    if (!nh || nh->numFds < 0 || nh->numFds > 16 || nh->numInts < 0 || nh->numInts > 64) {
-        snprintf(ev, sizeof ev, "hwprobe seq=%d error=native_handle fds=%d ints=%d w=%u h=%u stride=%u format=0x%x usage=0x%llx\n",
-                 seq, nh ? nh->numFds : -1, nh ? nh->numInts : -1, d.width, d.height, d.stride, d.format, (unsigned long long)d.usage);
-        emit_event(ev); return;
-    }
-    if (sock < 0) {
-        struct sockaddr_un a;
-        struct timeval tv = { 0, 500000 };
-        memset(&a, 0, sizeof a);
-        a.sun_family = AF_UNIX;
-        snprintf(a.sun_path, sizeof a.sun_path, "%s", path);
-        sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (sock >= 0) {
-            setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-            setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-        }
-        if (sock < 0 || connect(sock, (struct sockaddr *)&a, sizeof a) != 0) {
-            snprintf(ev, sizeof ev, "hwprobe seq=%d error=connect errno=%d path=%.80s\n", seq, errno, path);
-            emit_event(ev);
-            if (sock >= 0) close(sock);
-            sock = -1; return;
-        }
-    }
-    memset(&m, 0, sizeof m);
-    memcpy(m.magic, "HWB1", 4);
-    m.seq = (uint32_t)seq; m.width = d.width; m.height = d.height; m.stride = d.stride;
-    m.format = d.format; m.layers = d.layers; m.usage = d.usage;
-    m.nfds = nh->numFds; m.nints = nh->numInts;
-    for (k = 0; k < nh->numInts; ++k) m.ints[k] = nh->data[nh->numFds + k];
-    memset(&mh, 0, sizeof mh);
-    iov.iov_base = &m; iov.iov_len = sizeof m;
-    mh.msg_iov = &iov; mh.msg_iovlen = 1;
-    if (nh->numFds > 0) {
-        struct cmsghdr *c;
-        memset(cbuf, 0, sizeof cbuf);
-        mh.msg_control = cbuf; mh.msg_controllen = CMSG_SPACE(sizeof(int) * nh->numFds);
-        c = CMSG_FIRSTHDR(&mh);
-        c->cmsg_level = SOL_SOCKET; c->cmsg_type = SCM_RIGHTS;
-        c->cmsg_len = CMSG_LEN(sizeof(int) * nh->numFds);
-        memcpy(CMSG_DATA(c), nh->data, sizeof(int) * nh->numFds);
-    }
-    rc = (int)sendmsg(sock, &mh, MSG_NOSIGNAL);
-    t_sent = now_ms();
-    if (rc != (int)sizeof m) {
-        snprintf(ev, sizeof ev, "hwprobe seq=%d error=sendmsg rc=%d errno=%d\n", seq, rc, errno);
-        emit_event(ev); close(sock); sock = -1; return;
-    }
-    rc = (int)recv(sock, &ack, 1, 0);          /* the interface has drawn it (or 500 ms) */
-    t_ack = now_ms();
-    snprintf(ev, sizeof ev, "hwprobe seq=%d w=%u h=%u stride=%u format=0x%x layers=%u usage=0x%llx fds=%d ints=%d "
-             "gpu_usage_asked=%d sent_ms=%.1f ack=%s ack_ms=%.1f\n",
-             seq, d.width, d.height, d.stride, d.format, d.layers, (unsigned long long)d.usage, nh->numFds, nh->numInts,
-             g.hwp_gpu_usage, t_sent - t0, rc == 1 ? (ack == 'k' ? "ok" : "fail") : "none", t_ack - t_sent);
-    emit_event(ev);
-    if (rc != 1) { close(sock); sock = -1; }
-}
-
 /* The viewfinder reader's listener (a Camera2 thread), one call per frame:
  * the latest frame only (older ones dropped). A diagnostic save pending
  * (indraw_preview_frame) writes it as a PPM; streaming on, it goes out as
@@ -2132,9 +2016,9 @@ static void on_preview_image(void *ctx, AImageReader *reader)
      * fcrop when the crop changed, the viewfinder meter, a white pick
      * waiting. A broken pipe (reader gone) stops streaming. */
     {
-        int fd, as_yuv, as_hwb, hwp_seq = 0, aids, aids_every;
+        int fd, as_yuv, as_hwb, aids, aids_every;
         static int was_hwb;
-        char hwp_path[sizeof g.hwp_path], hwb_path[sizeof g.hwb_path];
+        char hwb_path[sizeof g.hwb_path];
         pthread_mutex_lock(&g.out_lock);        /* stream_fd lives under out_lock */
         fd = g.stream_fd;
         as_yuv = g.stream_yuv == 1;
@@ -2142,9 +2026,7 @@ static void on_preview_image(void *ctx, AImageReader *reader)
         aids = g.aids_mask;
         aids_every = g.aids_every > 0 ? g.aids_every : 1;
         memcpy(hwb_path, g.hwb_path, sizeof hwb_path);
-        if (g.hwp_left > 0) { hwp_seq = g.hwp_left--; memcpy(hwp_path, g.hwp_path, sizeof hwp_path); }
         pthread_mutex_unlock(&g.out_lock);
-        if (hwp_seq > 0) hwprobe_send(img, hwp_path, hwp_seq);   /* before the frame goes: the image is ours */
         if (was_hwb && (!as_hwb || fd < 0)) { hwb_release_all(1); as_hwb = 0; }   /* left SF2H, or stopped: the held images go back */
         was_hwb = as_hwb;
         if (fd >= 0) {
@@ -2165,7 +2047,7 @@ static void on_preview_image(void *ctx, AImageReader *reader)
                 } else {
                     char ev[160];
                     if (vim.py == NULL) snprintf(err, sizeof err, "planes");
-                    snprintf(ev, sizeof ev, "hwprobe sf2h error=%s fallback=yuv\n", err);
+                    snprintf(ev, sizeof ev, "zerocopy error=%s fallback=yuv\n", err);
                     emit_event(ev);
                     pthread_mutex_lock(&g.out_lock);
                     if (g.stream_yuv == 2) g.stream_yuv = 1;
@@ -4021,9 +3903,7 @@ IR_API int indraw_open(const char *id, int jw, int jh, int pw, int ph, int rw, i
         g.yuv_w = g.yuv_h = 0;
     g.yuv_down = 1;
     /* -3: "as the JPEG" (-2) plus the largest-stream rule below. The
-     * interface asks for it by default; rawfish-ir.conf
-     * jpgYuvFromLargestStream=0 turns it off (then -2: nothing here differs
-     * from the engine before 0.3.8). */
+     * interface always asks for it. */
     if (g.yuv_w == -3) { g.yuv_w = g.yuv_h = -2; g.yuv_from_largest = 1; }
     if (g.yuv_w == -2) {
         /* "As the JPEG": the photo's size, but through the LARGEST listed YUV
@@ -4101,31 +3981,16 @@ IR_API int indraw_open(const char *id, int jw, int jh, int pw, int ph, int rw, i
         g.sensor_orientation = e.data.i32[0];
 
     /* Image readers: 4 preview buffers (drained at once), 2 JPEG buffers. */
-    /* hwprobe (branch zero_copy): RAWFISH_PREVIEW_GPU_USAGE=1 asks the
-     * viewfinder's buffers for GPU sampling as well (AImageReader_newWithUsage,
-     * API 26, looked up at run time: the engine is built for API 24). */
-    g.hwp_gpu_usage = 0;
-    ms = AMEDIA_ERROR_UNKNOWN;
     /* The viewfinder's buffers: 6 by default (zero copy holds the one shown
      * and the one on its way while the camera fills others), 4 to 10 from
-     * RAWFISH_VF_BUFFERS (rawfish-ir.conf vfBuffers, passed by the app);
+     * RAWFISH_VF_BUFFERS (rawfish-ir.conf viewfinderFramesInMemory, passed by the app);
      * refused, 4 as before. */
     g.vf_buffers = 6;
     if (getenv("RAWFISH_VF_BUFFERS")) {
         int nb = atoi(getenv("RAWFISH_VF_BUFFERS"));
         if (nb >= 4 && nb <= 10) g.vf_buffers = nb;
     }
-    if (getenv("RAWFISH_PREVIEW_GPU_USAGE") && !strcmp(getenv("RAWFISH_PREVIEW_GPU_USAGE"), "1")) {
-        typedef media_status_t (*newu_fn)(int32_t, int32_t, int32_t, uint64_t, int32_t, AImageReader **);
-        newu_fn newu = (newu_fn)dlsym(RTLD_DEFAULT, "AImageReader_newWithUsage");
-        if (newu) {
-            /* AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN (3) | GPU_SAMPLED_IMAGE (1 << 8) */
-            ms = newu(pw, ph, AIMAGE_FORMAT_YUV_420_888, 3ull | (1ull << 8), g.vf_buffers, &g.preview_reader);
-            if (ms == AMEDIA_OK) g.hwp_gpu_usage = 1;
-        }
-    }
-    if (ms != AMEDIA_OK)
-        ms = AImageReader_new(pw, ph, AIMAGE_FORMAT_YUV_420_888, g.vf_buffers, &g.preview_reader);
+    ms = AImageReader_new(pw, ph, AIMAGE_FORMAT_YUV_420_888, g.vf_buffers, &g.preview_reader);
     if (ms != AMEDIA_OK && g.vf_buffers != 4) {
         g.vf_buffers = 4;
         ms = AImageReader_new(pw, ph, AIMAGE_FORMAT_YUV_420_888, 4, &g.preview_reader);
@@ -4910,7 +4775,7 @@ static int set_preview_focus_opt(int mode, float diopters, int wait)
 }
 
 /* A continuous autofocus caught searching (PASSIVE_SCAN): waits for the
- * search to end, at most af_scan_wait_ms (rawfish-ir.conf focusScanWait).
+ * search to end, at most af_scan_wait_ms (rawfish-ir.conf focusWaitMaxMs).
  * Returns how long it waited, or -1 when no search was running. Not under
  * g.lock (it takes it). */
 static int af_search_wait(void)
@@ -4939,7 +4804,7 @@ static int af_search_wait(void)
  *    until the lens is settled at that distance, at most
  *    FOCUS_SETTLE_MAX_MS (a lens in place passes at once);
  *  - a continuous AF caught searching: until the search ends, at most
- *    focusScanWait (that wait is said in the log, the distance's in the
+ *    focusWaitMaxMs (that wait is said in the log, the distance's in the
  *    "lens before" line).
  * Not under g.lock. */
 static void burst_focus_wait(void)
@@ -7997,32 +7862,6 @@ IR_API int indraw_stream_start(int fd, char *out, size_t out_size)
  * on the camera thread; 0.3.11). Asked by the interface once it is
  * running ("vf yuv"), so an interface that never asks keeps SF2P. Takes
  * effect from the next frame; may be called before or while streaming. */
-/* hwprobe (branch zero_copy): sends the next `n` viewfinder frames'
- * buffer handles to the unix socket `path` (the interface listens there),
- * see hwprobe_send. Answers what the engine can look up. */
-IR_API int indraw_hwprobe(const char *path, int n, char *out, size_t out_size)
-{
-    jw_t w;
-    void *nw;
-    if (!out || !out_size) return IR_EARG;
-    if (!path || !path[0] || strlen(path) >= sizeof g.hwp_path || n < 1 || n > 20)
-        return fail(out, out_size, IR_EARG, "hwprobe", "hwprobe PATH N (1-20)", 0);
-    nw = dlopen("libnativewindow.so", RTLD_NOW);
-    pthread_mutex_lock(&g.out_lock);
-    snprintf(g.hwp_path, sizeof g.hwp_path, "%s", path);
-    g.hwp_left = n;
-    pthread_mutex_unlock(&g.out_lock);
-    jw_init(&w, out, out_size);
-    jw_add(&w, "{\"ok\":true,\"hwprobe\":%d,\"getHardwareBuffer\":%s,\"newWithUsage\":%s,\"nativewindow\":%s,"
-           "\"describe\":%s,\"getNativeHandle\":%s,\"preview_gpu_usage\":%s}",
-           n, dlsym(RTLD_DEFAULT, "AImage_getHardwareBuffer") ? "true" : "false",
-           dlsym(RTLD_DEFAULT, "AImageReader_newWithUsage") ? "true" : "false", nw ? "true" : "false",
-           dlsym(nw ? nw : RTLD_DEFAULT, "AHardwareBuffer_describe") ? "true" : "false",
-           dlsym(nw ? nw : RTLD_DEFAULT, "AHardwareBuffer_getNativeHandle") ? "true" : "false",
-           g.hwp_gpu_usage ? "true" : "false");
-    return IR_OK;
-}
-
 /* SF2H (zero copy): the viewfinder's frames as handles of the camera's own
  * buffers, sent to the unix socket `path` the interface listens on
  * ("vf hwb PATH"); see hwb_take. Falls back to SF2Y by itself on failure. */
@@ -9781,7 +9620,7 @@ IR_API int indraw_ae_state(char *out, size_t out_size)
 }
 
 /* How long a capture may wait for a continuous-AF search in progress at the
- * release (ms; 0 = never wait). rawfish-ir.conf focusScanWait. */
+ * release (ms; 0 = never wait). rawfish-ir.conf focusWaitMaxMs. */
 IR_API int indraw_set_focus_scan_wait(int ms, char *out, size_t out_size)
 {
     jw_t w;

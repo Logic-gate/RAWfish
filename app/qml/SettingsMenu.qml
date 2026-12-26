@@ -48,12 +48,12 @@ Item {
     // Its place in the file for camera `cam` (as jpgConfKey).
     function lensFixConfKey(cam) { return "camera_" + cam + "/lensFix" }
     // The camera's white at 0 on the Settings page's sliders, set by hand in
-    // its section: whiteBaseWarmth, whiteBaseTint, -50..50 %, 0 by default.
+    // its section: whiteBaseWarmer, whiteBaseMoreMagenta, -50..50 %, 0 by default.
     function whiteBaseKey(cam, key) { return "camera_" + cam + "/" + key }
     function whiteBase(cam, key) { return Math.max(-50, Math.min(50, Math.round(Number(viewfinder.setting(whiteBaseKey(cam, key), 0)) || 0))) }
     // Written at 0 when absent, so that the file shows them (jpgEnsureKeys).
     function whiteBaseEnsure(cam) {
-        var k = ["whiteBaseWarmth", "whiteBaseTint"]
+        var k = ["whiteBaseWarmer", "whiteBaseMoreMagenta"]
         for (var i = 0; i < k.length; ++i)
             if (String(viewfinder.setting(whiteBaseKey(cam, k[i]), "")).trim() === "") save(whiteBaseKey(cam, k[i]), 0)
     }
@@ -71,7 +71,7 @@ Item {
     property bool toneOn: false
     property bool splitOn: false
     // patch 0671: the adjustments, on or off together with their levels
-    // (filterHaze 0..100; filterContrast, filterVibrance, filterSaturation
+    // (filterHazeRemoval 0..100; filterContrast, filterVibrance, filterSaturation
     // -100..100), by key: applied by the CLI on the merged frame, before the
     // sharpening and the effects. An object, replaced whole at
     // each change so that what reads it follows.
@@ -80,7 +80,7 @@ Item {
     property var adjustLevel: ({ haze: 0, contrast: 0, vibrance: 0, saturation: 0 })
     function isAdjust(key) { return adjustKeys.indexOf(key) >= 0 }
     function adjustWith(o, key, v) { var n = {}; for (var k in o) n[k] = o[k]; n[key] = v; return n }
-    function adjustConfKey(key) { return "filter" + key.charAt(0).toUpperCase() + key.slice(1) }
+    function adjustConfKey(key) { return key === "haze" ? "filterHazeRemoval" : "filter" + key.charAt(0).toUpperCase() + key.slice(1) }
     // the slider's lowest value: the haze removal has no negative side
     function effectMin(key) { return isAdjust(key) && key !== "haze" ? -100 : 0 }
     // The filter's effects (docs/FILTERS.md; patch 0581): the bleach bypass and the
@@ -105,35 +105,35 @@ Item {
     property int filterRolapoid: 100
     property int filterLeaks: 0
     // patch 0589: the toning and its toner (sepia the first since patch
-    // 0611), the split toning and its pair (filterTone, filterToner,
-    // filterSplit, filterPair), applied before the others; the toners
+    // 0611), the split toning and its pair (filterToning, filterToningColour,
+    // filterSplitToning, filterSplitColours), applied before the others; the toners
     // and the pairs by the CLI's names (sailfish/tones.h), shown in the
     // panel's choices
-    // [filters] filterAnimate (patch 0599): the moving effects -- grain,
+    // [filters] filtersAnimated (patch 0599): the moving effects -- grain,
     // Super 8 film, light leaks -- animated in the viewfinder (1), or each
     // frozen on the moment drawn when it was turned on (0); a new moment at
     // every turning on, either way. "default" (patch 0701): frozen, except
     // while the Super 8 film is on, on a phone whose device profile says
     // film_animate (the JP2); the grain and the leaks then move with it.
-    property string filterAnimate: "default"
+    property string filtersAnimated: "default"
     property bool super8Animate: false             // the profile's (filterDefaults)
-    readonly property bool viewAnimated: filterAnimate === "default" ? super8Animate && effectOn("super8") : filterAnimate === "1"
+    readonly property bool viewAnimated: filtersAnimated === "default" ? super8Animate && effectOn("super8") : filtersAnimated === "1"
     onViewAnimatedChanged: if (viewfinder) viewfinder.setViewAnimate(viewAnimated)
-    property int filterTone: 0
-    property string filterToner: "sepia"
-    property int filterSplit: 0
-    property string filterPair: "teal-orange"
+    property int filterToning: 0
+    property string filterToningColour: "sepia"
+    property int filterSplitToning: 0
+    property string filterSplitColours: "teal-orange"
     readonly property var toners: ["sepia", "selenium", "blue", "copper", "green", "platinum"]
     readonly property var pairs: ["teal-orange", "blue-yellow", "purple-gold", "green-magenta"]
-    function setToner(v) { filterToner = v; save("filterToner", v); setEffectOn("tone", true) }
-    function setPair(v) { filterPair = v; save("filterPair", v); setEffectOn("split", true) }
+    function setToner(v) { filterToningColour = v; save("filterToningColour", v); setEffectOn("tone", true) }
+    function setPair(v) { filterSplitColours = v; save("filterSplitColours", v); setEffectOn("split", true) }
     // what an effect gives now: its level when it is on, else 0
     function effectNow(key) { return effectOn(key) ? effectStrength(key) : 0 }
     function fxCommand() {
         return "fx bleach=" + effectNow("bleach") + " vignette=" + effectNow("vignette") + " grain=" + effectNow("grain")
                + " soft=" + effectNow("soft") + " super8=" + effectNow("super8") + " leaks=" + effectNow("leaks")
-               + " grainsize=" + filterGrainSize + " tone=" + effectNow("tone") + " toner=" + filterToner
-               + " split=" + effectNow("split") + " pair=" + filterPair
+               + " grainsize=" + filterGrainSize + " tone=" + effectNow("tone") + " toner=" + filterToningColour
+               + " split=" + effectNow("split") + " pair=" + filterSplitColours
                + " haze=" + effectNow("haze") + " contrast=" + effectNow("contrast")
                + " vibrance=" + effectNow("vibrance") + " saturation=" + effectNow("saturation")
                + " super8on=" + (effectOn("super8") ? 1 : 0)       // its gate even at 0 % (patch 0590)
@@ -147,7 +147,7 @@ Item {
         viewfinder.setViewLook(v("bleach"), v("vignette"), v("grain"), v("soft"), v("super8"), v("leaks"), effectOn("super8") && !yuvColumnsOff)
         viewfinder.setViewRolapoid((effectOn("rolapoid") || o.rolapoid !== undefined) && !yuvColumnsOff, v("rolapoid"))
         viewfinder.setViewAdjust(v("haze"), v("contrast"), v("vibrance"), v("saturation"))
-        viewfinder.setViewTone(v("tone"), filterToner, v("split"), filterPair)
+        viewfinder.setViewTone(v("tone"), filterToningColour, v("split"), filterSplitColours)
         viewfinder.setViewGrainSize(filterGrainSize)
         viewfinder.setViewAnimate(viewAnimated)
     }
@@ -159,13 +159,13 @@ Item {
         if (isAdjust(key)) return adjustLevel[key]
         return key === "bleach" ? filterBleach : key === "vignette" ? filterVignette
              : key === "grain" ? filterGrain : key === "soft" ? filterSoft : key === "super8" ? filterSuper8 : key === "rolapoid" ? filterRolapoid
-             : key === "tone" ? filterTone : key === "split" ? filterSplit : filterLeaks
+             : key === "tone" ? filterToning : key === "split" ? filterSplitToning : filterLeaks
     }
-    // [filters] filterShown (patch 0613): the effects the panel shows, by
+    // [filters] filtersShown (patch 0613): the effects the panel shows, by
     // key, comma-separated; one left out is not shown and stays off
     readonly property var allFilters: ["contrast", "saturation", "vibrance", "grain", "bleach", "vignette", "soft", "haze", "rolapoid", "tone", "split", "super8", "leaks"]
-    property var filterShown: allFilters
-    function filterIsShown(key) { return filterShown.indexOf(key) >= 0 }
+    property var filtersShown: allFilters
+    function filterIsShown(key) { return filtersShown.indexOf(key) >= 0 }
     function effectOn(key) {
         if (!filterIsShown(key)) return false
         if (isAdjust(key)) return adjustOn[key]
@@ -225,8 +225,8 @@ Item {
         else if (key === "soft") { filterSoft = v; save("filterSoft", v); softOn = true }
         else if (key === "super8") { filterSuper8 = v; save("filterSuper8", v); super8Starts(); super8On = true }
         else if (key === "rolapoid") { filterRolapoid = v; save("filterRolapoid", v); rolapoidStarts() }
-        else if (key === "tone") { filterTone = v; save("filterTone", v); toneOn = true }
-        else if (key === "split") { filterSplit = v; save("filterSplit", v); splitOn = true }
+        else if (key === "tone") { filterToning = v; save("filterToning", v); toneOn = true }
+        else if (key === "split") { filterSplitToning = v; save("filterSplitToning", v); splitOn = true }
         else { filterLeaks = v; save("filterLeaks", v); leaksOn = true }
         viewLookUpdate()
         if (viewfinder.running) viewfinder.sendCommand(fxCommand())
@@ -284,7 +284,6 @@ Item {
     // update the new default never showed. At the first settle with this
     // version, a stored size equal to the camera's largest is taken for that
     // old default and cleared (whoever wants 50 MP chooses it again, once).
-    property bool sizeDefaultApplied: false
     property string settleTried: ""                // the size a settle last restarted the engine for
     property string settleReported: ""
     // "" (the default, nothing saved): the RAW's shape -- 4:3 on the JP2,
@@ -296,7 +295,7 @@ Item {
     // Photo processing (the Noise / Sharpen columns): sent with each JPEG.
     property int noiseIndex: 1
     property int edgeIndex: 1
-    // halJpegNoise=auto (the default since 0.3.9-492): the camera's
+    // halJpegNoiseReduction=auto (the default since 0.3.9-492): the camera's
     // high-quality noise reduction where the session cannot hold our YUV
     // stream (a device profile's "streams": "exclusive"), whose JPG is the
     // camera's JPEG (off, the 10 III's came out grainy at ISO 800, 23 Nov 2026); off
@@ -309,7 +308,7 @@ Item {
     // Default (0.3.8): the camera's high-quality noise reduction and
     // sharpening. Until then fast noise reduction and no sharpening, chosen
     // when a sharpened noisy preview turned into a maze at high ISO.
-    property int previewNoiseIndex: 3      /* hq_noise (rawfish-ir.conf viewfinderNoise) */
+    property int previewNoiseIndex: 3      /* hq_noise (rawfish-ir.conf viewfinderNoiseReduction) */
     property int previewEdgeIndex: 3       /* hq_edge (rawfish-ir.conf viewfinderSharpen) */
     // The mode at start (Settings page): "last" = as left, else "simple" or "advanced".
     property string startMode: "last"
@@ -355,61 +354,51 @@ Item {
     property string flash: "off"                   // off | auto | on | torch (if the camera has a flash)
     // Opened once: their swipe handles (SwipeHandle.qml) are not shown any
     // more. Set by the camera page; rawfish-ir.conf 0 brings a handle back.
-    property bool menuDiscovered: false            // the menu opened once
-    property bool galleryDiscovered: false         // the gallery reached once
-    property bool filtersDiscovered: false         // the filters' panel opened once
+    property bool menuHintSeen: false            // the menu opened once
+    property bool galleryHintSeen: false         // the gallery reached once
+    property bool filtersHintSeen: false         // the filters' panel opened once
     // The HDR column (on / off), for either type: a JPG or a DNG from several
     // RAW frames merged (android/hdrmerge.h, hdrrender.h). rawfish-ir.conf's
-    // hdrMenu=0 hides it. Not kept between starts, as TYPE. hdrOn: in
+    // hdrShowInMenu=0 hides it. Not kept between starts, as TYPE. hdrOn: in
     // force, i.e. this camera has RAW and no Σ speed is chosen (a stack is
     // one long exposure).
-    property bool hdrMenu: true
+    property bool hdrShowInMenu: true
     property bool hdrChosen: false
     // Its look, from rawfish-ir.conf's [hdr] only: the engine's command, sent
     // before each HDR photo (rawfish-ir.qml, shoot). Read from the file each
     // time: edited while the app is open, it counts from the next photo on.
     function hdrLookCommand() {
-        return "hdrlook " + num("hdrShadows", 50, 0, 100) + " " + num("hdrContrast", 15, 0, 100) + " " + num("hdrColour", 30, 0, 100)
-               + " " + num("hdrHighlights", 100, 0, 100) + " " + num("hdrRelief", 50, 0, 100)
-               + " " + num("hdrWarmth", 0, -50, 50) + " " + num("hdrTint", 0, -50, 50)
+        return "hdrlook " + num("hdrLightenShadows", 50, 0, 100) + " " + num("hdrContrast", 15, 0, 100) + " " + num("hdrColourStrength", 30, 0, 100)
+               + " " + num("hdrDarkenHighlights", 100, 0, 100) + " " + num("hdrKeepTexture", 50, 0, 100)
+               + " " + num("hdrWarmer", 0, -50, 50) + " " + num("hdrMoreMagenta", 0, -50, 50)
     }
     property bool rawHere: true                    // this camera gives RAW (from the page)
-    readonly property bool hdrOn: hdrMenu && hdrChosen && rawHere && !stackSelected
+    readonly property bool hdrOn: hdrShowInMenu && hdrChosen && rawHere && !stackSelected
     onHdrOnChanged: {
         settleTimer.restart()                      // the size is the RAW's (settleSize)
         if (viewfinder) viewfinder.sendCommand("# hdr: " + (hdrOn ? "on" : "off"))
     }
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
-    property bool logChecks: false                 // the reports carry the viewfinder-vs-photo histograms (a check)
+    property bool detailedLog: false                 // the reports carry the viewfinder-vs-photo histograms (a check)
     property string zebraJpegMode: "luma"          // JPEG zebra: luma (a pixel that comes out white) or channel (any one)
     // ---- RAWfish-ir's JPG processing, per camera (0.3.11, patch 0551) ----
-    // Seven settings, each kept for each camera in rawfish-ir.conf, in its
+    // Five settings, each kept for each camera in rawfish-ir.conf, in its
     // section [camera_<ID>] (camera_2/jpgSharpen=1): a value is the user's
     // choice on that camera (the menu writes it), "default" the camera's
     // default -- its device profile's (jpg_* keys), else the app's
     // (jpgBuiltin) -- which the engine gives in the caps line
     // (caps.jpgDefault). The menu's green ring marks the default; picking it
     // writes "default" again. A camera's keys are written the first time it
-    // is seen (jpgEnsureKeys), so that the file shows every setting. Until
-    // 0.3.11-550 there was one value for every camera (the key alone, at
-    // the top of the file): carried over once, see jpgEnsureKeys.
+    // is seen (jpgEnsureKeys), so that the file shows every setting.
     readonly property var jpgSettings: [
-        { name: "method",     key: "jpgNrMethod",          values: ["classic", "tiles"] },
-        { name: "frames",     key: "jpgFrames",            values: ["1", "2", "4", "8"] },
-        { name: "tileFrames", key: "jpgTileFrames",        values: ["2", "4", "8"] },
+        { name: "frames",     key: "jpgMergeFrames",       values: ["1", "2", "4", "8"] },
         { name: "colour",     key: "jpgNoiseColourFilter", values: ["0", "1", "2", "3", "4", "5"] },
         { name: "moire",      key: "jpgMoireFilter",       values: ["0", "1", "2", "3", "4"] },
         { name: "luma",       key: "jpgLumaNoiseFilter",   values: ["0", "1", "2", "3"] },
         { name: "sharpen",    key: "jpgSharpen",           values: ["0", "1", "2", "3", "4", "5"] }
     ]
     // The app's own defaults, in that order (the engine's JPG_DEFAULT_BUILTIN).
-    // Until 0.3.11-551 a "tileSplit" came after tileFrames (the tile merge's
-    // pose per frame, 1, 1/2 or 1/4): removed in 0553, it shortened the
-    // frames without the ISO to make up for it at the sensor's maximum (the
-    // Xperia 10 III's photos 2 or 4 times dark, 26 Nov 2026), and gained
-    // nothing measurable elsewhere. An old jpgTileSplit key is dropped from
-    // rawfish-ir.conf at the next start (not in conftable.h).
-    readonly property var jpgBuiltin: ["classic", "1", "4", "2", "0", "0", "3"]
+    readonly property var jpgBuiltin: ["1", "2", "0", "0", "3"]
     // This camera's choices: name -> value; a setting absent is at its default.
     property var jpgChosen: ({})
     function jpgIndex(name) {
@@ -446,27 +435,18 @@ Item {
             }
         jpgChosen = m
     }
-    // At each caps: every camera listed gets its keys if it has none yet, at
-    // "default" -- or, once, at the value of the old key for every camera
-    // (the key alone, until 0.3.11-550), whatever it is, so that nothing the
-    // user had changes; that key is then removed. "auto" (the old luma
-    // word) is written "default".
+    // At each caps: every camera listed gets the keys it does not have yet, at
+    // "default".
     function jpgEnsureKeys() {
         var ids = viewfinder && viewfinder.caps.cameras ? viewfinder.caps.cameras : []
         var all = [], i, j
         for (j = 0; j < ids.length; ++j) all.push(String(ids[j]))
         if (currentCamera !== "" && all.indexOf(currentCamera) < 0) all.push(currentCamera)
-        for (i = 0; i < jpgSettings.length; ++i) {
-            var s = jpgSettings[i], old = String(viewfinder.setting(s.key, "")).trim()
-            var carried = s.values.indexOf(old) >= 0 ? old : "default"
+        for (i = 0; i < jpgSettings.length; ++i)
             for (j = 0; j < all.length; ++j) {
-                var k = jpgConfKey(s, all[j]), v = String(viewfinder.setting(k, "")).trim()
-                if (v === "") save(k, carried)
-                else if (v === "auto") save(k, "default")
+                var k = jpgConfKey(jpgSettings[i], all[j])
+                if (String(viewfinder.setting(k, "")).trim() === "") save(k, "default")
             }
-            // the old key goes once the cameras have theirs (the caps list them all)
-            if (old !== "" && ids.length > 0) viewfinder.removeSetting(s.key)
-        }
         // The lens fix's key too (patch 0563), at "default": the file shows
         // it for each camera. The one-for-all key of 0561 (menu/lensFix,
         // never released) is dropped by the file's rebuild at the next start.
@@ -478,29 +458,23 @@ Item {
     onCurrentCameraChanged: { jpgLoad(); lensFixLoad() }
     Connections { target: viewfinder; onCapsChanged: menu.jpgEnsureKeys() }
     // The settings in force on this camera (read by the page's shoot command).
-    readonly property bool yuvNrTiles: jpgValue("method") === "tiles"   // the denoise method: classic (one shift per frame) or by tiles
-    readonly property int yuvFrames: Number(jpgValue("frames"))         // classic merge: 1, 2, 4 or 8 frames
-    readonly property int yuvTileFrames: Number(jpgValue("tileFrames")) // tile merge: 2, 4 or 8 frames
-    // The shoot command's merge fields; a flash fires on one frame: one frame then.
-    function yuvMergeFields(oneFrame) {
-        if (oneFrame) return " frames=1"
-        if (!yuvNrTiles) return " frames=" + yuvFrames
-        return " frames=" + yuvTileFrames + " nr=tiles"
-    }
+    readonly property int yuvFrames: Number(jpgValue("frames"))         // frames merged: 1 (no merge), 2, 4 or 8
+    // The shoot command's merge field; a flash fires on one frame: one frame then.
+    function yuvMergeFields(oneFrame) { return " frames=" + (oneFrame ? 1 : yuvFrames) }
     readonly property int yuvColour: Number(jpgValue("colour"))         // colour filter: 0 off, 1..5 (1, 2, 3, 5, 8 x the noise)
     readonly property int yuvMedian: Number(jpgValue("moire"))          // false colour: 0 off, 1..4 (a 3x3 .. 9x9 median)
     readonly property int yuvLuma: Number(jpgValue("luma"))             // luminance filter (after the merge): 0 off, 1..3 (1, 1.5, 2.2 x the noise)
     readonly property int yuvSharpen: Number(jpgValue("sharpen"))       // our sharpening: 0 off, 1..5 (0.5 .. 4 x the detail)
     // The shoot command's luminance field (always sent: this camera's value).
     function yuvLumaField() { return " luma=" + yuvLuma }
-    property int frameLatencyMs: 200               // measured HAL time between sub-frames (updated after each stack)
+    property int frameLatencyMs: 200               // HAL time between a stack's sub-frames: 200, then as measured (until the app closes)
     property bool advanced: true                   // simple = jpg only, no wheels
     // The Σ preview's target frame rate (rawfish-ir.conf, hand-edited): the ISO is
     // raised so that one frame this short stands for the stack -- and, from
     // 1/4 s, for a manual speed below the sensor's ceiling (the controller's
     // pv_equivalent).
-    property int sigmaPreviewFps: 10
-    property int wbShift: 0                        // % on the red/blue ratio from the AWB; 0 = AWB
+    property int stackViewfinderFps: 10
+    property int wbWarmer: 0                        // % on the red/blue ratio from the AWB; 0 = AWB
     property int tint: 0                           // percent of green, - green .. + magenta
     // Simple mode layout, from ~/.config/com.rawfish/rawfish-ir/simple.json
     // (defaults below): what it hides, what it fixes, which menu columns stay.
@@ -517,11 +491,11 @@ Item {
     readonly property bool yuvColumnsOff: imageType !== "jpg" || effBracket !== "off"
     readonly property string yuvColumnsHint: imageType !== "jpg" ? qsTr("JPG only: RAWfish-ir's processing")
                                                                   : qsTr("bracket: the camera's own JPEG, not RAWfish-ir's processing")
-    // The merge's columns (Denoise, Frames): an HDR photo has its own.
+    // The merge's column (Frames): an HDR photo has its own.
     readonly property bool mergeColumnsOff: yuvColumnsOff || hdrOn
     readonly property string mergeColumnsHint: yuvColumnsOff ? yuvColumnsHint : qsTr("HDR: its own frames, merged on the RAW")
-    property int peakTweak: 0                      // -30 | 0 | +30 (% on the device value)
-    property int zebraTweak: 0
+    property int peakingStrength: 100              // % of how readily it shows on the device's own threshold
+    property int zebraStrength: 100
     property string imageType: "jpg"               // from the deck, for the size rules
     readonly property var sceneAvailable: viewfinder && viewfinder.caps.sceneModes ? viewfinder.caps.sceneModes : []
     readonly property var sceneNames: { 0: qsTr("Off"), 1: qsTr("Face priority"), 2: qsTr("Action"), 3: qsTr("Portrait"),
@@ -587,7 +561,6 @@ Item {
     }
     function load() {
         timerSec = pick("timerSec", "0", ["0", "3", "10"]) * 1
-        sizeDefaultApplied = String(viewfinder.setting("sizeDefaultApplied", "0")) === "1"
         captureSizeMap = String(viewfinder.setting("captureSizeMap", "") || "{}")
         // The camera the app starts on (camera 0, rawfish-ir.qml) takes its own
         // size. With no map yet (0.3.7 or earlier), the one saved size goes
@@ -603,30 +576,30 @@ Item {
             }
         }
         captureSize = sz
-        formatSaved = pick("format", "", ["4:3", "16:9"])   /* "" = the RAW's shape (format) */
+        formatSaved = pick("imageProportion", "", ["4:3", "16:9"])   /* "" = the RAW's shape (format) */
         jpegQuality = pick("jpegQuality", "95", ["20", "40", "60", "80", "90", "95", "100"]) * 1
         // The menu's White bal. column starts on auto at each start of the app
         // (the mode chosen there lasted across starts and could be forgotten
         // on "daylight" or "tungsten"). Only this column: measured whites,
         // the temperature and tint shifts keep their behaviour.
-        awbMode = 1; save("awbMode", 1)
+        awbMode = 1
         // Set in rawfish-ir.conf only (not in the menu): the processing.
-        logChecks = pick("logChecks", "false", ["false", "true"]) === "true"
+        detailedLog = pick("detailedLog", "false", ["false", "true"]) === "true"
         zebraJpegMode = pick("zebraJpegMode", "luma", ["luma", "channel"])
-        var hn = pick("halJpegNoise", "auto", ["auto", "default", "off", "fast", "hq", "minimal"])
+        var hn = pick("halJpegNoiseReduction", "auto", ["auto", "default", "off", "fast", "hq", "minimal"])
         halNoiseAuto = hn === "auto"
         noiseIndex = halNoiseAuto ? 1 : Math.max(0, noiseModes.indexOf(hn + "_noise"))
         edgeIndex = Math.max(0, edgeModes.indexOf(pick("halJpegSharpen", "hq", ["default", "off", "fast", "hq"]) + "_edge"))
-        previewNoiseIndex = Math.max(0, noiseModes.indexOf(pick("viewfinderNoise", "hq", ["default", "off", "fast", "hq", "minimal"]) + "_noise"))
+        previewNoiseIndex = Math.max(0, noiseModes.indexOf(pick("viewfinderNoiseReduction", "hq", ["default", "off", "fast", "hq", "minimal"]) + "_noise"))
         previewEdgeIndex = Math.max(0, edgeModes.indexOf(pick("viewfinderSharpen", "hq", ["default", "off", "fast", "hq"]) + "_edge"))
         bracket = pick("bracket", "off", ["off", "0x3", "0x5", "0x7", "1", "2", "3", "0"])
         if (bracket === "0") bracket = "0x3"           // its name until 0.3.11-551
         jpgLoad()                                  // our JPG's processing: this camera's (per camera)
-        hdrMenu = num("hdrMenu", 1, 0, 1) === 1
-        menuDiscovered = num("menuDiscovered", 0, 0, 1) === 1
-        galleryDiscovered = num("galleryDiscovered", 0, 0, 1) === 1
-        filtersDiscovered = num("filtersDiscovered", 0, 0, 1) === 1
-        adjustLevel = { haze: num("filterHaze", 0, 0, 100), contrast: num("filterContrast", 0, -100, 100),
+        hdrShowInMenu = num("hdrShowInMenu", 1, 0, 1) === 1
+        menuHintSeen = num("menuHintSeen", 0, 0, 1) === 1
+        galleryHintSeen = num("galleryHintSeen", 0, 0, 1) === 1
+        filtersHintSeen = num("filtersHintSeen", 0, 0, 1) === 1
+        adjustLevel = { haze: num("filterHazeRemoval", 0, 0, 100), contrast: num("filterContrast", 0, -100, 100),
                         vibrance: num("filterVibrance", 0, -100, 100), saturation: num("filterSaturation", 0, -100, 100) }
         filterBleach = num("filterBleach", 0, 0, 100)
         filterVignette = num("filterVignette", 0, 0, 100)
@@ -636,40 +609,39 @@ Item {
         filterLeaks = num("filterLeaks", 0, 0, 100)
         filterRolapoid = num("filterRolapoid", 100, 0, 100)
         filterGrainSize = pick("filterGrainSize", "400", grainSizes)
-        filterShown = String(viewfinder.setting("filterShown", allFilters.join(","))).split(",")
+        filtersShown = String(viewfinder.setting("filtersShown", allFilters.join(","))).split(",")
             .map(function (k) { return k.trim() }).filter(function (k) { return allFilters.indexOf(k) >= 0 })
         // a list that names every effect there was before the Rolapoid is the
         // default of before: nothing was hidden, it is not either
-        if (filterShown.length === allFilters.length - 1 && filterShown.indexOf("rolapoid") < 0) filterShown = allFilters
-        filterAnimate = pick("filterAnimate", "default", ["default", "0", "1"])
-        filterTone = num("filterTone", 0, 0, 100)
-        filterToner = pick("filterToner", "sepia", toners)
-        filterSplit = num("filterSplit", 0, 0, 100)
-        filterPair = pick("filterPair", "teal-orange", pairs)
+        if (filtersShown.length === allFilters.length - 1 && filtersShown.indexOf("rolapoid") < 0) filtersShown = allFilters
+        filtersAnimated = pick("filtersAnimated", "default", ["default", "0", "1"])
+        filterToning = num("filterToning", 0, 0, 100)
+        filterToningColour = pick("filterToningColour", "sepia", toners)
+        filterSplitToning = num("filterSplitToning", 0, 0, 100)
+        filterSplitColours = pick("filterSplitColours", "teal-orange", pairs)
         viewLookUpdate()
         gridOn = num("gridOn", 0, 0, 1) === 1
         lensFixLoad()                              // the lens fix: this camera's (per camera)
         levelRoll0 = num("levelRoll0", 0, -45, 45)
         levelPitch0 = num("levelPitch0", 0, -45, 45)
-        advanced = startMode === "simple" ? false : startMode === "advanced" ? true : num("advanced", 0, 0, 1) === 1   /* a new install opens in simple mode */
+        advanced = startMode === "simple" ? false : startMode === "advanced" ? true : num("lastModeAdvanced", 0, 0, 1) === 1   /* a new install opens in simple mode */
         sceneMode = num("sceneMode", 0, 0, 18)
-        peakTweak = pick("peakTweak", "0", ["-30", "0", "30"]) * 1
-        zebraTweak = pick("zebraTweak", "0", ["-30", "0", "30"]) * 1
+        peakingStrength = num("peakingStrength", 100, 50, 150)
+        zebraStrength = num("zebraStrength", 100, 50, 150)
         flash = pick("flash", "off", ["off", "auto", "on", "torch"])
-        frameLatencyMs = num("frameLatencyMs", 200, 0, 5000)
-        wbShift = num("wbShift", 0, -wbShiftMax, wbShiftMax)
+        wbWarmer = num("wbWarmer", 0, -wbShiftMax, wbShiftMax)
         wbLoad()
-        sigmaPreviewFps = num("sigmaPreviewFps", 10, 1, 30)
+        stackViewfinderFps = num("stackViewfinderFps", 10, 1, 30)
         shadingPivot = num("shadingPivot", 50, 0, 100)
         shadingStrength = num("shadingStrength", 100, 0, 100)
         shadingMaxGain = num("shadingMaxGain", 5, 1, 8)
         jpgColourFix = num("jpgColourFix", 1, 0, 1) === 1
-        fineWarmthStep = num("fineWarmthStep", 2, 1, 10)
-        fineTintStep = num("fineTintStep", 1, 1, 25)
-        hapticShutterMs = num("hapticShutter", 40, 0, 200)
-        focusScanWaitMs = num("focusScanWait", 1000, 0, 3000)
-        hapticTypeMs = num("hapticType", 20, 0, 100)
-        tint = num("tint", 0, -tintMax, tintMax)
+        wbWarmthButtonStep = num("wbWarmthButtonStep", 2, 1, 10)
+        wbTintButtonStep = num("wbTintButtonStep", 1, 1, 25)
+        vibrateShutterMs = num("vibrateShutterMs", 40, 0, 200)
+        focusWaitMaxMs = num("focusWaitMaxMs", 1000, 0, 3000)
+        vibrateTypeChangeMs = num("vibrateTypeChangeMs", 20, 0, 100)
+        tint = num("wbMoreMagenta", 0, -tintMax, tintMax)
         // simple.json: only an object of the expected shape is taken; any
         // other content keeps the defaults (a typo must not break the mode).
         var j = viewfinder.readJsonFile(viewfinder.configDir + "/simple.json")
@@ -689,7 +661,7 @@ Item {
     // warmth by a step in % of the red/blue ratio, tint by a step in % of
     // green (2 % and 1 % by default; the warmth's was 5 % before patch 0645).
     // Step sizes, from the .conf (hand-edited there, not in the menu):
-    // fineWarmthStep and fineTintStep, in %.
+    // wbWarmthButtonStep and wbTintButtonStep, in %.
     // ---- The measured white (a long press on the kelvin or tint readout) ----
     //
     // A measured white is the gains R, Ge, Go, B that make the measured object
@@ -745,13 +717,13 @@ Item {
             wbOffset = fr.toFixed(4) + "," + fb.toFixed(4)
         } else wbOffset = ""
         save("wbOffset", wbOffset)
-        wbShift = 0; tint = 0; save("wbShift", 0); save("tint", 0)
+        wbWarmer = 0; tint = 0; save("wbWarmer", 0); save("wbMoreMagenta", 0)
         applyLive()
     }
     // Not on the camera's automatic white: a measured white (here or carried),
     // a shift or tint, or a preset mode. The countdown at start offers to
     // drop it all.
-    readonly property bool wbManualAny: wbFixed !== "" || wbOffsetHere || wbShift !== 0 || tint !== 0 || awbMode !== 1
+    readonly property bool wbManualAny: wbFixed !== "" || wbOffsetHere || wbWarmer !== 0 || tint !== 0 || awbMode !== 1
     // Back to automatic drops EVERY camera's measured white and the offset:
     // one gesture, the automatic white everywhere.
     function wbDropMeasured() {
@@ -761,13 +733,13 @@ Item {
     }
     function resetWbAll() {
         wbDropMeasured()
-        wbShift = 0; tint = 0; save("wbShift", 0); save("tint", 0)
-        if (awbMode !== 1) { awbMode = 1; save("awbMode", 1) }
+        wbWarmer = 0; tint = 0; save("wbWarmer", 0); save("wbMoreMagenta", 0)
+        awbMode = 1
         applyLive()                                    // the mode, then shift 0: the camera's AWB again
     }
     function clearWbFixed() {
         wbDropMeasured()
-        wbShift = 0; tint = 0; save("wbShift", 0); save("tint", 0)
+        wbWarmer = 0; tint = 0; save("wbWarmer", 0); save("wbMoreMagenta", 0)
         applyLive()
     }
     // The measured lens-shading map's dosing (rawfish-ir.conf, hand-edited; see
@@ -780,20 +752,20 @@ Item {
     // The colour shading fix of our JPG (rawfish-ir.conf jpgColourFix; the
     // camera's device profile says what to correct, colourfix.h): on by default.
     property bool jpgColourFix: true
-    property int fineWarmthStep: 2
-    property int fineTintStep: 1
+    property int wbWarmthButtonStep: 2
+    property int wbTintButtonStep: 1
     // Vibrations (rawfish-ir.conf): their length in milliseconds, 0 = none.
     // At the release, and at a change of type (a very short tick).
-    property int hapticShutterMs: 40
+    property int vibrateShutterMs: 40
     // How long a photo may wait for a continuous-AF search in progress at the
-    // release (rawfish-ir.conf focusScanWait, ms; 0 = never): 1 s by default.
-    property int focusScanWaitMs: 1000
-    property int hapticTypeMs: 20               // 8 ms did not move the JP2's motor
+    // release (rawfish-ir.conf focusWaitMaxMs, ms; 0 = never): 1 s by default.
+    property int focusWaitMaxMs: 1000
+    property int vibrateTypeChangeMs: 20               // 8 ms did not move the JP2's motor
     // A shift or tint step sends only the shift: the rest of the live settings
     // did not change (six commands and their replies per step filled the log).
-    function applyShift() { if (viewfinder && viewfinder.running && advanced) viewfinder.sendCommand("wb shift=" + wbShift + " tint=" + tint) }
-    function resetWarmth() { wbShift = 0; save("wbShift", 0); applyShift() }
-    function resetTint() { tint = 0; save("tint", 0); applyShift() }
+    function applyShift() { if (viewfinder && viewfinder.running && advanced) viewfinder.sendCommand("wb shift=" + wbWarmer + " tint=" + tint) }
+    function resetWarmth() { wbWarmer = 0; save("wbWarmer", 0); applyShift() }
+    function resetTint() { tint = 0; save("wbMoreMagenta", 0); applyShift() }
     // How far they go (patch 0683; 100 and 100 since patch 0645): red/blue
     // x 7 or / 7, the 20 steps of 5 % on each of before, and green x 4 or
     // / 4. The engine's limits too (wb_apply).
@@ -802,31 +774,31 @@ Item {
     // One step, or several at once while a button is held: `held` leaves the
     // value unsaved (saveShift, at the release).
     function stepWarmth(d, held) {
-        var v = Math.max(-wbShiftMax, Math.min(wbShiftMax, wbShift + d * fineWarmthStep))
-        if (v === wbShift) return false              // at the end
-        wbShift = v; if (!held) save("wbShift", v)
+        var v = Math.max(-wbShiftMax, Math.min(wbShiftMax, wbWarmer + d * wbWarmthButtonStep))
+        if (v === wbWarmer) return false              // at the end
+        wbWarmer = v; if (!held) save("wbWarmer", v)
         applyShift(); return true
     }
     function stepTint(d, held) {
-        var v = Math.max(-tintMax, Math.min(tintMax, tint + d * fineTintStep))
+        var v = Math.max(-tintMax, Math.min(tintMax, tint + d * wbTintButtonStep))
         if (v === tint) return false
-        tint = v; if (!held) save("tint", v)
+        tint = v; if (!held) save("wbMoreMagenta", v)
         applyShift(); return true
     }
-    function saveShift() { save("wbShift", wbShift); save("tint", tint) }
+    function saveShift() { save("wbWarmer", wbWarmer); save("wbMoreMagenta", tint) }
     // The noise and edge options a HAL JPEG / burst command carries.
     function photoProcessing() {
         return " " + halNoise + " " + edgeModes[edgeIndex]
     }
     // The same two modes as "noise=... edge=..." fields (the controller's "sh").
-    // The HAL JPEG's processing, from rawfish-ir.conf (halJpegNoise,
+    // The HAL JPEG's processing, from rawfish-ir.conf (halJpegNoiseReduction,
     // halJpegSharpen); stacks, brackets and bursts use it too.
     function photoProcessingFields() {
         return " noise=" + halNoise + " edge=" + edgeModes[edgeIndex]
     }
     function applyLive() {
         if (!viewfinder || !viewfinder.running) return
-        viewfinder.sendCommand("focuswait " + focusScanWaitMs)
+        viewfinder.sendCommand("focuswait " + focusWaitMaxMs)
         // The preview's own processing (the photos' goes with each shot:
         // photoProcessing()).
         viewfinder.sendCommand("preview " + noiseModes[previewNoiseIndex] + " " + edgeModes[previewEdgeIndex])
@@ -841,7 +813,7 @@ Item {
         if (advanced && wbFixed !== "") viewfinder.sendCommand("wb fixed " + wbFixed)
         else if (advanced && wbOffset !== "") viewfinder.sendCommand("wb offset " + wbOffset)
         viewfinder.sendCommand("wb " + (awbCommands[awbMode] || "auto"))
-        if (advanced) viewfinder.sendCommand("wb shift=" + wbShift + " tint=" + tint)
+        if (advanced) viewfinder.sendCommand("wb shift=" + wbWarmer + " tint=" + tint)
         // A scene the camera does not list (another device's setting, a hand
         // edit) is sent as off, never as a wrong number.
         var sc = showScenes && sceneMode > 0 && sceneAvailable.indexOf(sceneMode) >= 0 ? sceneMode : 0
@@ -923,16 +895,6 @@ Item {
     // "max" itself; a new camera's largest size of the format usually is).
     function settleSize() {
         if (jpegSizes.length === 0) return
-        if (!sizeDefaultApplied) {
-            var largest = sizesFor(format)[0]
-            sizeDefaultApplied = true; save("sizeDefaultApplied", 1)
-            viewfinder.sendCommand("# size default (once): stored \"" + captureSize + "\", largest " + largest
-                                   + (captureSize !== "" && captureSize === largest ? ": taken for the old default, cleared" : ": kept"))
-            if (captureSize !== "" && captureSize === largest) {
-                captureSize = ""; save("captureSize", ""); storeSizeHere("")
-                save(format === "16:9" ? "captureSize169" : "captureSize43", "")
-            }
-        }
         var e = effectiveSize()
         // RAW and HDR (patch 0665): the engine runs at most at the RAW16
         // stream's size, but a larger size chosen for jpg (the JP2's 50 MP)
@@ -1048,9 +1010,9 @@ Item {
                 caption: qsTr("Mode"); values: [false, true]; current: menu.advanced
                 labelFor: function(v) { return v ? qsTr("Advanced: wheels, raw, every control") : qsTr("Simple: JPEG, automatic") }
                 shortFor: function(v) { return v ? qsTr("adv") : qsTr("simp") }
-                onPicked: { menu.advanced = value; menu.save("advanced", value ? 1 : 0) } }
-            // HDR (hdrMenu above), in simple mode too.
-            MenuColumn { visible: menu.hdrMenu && menu.rawHere; colW: band.colW; maxRows: band.maxRows; header: header
+                onPicked: { menu.advanced = value; menu.save("lastModeAdvanced", value ? 1 : 0) } }
+            // HDR (hdrShowInMenu above), in simple mode too.
+            MenuColumn { visible: menu.hdrShowInMenu && menu.rawHere; colW: band.colW; maxRows: band.maxRows; header: header
                 dimmed: menu.stackSelected; dimmedHint: qsTr("Σ: one long exposure, no HDR")
                 caption: qsTr("HDR"); values: [false, true]; current: menu.hdrOn
                 labelFor: function(v) { return v ? qsTr("HDR on: six RAW frames merged") : qsTr("HDR off") }
@@ -1121,7 +1083,7 @@ Item {
                     var remembered = String(viewfinder.setting(value === "16:9" ? "captureSize169" : "captureSize43", ""))
                     if (list.indexOf(remembered) >= 0) sz = remembered
                     if (sz === "") { header.show(qsTr("No %1 size listed").arg(value)); return }
-                    menu.formatSaved = value; menu.save("format", value); menu.setSize(sz) } }
+                    menu.formatSaved = value; menu.save("imageProportion", value); menu.setSize(sz) } }
             MenuColumn { visible: menu.advanced; colW: band.colW; maxRows: band.maxRows; header: header
                 dimmed: menu.rawSize; dimmedHint: menu.dngType ? qsTr("RAW has one size and one format: the sensor's") : qsTr("HDR has one size: the RAW's")
                 caption: qsTr("Resolution")
@@ -1141,8 +1103,8 @@ Item {
                 shortFor: function(v) { return menu.awbShort[v] || String(v) }
                 iconFor: function(v) { return menu.awbIcons[v] || "" }
                 // A preset also clears the manual shift and tint.
-                onPicked: { menu.awbMode = value; menu.wbShift = 0; menu.tint = 0
-                            menu.save("awbMode", value); menu.save("wbShift", 0); menu.save("tint", 0); menu.applyLive() } }
+                onPicked: { menu.awbMode = value; menu.wbWarmer = 0; menu.tint = 0
+                            menu.save("wbWarmer", 0); menu.save("wbMoreMagenta", 0); menu.applyLive() } }
             MenuColumn { visible: menu.advanced; colW: band.colW; maxRows: band.maxRows; header: header
                 dimmed: menu.stackSelected || menu.flashAuto || menu.hdrOn
                 dimmedHint: menu.stackSelected ? qsTr("Σ: one long exposure, no bracketing")
@@ -1173,30 +1135,12 @@ Item {
                 Row {
                     id: jpgRow
                     spacing: Theme.paddingMedium
-                // The denoise method: it shows its own Frames column (classic:
-                // 1 to 8; tiles: 2 to 8), the other's hidden.
                 MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
-                    defaultValue: menu.jpgDefault("method")
-                    dimmed: menu.mergeColumnsOff; dimmedHint: menu.mergeColumnsHint
-                    caption: qsTr("Denoise"); values: ["classic", "tiles"]; current: menu.yuvNrTiles ? "tiles" : "classic"
-                    labelFor: function(v) { return v === "tiles" ? qsTr("Frames merged by tiles: each part aligned on its own")
-                                                                 : qsTr("Frames merged whole: one shift per frame") }
-                    shortFor: function(v) { return v === "tiles" ? qsTr("tiles") : qsTr("classic") }
-                    onPicked: menu.jpgPick("method", value) }
-                MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
-                    visible: !menu.yuvNrTiles
                     defaultValue: Number(menu.jpgDefault("frames"))
                     dimmed: menu.mergeColumnsOff; dimmedHint: menu.mergeColumnsHint
                     caption: qsTr("Frames"); values: [1, 2, 4, 8]; current: menu.yuvFrames
                     labelFor: function(v) { return v === 1 ? qsTr("One frame") : qsTr("%1 frames merged (less grain)").arg(v) }
                     onPicked: menu.jpgPick("frames", value) }
-                MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
-                    visible: menu.yuvNrTiles
-                    defaultValue: Number(menu.jpgDefault("tileFrames"))
-                    dimmed: menu.mergeColumnsOff; dimmedHint: menu.mergeColumnsHint
-                    caption: qsTr("Frames"); values: [2, 4, 8]; current: menu.yuvTileFrames
-                    labelFor: function(v) { return qsTr("%1 frames merged by tiles").arg(v) }
-                    onPicked: menu.jpgPick("tileFrames", value) }
                 MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
                     defaultValue: Number(menu.jpgDefault("colour"))
                     dimmed: menu.yuvColumnsOff; dimmedHint: menu.yuvColumnsHint
@@ -1264,7 +1208,7 @@ Item {
                 onPicked: { viewfinder.sendCommand("calib " + value); header.show(value === "clear" ? qsTr("Calibration points forgotten")
                                                                                  : qsTr("Recorded %1").arg(value === "inf" ? "\u221e" : value + " m")) } }
             // Focus peaking and zebra thresholds: no longer in the menu; the
-            // % tweaks (peakTweak, zebraTweak) are read from rawfish-ir.conf, the
+            // strengths in % (peakingStrength, zebraStrength) are read from rawfish-ir.conf, the
             // device values from override-hal.json (see the .example files).
             // Scenes, far right: grouped modes; with one on, the HAL drives
             // 3A and the atomic controls grey out (see the deck).

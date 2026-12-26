@@ -77,74 +77,70 @@ int main(void)
     CHECK(rep.shift_dy[1] == -3 && rep.shift_dx[1] == 5 && rep.shift_dy[3] == -6 && rep.shift_dx[3] == -2, "shifts found: (%d,%d) (%d,%d) (%d,%d)", rep.shift_dy[1], rep.shift_dx[1], rep.shift_dy[2], rep.shift_dx[2], rep.shift_dy[3], rep.shift_dx[3]);
     CHECK(fabsf(rep.sigma - SIG) < 1.5f, "noise measured %.1f (true %.1f)", rep.sigma, SIG);
     float n4 = noise_in(out.y, W, 100, 100, 400, 250);
-    CHECK(n4 < n1 * 0.62f, "flat area noise %.2f -> %.2f (4 frames: expected about /2)", n1, n4);
+    /* (the measure has a floor: the scene's own texture. Merged a pixel off,
+     * a frame blurs that texture and measures lower, and is further from the
+     * clean scene: both are checked.) */
+    CHECK(n4 < n1 * 0.65f, "flat area noise %.2f -> %.2f (4 frames: expected about /2)", n1, n4);
+    {
+        ir_yuv_t clean = make(W, H, 0, 0, 500, 0, 1);
+        const double e1 = err_in(fr[0].y, clean.y, W, 100, 100, 400, 250), e4 = err_in(out.y, clean.y, W, 100, 100, 400, 250);
+        CHECK(e4 < e1 * 0.53, "error against the clean scene %.2f -> %.2f (4 frames)", e1, e4);
+        free(clean.y); free(clean.u); free(clean.v);
+    }
     CHECK(rep.merged_pct[1] > 90 && rep.merged_pct[3] > 85, "merged share %.0f%% %.0f%% %.0f%%", rep.merged_pct[1], rep.merged_pct[2], rep.merged_pct[3]);
     /* Frames alike (the same blur, their own grain): the first stays the
      * reference (another must be 3 % sharper to replace it). */
     CHECK(rep.ref == 0, "frames alike: the first stays the reference (sharpness %.0f %.0f %.0f %.0f %%)",
           rep.sharp_pct[0], rep.sharp_pct[1], rep.sharp_pct[2], rep.sharp_pct[3]);
-    {   /* 8 frames (YUV_MERGE_MAX), the method reported; the tile method
-         * (0445: still the classic merge) gives the same image. 9 frames refused. */
+    {   /* 8 frames (YUV_MERGE_MAX); 9 refused */
         ir_yuv_t e[YUV_MERGE_MAX + 1], o8, ot; yuv_denoise_report_t r8, rt;
-        int k, same = 1; size_t i;
+        int k;
         for (k = 0; k <= YUV_MERGE_MAX; ++k) e[k] = make(W, H, (k * 3) % 7 - 3, (k * 5) % 9 - 4, 500 + 20 * k, SIG, 40 + k);
-        yuv_set_merge_method(YUV_MERGE_CLASSIC);
-        CHECK(yuv_denoise(e, 8, 0, 0, &o8, &r8) == 0 && r8.method == YUV_MERGE_CLASSIC, "merge of 8 frames runs (%.0f ms merge)", r8.ms_merge);
+        CHECK(yuv_denoise(e, 8, 0, 0, &o8, &r8) == 0, "merge of 8 frames runs (%.0f ms merge)", r8.ms_merge);
         float n8 = noise_in(o8.y, W, 100, 100, 400, 250);
         /* the box's measure has a floor (the scene's 8-px texture): 8 frames
          * below 4, not the full sqrt(2) */
         CHECK(n8 < n4 * 0.95f, "flat area noise %.2f -> %.2f with 8 frames (4 frames: %.2f)", n1, n8, n4);
         CHECK(r8.merged_pct[7] > 85, "the 8th frame merged (%.0f%%)", r8.merged_pct[7]);
-        yuv_set_merge_method(YUV_MERGE_TILES);
-        CHECK(yuv_denoise(e, 8, 0, 0, &ot, &rt) == 0 && rt.method == YUV_MERGE_TILES, "tile method reported");
-        for (i = 0; i < (size_t)W * H; ++i) if (ot.y[i] != o8.y[i]) { same = 0; break; }
-        CHECK(same, "tile method, frames only shifted: the classic merge's image (every tile keeps the global shift)");
-        yuv_set_merge_method(YUV_MERGE_CLASSIC);
         CHECK(yuv_denoise(e, YUV_MERGE_MAX + 1, 0, 0, &ot, &rt) != 0, "9 frames refused");
         for (k = 0; k <= YUV_MERGE_MAX; ++k) { free(e[k].y); free(e[k].u); free(e[k].v); }
-        free(o8.y); free(o8.u); free(o8.v); free(ot.y); free(ot.u); free(ot.v);
+        free(o8.y); free(o8.u); free(o8.v);
     }
     {   /* Hand-held frames turn a little (0.4 to 0.8 degrees: 3 to 7 pixels
-         * at the corners): the classic merge's one shift fits the middle and
-         * leaves the corners off, refused or blurred; the tiles align them.
-         * Against the clean scene, in a corner and in the middle. */
-        ir_yuv_t rf[4], clean = make_rot(W, H, 0, 0, 0, 0, 1), oc, ot;
-        yuv_denoise_report_t rc, rt;
+         * at the corners): one shift for a whole frame fits the middle and leaves
+         * the corners off (an error of 6.3 there, worse than one frame's 4.7);
+         * the tiles align them. Against the clean scene, in a corner and in
+         * the middle. */
+        ir_yuv_t rf[4], clean = make_rot(W, H, 0, 0, 0, 0, 1), ot;
+        yuv_denoise_report_t rt;
         const float deg[4] = { 0, 0.5f, -0.4f, 0.8f };
         int k;
         for (k = 0; k < 4; ++k) rf[k] = make_rot(W, H, deg[k], k, -k, SIG, 70 + k);
         yuv_set_pick_sharpest(0);
-        yuv_set_merge_method(YUV_MERGE_CLASSIC);
-        CHECK(yuv_denoise(rf, 4, 0, 0, &oc, &rc) == 0, "turned frames, classic merge (%.0f ms align, %.0f ms merge)", rc.ms_align, rc.ms_merge);
-        yuv_set_merge_method(YUV_MERGE_TILES);
         CHECK(yuv_denoise(rf, 4, 0, 0, &ot, &rt) == 0, "turned frames, tile merge (%.0f ms align, %.0f ms merge)", rt.ms_align, rt.ms_merge);
-        yuv_set_merge_method(YUV_MERGE_CLASSIC);
         yuv_set_pick_sharpest(1);
         double e1 = err_in(rf[0].y, clean.y, W, 40, 40, 240, 200);
-        double ec = err_in(oc.y, clean.y, W, 40, 40, 240, 200), et = err_in(ot.y, clean.y, W, 40, 40, 240, 200);
-        double mc = err_in(oc.y, clean.y, W, 412, 284, 612, 484), mt = err_in(ot.y, clean.y, W, 412, 284, 612, 484);
-        CHECK(et < ec * 0.85, "corner: error %.2f one frame, %.2f classic, %.2f tiles (tiles below classic)", e1, ec, et);
-        CHECK(mt < mc * 1.05, "middle: error %.2f classic, %.2f tiles (no worse)", mc, mt);
-        /* (the classic merge's share is high too: its misaligned corners are
-         * blurred in rather than refused, on this soft texture -- the error
-         * above is what tells) */
-        CHECK(rt.merged_pct[3] >= rc.merged_pct[3], "frame 4 (0.8 degrees) merged %.0f%% classic, %.0f%% tiles", rc.merged_pct[3], rt.merged_pct[3]);
+        double et = err_in(ot.y, clean.y, W, 40, 40, 240, 200);
+        double m1 = err_in(rf[0].y, clean.y, W, 412, 284, 612, 484), mt = err_in(ot.y, clean.y, W, 412, 284, 612, 484);
+        CHECK(et < e1 * 0.7, "corner: error %.2f one frame, %.2f merged", e1, et);
+        CHECK(mt < m1 * 0.7, "middle: error %.2f one frame, %.2f merged", m1, mt);
+        CHECK(rt.merged_pct[3] > 80, "frame 4 (0.8 degrees) merged %.0f%%", rt.merged_pct[3]);
         CHECK(rt.tiles_moved_pct[3] > 20 && rt.tiles_moved_pct[1] > 5, "tiles moved apart from the global shift: %.0f%% %.0f%% %.0f%%",
               rt.tiles_moved_pct[1], rt.tiles_moved_pct[2], rt.tiles_moved_pct[3]);
         /* scale 2 (an enlarged 50 MP frame: tiles of 128, a pyramid of 4
-         * levels): runs clean, and still no worse than classic in the corner */
+         * levels): runs clean, the corner still better than one frame's */
         {
             ir_yuv_t o2; yuv_denoise_report_t r2;
-            yuv_set_detail_scale(2); yuv_set_merge_method(YUV_MERGE_TILES); yuv_set_pick_sharpest(0);
+            yuv_set_detail_scale(2); yuv_set_pick_sharpest(0);
             CHECK(yuv_denoise(rf, 4, 0, 0, &o2, &r2) == 0, "turned frames, tile merge at scale 2 (%.0f ms align)", r2.ms_align);
             double e2 = err_in(o2.y, clean.y, W, 40, 40, 240, 200);
-            CHECK(e2 < ec, "scale 2, corner: error %.2f (classic %.2f)", e2, ec);
-            yuv_set_detail_scale(1); yuv_set_merge_method(YUV_MERGE_CLASSIC); yuv_set_pick_sharpest(1);
+            CHECK(e2 < e1, "scale 2, corner: error %.2f (one frame %.2f)", e2, e1);
+            yuv_set_detail_scale(1); yuv_set_pick_sharpest(1);
             free(o2.y); free(o2.u); free(o2.v);
         }
         for (k = 0; k < 4; ++k) { free(rf[k].y); free(rf[k].u); free(rf[k].v); }
         free(clean.y); free(clean.u); free(clean.v);
-        free(oc.y); free(oc.u); free(oc.v); free(ot.y); free(ot.u); free(ot.v);
+        free(ot.y); free(ot.u); free(ot.v);
     }
     {   /* The sharpest frame is the reference: frames 1, 2 and 4 shaken
          * (a 5-pixel horizontal blur, as a hand moving during the exposure),

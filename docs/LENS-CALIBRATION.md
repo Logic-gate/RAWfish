@@ -41,7 +41,7 @@ For best results take the photos **with RAWfish itself** (the photo's Exif tells
 
 - **Lens fix off** (otherwise you calibrate an already corrected picture);
 - image type **jpg** (RAWfish's own JPG). Not a bracket or burst: on some phones (the JP2 among them) those are the camera driver's JPEGs, whose pixels are turned upright; the script skips them;
-- JPG processing: **Denoise classic, Frames 1**, and a moderate sharpening (the default 2 or 3). The merge of several frames (by tiles, the default of the JP2's 26 mm and 18 mm) keeps its reference frame's geometry, so it would not bias the model, but a single frame gives the crispest corners;
+- JPG processing: **Frames 1**, and a moderate sharpening (the default 2 or 3). The merge of several frames (the default of the JP2's 26 mm and 18 mm) keeps its reference frame's geometry, so it would not bias the model, but a single frame gives the crispest corners;
 - the **4:3 aspect ratio**, at the camera's default size. 16:9 is just a crop of the 4:3 image: one profile serves both, as well as every resolution and the viewfinder. (Photos in 16:9 or at another resolution may be added as extra folders; they are mapped onto the 4:3 frame, but they are not needed.)
 
 ### 2. Copy the photos to the PC

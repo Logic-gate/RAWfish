@@ -51,17 +51,11 @@ int main(void)
     r.dng = 1;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
     CHECK(n == 1 && strstr(lines[0], "q=95 dng=1 focus=") != NULL, "yuv with a DNG: dng=1");
-    /* 3b''. 8 frames, the tile merge; tiles with one frame is the classic */
-    r.dng = 0; r.frames = 8; r.nr_tiles = 1;
+    /* 3b''. 8 frames */
+    r.dng = 0; r.frames = 8;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
-    CHECK(n == 1 && !strncmp(lines[0], "yuv photo n=8 nr=tiles colour=2 ", 32), "yuv: 8 frames by tiles");
-    r.frames = 4; r.nr_tiles = 0;
-    n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
-    CHECK(n == 1 && strstr(lines[0], "n=4 colour=") != NULL && !strstr(lines[0], "nr="), "yuv classic: no nr=");
-    r.frames = 1; r.nr_tiles = 1;
-    n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
-    CHECK(n == 1 && strstr(lines[0], "n=1 colour=") != NULL && !strstr(lines[0], "nr="), "yuv tiles of one frame: the classic");
-    r.frames = 4; r.nr_tiles = 0;
+    CHECK(n == 1 && !strncmp(lines[0], "yuv photo n=8 colour=2 ", 23), "yuv: 8 frames");
+    r.frames = 4;
     r.yuv = 0; r.dng = 0;
     /* 3b'. a yuv request WITH a bracket is not one photo: it becomes the
      *      camera's JPEG, a burst (x3) or three exposures (EV). */

@@ -14,7 +14,23 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0735)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0737)
+- rawfish-ir.conf put in order (patch 0737): each key's name says what a larger
+  number does (`hdrDarkenHighlights`, `wbWarmer`, `peakingStrength`...), each
+  is in the section it belongs to (new: `[jpeg]`), and rawfish-ir.conf.readme
+  describes them. Your values follow by themselves at the first start.
+  - `peakingStrength` and `zebraStrength`: 100 is the phone's own, more shows
+    them more (they were tweaks where negative meant more; the JPG's zebra
+    followed its own the wrong way round).
+  - Gone from the file, nobody's to set: `awbMode`, `frameLatencyMs`,
+    `sizeDefaultApplied`, `hwProbe`, `hwProbeGpuUsage`, `aidsGpu`,
+    `jpgYuvFromLargestStream`; the CLI's `hwprobe` with them.
+- One merge of the JPG's frames (patch 0737): "classic" is gone, with the Denoise
+  column, the CLI's `nr=` and the device profiles' `jpg_method`; Frames is 1
+  (no merge), 2, 4 or 8, each part of a frame aligned on its own. The device
+  profiles' key is `jpg_merge_frames`.
+- The white flash at the photo is one short flash (patch 0737): it faded out, which
+  looked like a second one.
 - Σ photos (patch 0735): the setting that took 2x or 4x the frames for less noise
   (`stackDenoise`, the CLI's `stk_denoise=`) is gone. For less noise, a longer Σ at
   a lower ISO. The PC scripts still read the files made with it.
@@ -44,9 +60,9 @@ repository). Newest first.
   - no more grid on smooth, dim surfaces, nor in the DNGs, HDR or not (those
     taken before keep theirs);
   - its settings have their own section, `[hdr]`, in `rawfish-ir.conf`, read
-    at each HDR photo (the app can stay open): `hdrShadows`, `hdrContrast`,
-    `hdrColour` (30 is now as the camera's), and the new `hdrHighlights`,
-    `hdrRelief`, `hdrWarmth`, `hdrTint`.
+    at each HDR photo (the app can stay open): `hdrLightenShadows`, `hdrContrast`,
+    `hdrColourStrength` (30 is now as the camera's), and the new `hdrDarkenHighlights`,
+    `hdrKeepTexture`, `hdrWarmer`, `hdrMoreMagenta`.
 - The level, pointing down or up: the cross of the plumb mark no longer runs
   out of its circle (or its square) (patch 0723).
 - The HDR photo of the JP2's 26 mm is as warm as the others (patch 0721): it was
@@ -60,8 +76,8 @@ repository). Newest first.
   simple mode too. One press takes six RAW frames, five short for the bright
   parts and one longer for the dark ones, aligned and merged pixel by pixel,
   what moved being left out; a JPG developed from them, a DNG, or both. Off at
-  each start of the app. `hdrShadows`, `hdrContrast` and `hdrColour` in
-  rawfish-ir.conf set the JPG's look, `hdrMenu=0` hides the column (an earlier
+  each start of the app. `hdrLightenShadows`, `hdrContrast` and `hdrColourStrength` in
+  rawfish-ir.conf set the JPG's look, `hdrShowInMenu=0` hides the column (an earlier
   build of 0.3.13 wrote that 0 itself: set it to 1 by hand). Tried on the
   Jolla Phone 2; not yet on the Xperia XA2.
 - The JP2's 26 mm defaults to a warmth of +20 (patch 0717; it was +18). A phone
@@ -98,9 +114,9 @@ repository). Newest first.
   unless another camera was chosen meanwhile (patch 0703).
 - On the Jolla Phone 2 the Super 8 film moves in the viewfinder by default,
   with its grain and its light leaks (patch 0701); elsewhere it stays frozen on
-  a moment, as before. `filterAnimate` in rawfish-ir.conf: `default` (this),
+  a moment, as before. `filtersAnimated` in rawfish-ir.conf: `default` (this),
   0 always frozen, 1 always animated. The default comes from the device
-  profile's `film_animate`. A `filterAnimate=0` written by an earlier build
+  profile's `film_animate`. A `filtersAnimated=0` written by an earlier build
   of 0.3.13 is kept: set it to `default` by hand.
 - The Rolapoid turned on from a back camera goes to the wide one (the JP2's
   18 mm) (patch 0699); it can be changed after. In the
@@ -120,7 +136,7 @@ repository). Newest first.
   and the sliders follow what the app changed, even when the page stayed open
   while the app ran (patch 0691). It kept the values read when it was opened.
 - What 0 means on a camera's warmth and tint sliders (Settings) can be moved
-  by hand in rawfish-ir.conf (patch 0689): `whiteBaseWarmth` and `whiteBaseTint`
+  by hand in rawfish-ir.conf (patch 0689): `whiteBaseWarmer` and `whiteBaseMoreMagenta`
   in its [camera_N], added to the sliders, 0 by default.
 - The JP2's two rear cameras default to a tint of +2 (patch 0687): +4 turned a
   white wall magenta in daylight indoors.
@@ -178,10 +194,10 @@ repository). Newest first.
   (-100..100) on the brightness alone; vibrance and saturation (-100..100)
   stop where a colour would leave the picture's range. The slider of these
   three has 0 in the middle. The viewfinder shows them, the haze removal
-  approximately (said in its note). Conf: [filters] filterHaze,
+  approximately (said in its note). Conf: [filters] filterHazeRemoval,
   filterContrast, filterVibrance, filterSaturation; `fx haze= contrast=
   vibrance= saturation=`; android/adjust.h, sailfish/adjust.c, tested by
-  sailfish/tests/adjust_test.c. filterShown goes back to its default (all)
+  sailfish/tests/adjust_test.c. filtersShown goes back to its default (all)
   at the first start of 0.3.13, since the list of before would hide them.
 - A JPG size larger than the RAW (the JP2's 50 MP, which the RAW stream
   cannot give) is no longer replaced by 12.5 MP after a visit to RAW
@@ -211,8 +227,8 @@ repository). Newest first.
 - At the first start of 0.3.13 (a new version), the settings whose
   meaning changed in it take their new default instead of the user's old
   value, every other setting being carried as usual (patch 0657): the
-  warmth shift (wbShift, now % of the red/blue ratio, was steps of 5 %),
-  fineWarmthStep (1 meant 5 %, now 1 %; default 2) and fineTintStep
+  warmth shift (wbWarmer, now % of the red/blue ratio, was steps of 5 %),
+  wbWarmthButtonStep (1 meant 5 %, now 1 %; default 2) and wbTintButtonStep
   (default 2, was 5). The log names them. app/conftable.h
   k_conf_reset_at_version, tied to the version (a later one carries them
   again). docs/USER-GUIDE.md "a new version".
@@ -248,8 +264,8 @@ repository). Newest first.
   peaking at start", on by default, in simple and advanced mode alike
   (rawfish-ir.conf's zebraOn and peakingOn, the last state in advanced
   mode, are gone). The warmth and tint buttons step by 2 % (were 5 % and
-  5 %): the warmth is now counted in % of the red/blue ratio (wbShift
-  -100..100, fineWarmthStep 1..10, default 2; fineTintStep default 2;
+  5 %): the warmth is now counted in % of the red/blue ratio (wbWarmer
+  -100..100, wbWarmthButtonStep 1..10, default 2; wbTintButtonStep default 2;
   the engine's "wb shift=S" in %), and a negative step undoes a positive
   one. The start banner reads "Tap here to keep the previous WB".
   docs/USER-GUIDE.md, docs/UI-NOTES.md, docs/ENGINE.md.

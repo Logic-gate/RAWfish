@@ -2,7 +2,7 @@
  * procstats.h -- CPU, memory and battery figures for the log, read from
  * /proc and /sys: what `top` and `grep VmRSS /proc/PID/status` show, taken
  * at the same moments for the app and the engine, so that two settings can
- * be compared from the log alone (rawfish-ir.conf statsLog).
+ * be compared from the log alone (rawfish-ir.conf statsLogEverySec).
  */
 #ifndef PROCSTATS_H
 #define PROCSTATS_H

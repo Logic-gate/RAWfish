@@ -7,8 +7,7 @@
  * (eglHybrisCreateRemoteBuffer, as a Wayland compositor does) into an
  * EGLImage bound to an external texture, kept for as long as the engine's
  * connection lasts. A frame shown, the one before is released ("REL1" +
- * its id) and goes back to the camera. hwprobe (0436) showed the import
- * works on the JP2 (15 Nov 2026).
+ * its id) and goes back to the camera. Works on the JP2 (15 Nov 2026).
  *
  * Threads: the socket is read on the GUI thread (a notifier, and drain()
  * when a frame names a buffer not seen yet); the GL objects are made, used

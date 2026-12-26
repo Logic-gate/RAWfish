@@ -38,7 +38,6 @@ typedef struct {
     int yuv;                    /* 1: our JPEG from the YUV stream (frames, colour, median, sharpen) */
     int frames, colour, median, sharpen;
     int luma_set, luma;         /* yuv: luma_set 1 = luma (0..3) sent; 0 = none sent, the device profile's default applies */
-    int nr_tiles;               /* yuv: 1 = the frames merged by tiles (each tile aligned), 0 = the classic merge */
     int dng;                    /* yuv: a DNG of the same exposure too; a bracket in JPEG: the same series in DNG after it */
     int quality;                /* JPEG quality */
     char noise[24], edge[24];   /* the photo's processing modes (jpeg), "" = none */

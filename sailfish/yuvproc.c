@@ -288,8 +288,6 @@ static void find_shift(const uint8_t *ya, const uint8_t *yb, int w, int h, int *
  * 12.5 MP frame. */
 static int g_pick_sharpest = 1;
 void yuv_set_pick_sharpest(int on) { g_pick_sharpest = on ? 1 : 0; }
-static int g_merge_method = YUV_MERGE_CLASSIC;
-void yuv_set_merge_method(int method) { g_merge_method = method == YUV_MERGE_TILES ? YUV_MERGE_TILES : YUV_MERGE_CLASSIC; }
 static double sharpness(const uint8_t *y, int w, int h, double noise2)
 {
     const int st = g_scale;
@@ -307,7 +305,7 @@ static double sharpness(const uint8_t *y, int w, int h, double noise2)
     return s > 0 ? s : 0;
 }
 
-/* The tile merge (YUV_MERGE_TILES, 0453): the frame is cut into tiles of
+/* The merge, by tiles (0453): the frame is cut into tiles of
  * 64 pixels (128 on an enlarged 50 MP frame) and each is aligned on its
  * own around the global shift: hand-held, a frame also turns a little and
  * the lens does not move every part of the image alike, so one shift fits
@@ -321,8 +319,8 @@ static double sharpness(const uint8_t *y, int w, int h, double noise2)
  * global shift's (2 %): the grain alone must not move a tile. A 3x3 median
  * of the tiles' shifts then removes a stray one. Between tile centres the
  * shift is interpolated, then rounded to whole pixels for each pixel: no
- * seam at the tiles' edges, and no resampling blur. The merge after it is
- * the classic one, its rejection of what moved included. */
+ * seam at the tiles' edges, and no resampling blur. The merge after it
+ * leaves out what moved (merge_rows). */
 typedef struct { int T, tw, th; float *dy, *dx; int *xi; float *xt; } field_t;   /* xi, xt: each column's tile pair and weight */
 /* one row's shifts, interpolated from the tile rows around it */
 static void field_row(const field_t *f, int y, float *rdy, float *rdx)
@@ -508,7 +506,7 @@ typedef struct {
     float *ay, *au, *av, *wy, *wc;              /* accumulators (Y, U, V) and weights (luma, chroma) */
     const float *d;                             /* local mean |diff| (box 7x7) at full res */
     float T; double merged;                     /* sum of weights, for the share */
-    const field_t *field;                       /* the tile merge's shifts (NULL: dy, dx for all) */
+    const field_t *field;                       /* the tiles' shifts (NULL: dy, dx for all) */
 } merge_ctx_t;
 static void merge_rows(void *p, int y0, int y1)
 {
@@ -576,7 +574,6 @@ int yuv_denoise(const ir_yuv_t *frames, int n, int colour, int median, ir_yuv_t 
     double t0;
     memset(rep, 0, sizeof *rep);
     if (n < 1 || n > YUV_MERGE_MAX || !ref->y) return -1;
-    rep->method = g_merge_method;
     /* The reference: the sharpest frame. Another frame replaces the first
      * only when it is clearly sharper (by 3 %): between frames alike, the
      * scores differ by their grain alone, and the first, the nearest to the
@@ -610,13 +607,11 @@ int yuv_denoise(const ir_yuv_t *frames, int n, int colour, int median, ir_yuv_t 
         float *wy = calloc(np, sizeof *wy), *wc = calloc(nc, sizeof *wc), *d = malloc(np * sizeof *d), *db = malloc(np * sizeof *db);
         size_t i;
         if (!ay || !au || !av || !wy || !wc || !d || !db) { free(ay); free(au); free(av); free(wy); free(wc); free(d); free(db); free(out->y); free(out->u); free(out->v); out->y = out->u = out->v = NULL; return -1; }
-        pyr_t rpyr;                                 /* the tile merge: the reference's pyramid, once */
+        pyr_t rpyr;                                 /* the reference's pyramid, once */
         int have_pyr = 0;
         memset(&rpyr, 0, sizeof rpyr);
-        if (g_merge_method == YUV_MERGE_TILES) {
-            have_pyr = pyr_build(ref->y, w, h, g_scale == 2 ? 4 : 3, &rpyr) == 0;   /* coarse at /4 (/8 at scale 2) */
-            if (!have_pyr) pyr_free(&rpyr);
-        }
+        have_pyr = pyr_build(ref->y, w, h, g_scale == 2 ? 4 : 3, &rpyr) == 0;   /* coarse at /4 (/8 at scale 2) */
+        if (!have_pyr) pyr_free(&rpyr);             /* no memory for it: each frame then by its global shift */
         for (i = 0; i < np; ++i) { ay[i] = ref->y[i]; wy[i] = 1; }
         for (i = 0; i < nc; ++i) { au[i] = ref->u[i]; av[i] = ref->v[i]; wc[i] = 1; }
         for (k = 0; k < n; ++k) {

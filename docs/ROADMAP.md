@@ -137,12 +137,9 @@ Each item says why, so it can be picked up later without re-deriving it.
   frames), and the sensor's heat over a minute (dark current). To measure:
   a dark Σ at both pairs, the noise per sub-frame and the sum. If it is
   the read noise, Σ could choose a higher sub-frame ISO itself (fewer,
-  shorter frames for the same light), as the tile merge's split did
+  shorter frames for the same light), as the frames merge's split did
   (removed in 0.3.11-553: at the sensor's highest ISO it could not make up
   for the shorter frames, and gained nothing measurable).
-- **The tile merge (0445/0453) against the classic one**: hand-held,
-  4 and 8 frames; the noise and the detail
-  after the sharpening, against the same shot classic.
 - **The XA2's RAW noise and linearity**: a dark-frame and flat series as
   for the JP2 (docs/measurements).
 - **Level**: the sign of the roll in landscape (portrait is verified); the
@@ -191,25 +188,17 @@ Steps, each falling back on the previous one where it does not work:
    (`AHardwareBuffer_sendHandleToUnixSocket`) and imported as EGL images via
    libhybris -- what GStreamer's `droideglsink` does. Best performance; depends
    on each device's graphics driver: test on the JP2 first.
-   **Branch `zero_copy`, step 0: a probe (patch 0436).** rawfish-ir.conf
-   `hwProbe=5` (and `hwProbeGpuUsage=1` for buffers allocated for GPU
-   sampling too) has the engine send its next 5 viewfinder buffers' gralloc
-   handles (fds over a unix socket, SCM_RIGHTS) to the app, which imports
-   each with libhybris's `eglHybrisCreateRemoteBuffer` (what a Wayland
-   compositor does with a client's buffer), binds it to an external texture,
-   draws it off screen and reads it back. The log says at each step what
-   worked ("hwprobe ..." from the engine, "# hwprobe app: ..." from the app,
-   RESULT=picture when the GPU saw the image); the first good one is saved
-   as ~/.cache/com.rawfish/rawfish-ir/hwprobe-*.png. The viewfinder itself
-   is unchanged. If it works: the frames' handles instead of their pixels,
-   the shader on the external texture, a few buffers in flight, released
-   when drawn. If not: the YUV pipe (0431) stays.
+   **Step 0: a probe (patch 0436; taken out in 0737, its question answered).**
+   Can the app draw the camera's own buffers: the engine sent their gralloc
+   handles over a unix socket (SCM_RIGHTS), the app imported them with
+   libhybris's `eglHybrisCreateRemoteBuffer`, as a Wayland compositor does
+   with a client's buffer, drew them off screen and read them back.
    Result on the JP2 (Mali-G610 MC2): RESULT=picture, 5/5, three runs;
    format 0x23, usage 0x20033, an import takes 2-8 ms (once per buffer).
    **Step 1: the transport (patch 0437).** SF2H packets (a buffer id and a
    sequence number) in the pipe, each buffer's handle once over the socket
    (HWB2), the app's releases back (REL1); 6 viewfinder buffers by default
-   (`vfBuffers`, 4-10): at most `vfBuffers - 2` held by the app, the
+   (`viewfinderFramesInMemory`, 4-10): all but two at most held by the app, the
    oldest taken back beyond that ("forced=" in the "viewfinder pace" line).
    The zebra and the peaking switch the engine to the YUV pipe while on
    (they read pixels); any failure falls back to it. To measure on the
@@ -250,7 +239,7 @@ Steps, each falling back on the previous one where it does not work:
    a desktop), and the frame waited for the maps (latency 110 ms against
    93). **Patch 0440:** the planes copied in one block per row first, the
    maps worked out after the frame went (the overlay follows a few ms
-   later), and on one frame in `aidsEvery` (default 2: 15 a second; the
+   later), and on one frame in two (`calculateZebraPeakFps`, 15 a second; the
    app redraws the overlay at that pace). The "viewfinder pace" line says
    `aids_ms` (each map set) and `aids_fps`.
    Measured (15 Nov 2026, 13:50-13:53, both aids, ~29.3 fps): every frame
@@ -275,7 +264,7 @@ Steps, each falling back on the previous one where it does not work:
    built and uploaded per update. Checked: the GPU's overlay and the
    CPU's identical pixel for pixel (peaking, both zebras, line widths,
    the magnifier). The RAW zebra (levels from the histogram, stripes
-   kept from frame to frame) stays on the CPU. `aidsGpu=0` to compare.
+   kept from frame to frame) stays on the CPU.
    Measured (14:23-14:26, three sessions 0 / 1 / 0, both aids, one map
    set in two): the app 31.9 % against 44.5 and 45.6, the system 38.9 %
    against 40.2 and 40.3 of 8 cores (the app's saving, not moved to the

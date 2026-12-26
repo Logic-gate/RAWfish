@@ -1,5 +1,5 @@
 /* EGL and libhybris's native-buffer extension for the zero-copy viewfinder
- * (hwframes.cpp) and its probe (hwprobe.cpp): looked up at run time
+ * (hwframes.cpp): looked up at run time
  * (QLibrary), no EGL headers or link needed, and a missing piece is
  * reported, not a crash. */
 #ifndef RAWFISH_IR_HWEGL_H

@@ -116,7 +116,7 @@ A burst (`burst`, `yuv` of several frames) and a stack take the
 viewfinder's focus as it is, and wait for it first, as a single photo does
 (0.3.11, patch 0553; they started at once until then): a manual distance
 or a held lens until the lens is settled there (at most 2 s), a continuous
-AF caught searching until its search ends (at most `focusScanWait`, then a
+AF caught searching until its search ends (at most `focusWaitMaxMs`, then a
 `lens search:` line in the log says how long).
 
 | Live command | Limits |
@@ -167,9 +167,9 @@ since 0.47.15); an interface built against another version can tell. Since
 RAW), `yuv_stream=WxH/k` (the YUV stream our JPG is averaged from, and by
 how much) and `min_focus_real=` (the closest focus in the diopters manual
 focus works in: the HAL's through the calibration table). Since 0.3.11,
-`jpg_default=method,frames,tile_frames,colour,moire,luma,sharpen`: our
+`jpg_default=frames,colour,moire,luma,sharpen`: our
 JPG's processing by default on this camera (its device profile's `jpg_*`
-keys, else the app's `classic,1,4,2,0,0,3`), what the menu's green rings
+keys, else the app's `1,2,0,0,3`), what the menu's green rings
 and "default" in `rawfish-ir.conf` mean (`luma_nr=` until 0.3.11-550,
 the luminance filter alone). The meter lines
 (`meter`, `vfmeter`) carry `mclip_lo=` / `mclip_hi=`, the metered area's

@@ -651,30 +651,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Denoise</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Frames merged by tiles: each part aligned on its own</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Frames merged whole: one shift per frame</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>tiles</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>classic</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>%1 frames merged by tiles</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+0"/>
         <source>%1 frames merged (less grain)</source>
         <translation type="unfinished"></translation>

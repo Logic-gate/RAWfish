@@ -650,30 +650,6 @@
         <translation>Une image</translation>
     </message>
     <message>
-        <source>Denoise</source>
-        <translation>Débruitage</translation>
-    </message>
-    <message>
-        <source>Frames merged by tiles: each part aligned on its own</source>
-        <translation>Images fusionnées par tuiles : chaque partie alignée séparément</translation>
-    </message>
-    <message>
-        <source>Frames merged whole: one shift per frame</source>
-        <translation>Images fusionnées entières : un décalage par image</translation>
-    </message>
-    <message>
-        <source>tiles</source>
-        <translation>tuiles</translation>
-    </message>
-    <message>
-        <source>classic</source>
-        <translation>classique</translation>
-    </message>
-    <message>
-        <source>%1 frames merged by tiles</source>
-        <translation>%1 images fusionnées par tuiles</translation>
-    </message>
-    <message>
         <location line="+0" />
         <source>%1 frames merged (less grain)</source>
         <translation>%1 images fusionnées (moins de grain)</translation>
