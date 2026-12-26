@@ -142,6 +142,37 @@ int main(void)
         { colourfix_t white, rest; colourfix_split(&cf, &white, &rest); CHECK(white.on && !rest.on, "a white alone: nothing else left"); }
     }
 
+    /* dark=: the cast alone (not the warmth) stronger in the dark tones, as
+     * before in the light ones; read back from the words */
+    {
+        static const int lev[3] = { 50, 70, 160 };
+        colourfix_t one, more;
+        char words[400];
+        int i;
+        colourfix_parse("red=20,20 strength=50 warmth=10", &one, err, sizeof err);
+        CHECK(colourfix_parse("red=20,20 strength=50 dark=300 warmth=10", &more, err, sizeof err) == 0 && more.dark == 300, "dark read: %s", err);
+        colourfix_words(&more, words, sizeof words);
+        CHECK(colourfix_parse(words, &cf, err, sizeof err) == 0 && cf.dark == 300, "dark read back: %s", words);
+        for (i = 0; i < 3; ++i) {
+            double k[2];
+            int n;
+            for (n = 0; n < 2; ++n) {
+                double sum = 0;
+                int q;
+                frame(&f, 64, 48, lev[i], 128, 128);
+                colourfix_apply_yuv(n ? &more : &one, NULL, &f);
+                for (q = 0; q < 64 * 48; ++q) sum += f.y[q] + 1.402 * (f.v[(q / 64 / 2) * 32 + (q % 64) / 2] - 128);
+                k[n] = log(sum / (64 * 48) / lev[i]) / tone_dose(lev[i] / 255.0f);
+                unframe(&f);
+            }
+            /* the red's gain on the light: warmth / 2, less the cast's half, once or three times */
+            CHECK(fabs(k[0] - (log(1.1) / 2 - log(1.2) / 2)) < 0.02, "level %d: %.3f", lev[i], k[0]);
+            CHECK(fabs(k[1] - (log(1.1) / 2 - (lev[i] > 140 ? 1 : 3) * log(1.2) / 2)) < 0.03, "level %d, dark=300: %.3f", lev[i], k[1]);
+        }
+        CHECK(colourfix_parse("dark=90", &cf, err, sizeof err) != 0, "dark under 100 refused");
+        CHECK(colourfix_dark(0.2f) == 1.0f && colourfix_dark(0.6f) == 0.0f && fabsf(colourfix_dark(0.425f) - 0.5f) < 1e-5f, "where it counts");
+    }
+
     /* the tint: + magenta (green down), - green (green up); a later word
      * replaces an earlier one (the user's warmth after the profile's) */
     frame(&f, 64, 48, 120, 128, 128);

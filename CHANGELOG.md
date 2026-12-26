@@ -14,7 +14,11 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0725)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0727)
+- Our JPG on the JP2's 26 mm: the red centre no longer comes back in dark
+  scenes (patch 0727). The camera makes it about three times stronger in the
+  dark tones; it was corrected alike in all. The viewfinder follows. A
+  device profile describes it with the new word `dark=` of `jpg_colour_fix`.
 - The HDR photo, reworked (patch 0725):
   - its white is the one the viewfinder had; it used to follow the window
     during the shot, and the room came out orange;

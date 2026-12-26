@@ -58,6 +58,7 @@ static void build(colourfix_t *cf)
         lin = pow(1.0 + p, -s) * sqrt(w);     /* warmth: red up by sqrt(w), blue down by it */
         cf->red_lut[i] = (float)pow(lin, 1.0 / 2.2);
     }
+    cf->red_white = (float)pow(sqrt(w), 1.0 / 2.2);
     cf->blue = (float)pow(1.0 / sqrt(w), 1.0 / 2.2);
     cf->green = (float)pow(tint_gain(cf->tint), x / 2.2);
     /* The vignetting: where the light is v (fraction of the centre's), the
@@ -92,6 +93,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
     char buf[1024], *save = NULL, *tok;
     memset(cf, 0, sizeof *cf);
     cf->strength = 100;
+    cf->dark = 100;
     cf->vignette = 100;
     cf->pivot = 50;
     cf->effect = 100;
@@ -142,6 +144,10 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
             long v = strtol(tok + 9, &e, 10);
             if (e == tok + 9 || *e || v < 0 || v > 100) { if (err) snprintf(err, errn, "strength=: 0..100"); memset(cf, 0, sizeof *cf); return -1; }
             cf->strength = (int)v;
+        } else if (!strncmp(tok, "dark=", 5)) {
+            long v = strtol(tok + 5, &e, 10);
+            if (e == tok + 5 || *e || v < 100 || v > 500) { if (err) snprintf(err, errn, "dark=: 100..500"); memset(cf, 0, sizeof *cf); return -1; }
+            cf->dark = (int)v;
         } else if (!strncmp(tok, "warmth=", 7)) {
             long v = strtol(tok + 7, &e, 10);
             if (e == tok + 7 || *e || v < -50 || v > 50) { if (err) snprintf(err, errn, "warmth=: -50..50"); memset(cf, 0, sizeof *cf); return -1; }
@@ -160,7 +166,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
                 memset(cf, 0, sizeof *cf); return -1;
             }
         } else {
-            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, warmth=, tint=, effect=, vig=, vignette=, pivot=, array=)", tok);
+            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, dark=, warmth=, tint=, effect=, vig=, vignette=, pivot=, array=)", tok);
             memset(cf, 0, sizeof *cf); return -1;
         }
     }
@@ -262,6 +268,7 @@ void colourfix_words(const colourfix_t *cf, char *out, size_t n)
         if (l < n) l += (size_t)snprintf(out + l, n - l, " ");
     }
     if (l < n) l += (size_t)snprintf(out + l, n - l, "strength=%d warmth=%d tint=%d", cf->strength, cf->warmth, cf->tint);
+    if (l < n && cf->dark > 100) l += (size_t)snprintf(out + l, n - l, " dark=%d", cf->dark);
     if (l < n && cf->effect > 100) l += (size_t)snprintf(out + l, n - l, " effect=%d", cf->effect);
     if (cf->vig_rings > 0 && l < n) {
         l += (size_t)snprintf(out + l, n - l, " vig=");
@@ -283,9 +290,9 @@ typedef struct {
 /* tone_dose (../android/photowhite.h) by level, times 2.2: the exponent
  * that turns a factor of the tables (gain^(1/2.2)) into the gain's effect
  * at that level. */
-static float g_dose[256];
+static float g_dose[256], g_dark[256];       /* colourfix_dark, by level */
 static pthread_once_t g_dose_once = PTHREAD_ONCE_INIT;
-static void dose_make(void) { int i; for (i = 0; i < 256; ++i) g_dose[i] = 2.2f * tone_dose(i / 255.0f); }
+static void dose_make(void) { int i; for (i = 0; i < 256; ++i) { g_dose[i] = 2.2f * tone_dose(i / 255.0f); g_dark[i] = colourfix_dark(i / 255.0f); } }
 /* exp(x) - 1 for the small x here (|x| < 0.7: 0.0002 off at most). */
 static float expm1_small(float x) { return x * (1.0f + x * (0.5f + x * (1.0f / 6 + x * (1.0f / 24 + x * (1.0f / 120))))); }
 static uint8_t to_byte(float v) { return v <= 0.0f ? 0 : v >= 255.0f ? 255 : (uint8_t)(v + 0.5f); }
@@ -309,6 +316,7 @@ static void *apply_job(void *arg)
     job_t *j = arg;
     ir_yuv_t *f = j->f;
     const int cw = f->w / 2;
+    const float more = j->cf->dark > 100 && j->cf->rings > 0 ? j->cf->dark / 100.0f - 1.0f : 0.0f;
     int bx, by, dy, dx;
     for (by = j->by0; by < j->by1; ++by) {
         uint8_t *up = f->u + (size_t)by * cw, *vp = f->v + (size_t)by * cw;
@@ -319,7 +327,12 @@ static void *apply_job(void *arg)
             const float cr = 1.402f * v, cg = -0.344136f * u - 0.714136f * v, cb = 1.772f * u;
             float kr, kb, kl, du = 0.0f, dv = 0.0f;
             colourfix_factors(j->cf, (float)((ax * ax + ay2) * j->inv_d2), &kr, &kb, &kl);
-            const float lr = logf(kr * kl), lg = logf(j->cf->green * kl), lb = logf(kb * kl);   /* colour and vignetting */
+            float lr = logf(kr * kl);
+            const float lg = logf(j->cf->green * kl), lb = logf(kb * kl);   /* colour and vignetting */
+            if (more > 0.0f) {       /* the cast alone, stronger in the dark: at the block's own mean level (one pixel's would add its noise) */
+                const uint8_t *q = f->y + (size_t)(by * 2) * f->w + bx * 2;
+                lr += more * g_dark[(q[0] + q[1] + q[f->w] + q[f->w + 1] + 2) >> 2] * logf(kr / j->cf->red_white);
+            }
             for (dy = 0; dy < 2; ++dy) {
                 uint8_t *yp = f->y + (size_t)(by * 2 + dy) * f->w + bx * 2;
                 for (dx = 0; dx < 2; ++dx) {

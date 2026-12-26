@@ -363,7 +363,7 @@ cause can be looked for and a shipped profile written.
   +40 % as +88 % on the 26 mm (same scenes, 23 and 24 Dec 2026); the 18 mm
   was measured on the tint only; the front camera was not measured and has
   none.
-- `"jpg_colour_fix": "red=R1,R2,... strength=S warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
+- `"jpg_colour_fix": "red=R1,R2,... strength=S dark=D warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
   (0.3.11, patches 0617-0629): the colour shading and vignetting fix of
   our JPG on this camera, applied while `jpgColourFix=1` in
   `rawfish-ir.conf` (`[shooting]`, the default; the CLI's
@@ -373,6 +373,10 @@ cause can be looked for and a shipped profile written.
     centre first, 2 to 32 values, as `scripts/jpg-shading-measure.py`
     prints them (`docs/LENS-SHADING.md`);
   - `strength=`: the part of the cast removed, 0..100 (default 100);
+  - `dark=` (patch 0727): how much stronger the cast is in the dark tones
+    than in the light ones, in %, 100..500 (default 100: the same): the
+    camera's tone curve is steep there. In full up to 30 % of the scale,
+    gone at 55 %;
   - `warmth=`: the whole picture's red/blue ratio changed by -50..50 %
     (default 0): +W multiplies it by 1 + W/100, -W divides it by the
     same (-30 undoes +30); red and blue take its square root each;
@@ -435,7 +439,8 @@ cause can be looked for and a shipped profile written.
 
   The JP2's 26 mm has one, measured on four flat fields taken without the
   fix (a grey diffuser in daylight and in lamplight, a white wall, an opal
-  plexiglass; 29 Nov 2026): the red centre halved (`strength=50`), the
+  plexiglass; 29 Nov 2026): the red centre removed (`strength=80 dark=350`; `strength=50` alone until
+  patch 0727 left most of it in dark scenes), the
   picture warmed and a little magenta added (`warmth=20 tint=2`:
   red x1.10, blue x0.91, green / 1.02; the warmth chosen by eye under a
   warm lamp, 23 Dec 2026, `warmth=18` until patch 0717; `tint=4` until patch 0687: a white wall came out

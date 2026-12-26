@@ -18,6 +18,10 @@
  *              first, 2 to 32 values (scripts/jpg-shading-measure.py
  *              prints them);
  *   strength=  the part of the cast removed, 0..100 (default 100);
+ *   dark=      how many times stronger the cast is in the dark tones than in
+ *              the light ones, in %, 100..500 (default 100: the same). The
+ *              camera's tone curve is steep there and makes any cast
+ *              stronger; see colourfix_dark;
  *   warmth=    the whole picture's red/blue ratio changed by -50..50 %
  *              (default 0): +W multiplies it by 1 + W/100, -W divides
  *              it by the same, so -30 undoes +30 (red and blue each take
@@ -84,6 +88,8 @@ typedef struct {
     int rings;                     /* the red cast's rings read (0: none)          */
     float red_pct[COLOURFIX_RINGS_MAX];
     int strength;                  /* 0..100                                       */
+    int dark;                      /* 100..500: the cast's strength in the dark tones, % */
+    float red_white;               /* the warmth's part of red_lut (the same everywhere) */
     int warmth;                    /* -50..50                                      */
     int tint;                      /* -50..50 (+ magenta)                          */
     int effect;                    /* 100..300: the strength of the two in the picture */
@@ -107,6 +113,18 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn);
  * array's corners), before each level's dose. */
 void colourfix_factors(const colourfix_t *cf, float r2, float *kr, float *kb, float *kl);
 
+/* Where the dark= word counts: 1 up to a luminance of 0.30 (gamma-encoded,
+ * 0..1), 0 from 0.55 on, smooth between. Measured on our JPGs of the JP2's 26 mm
+ * against the RAW of the same places (ten scenes, 24 and 26 Dec 2026): about
+ * three times the RAW's cast below 0.3 in all of them, about once above 0.5
+ * in most, one or the other between, as the scene goes. The viewfinder's
+ * shader has the same formula. */
+static inline float colourfix_dark(float y)
+{
+    const float t = y <= 0.30f ? 0.0f : y >= 0.55f ? 1.0f : (y - 0.30f) / 0.25f;
+    return 1.0f - t * t * (3.0f - 2.0f * t);
+}
+
 /* The warmth's and the tint's gains on LINEAR red, green and blue (the
  * whole picture's, without the cast and the vignetting), as asked: before
  * the colour matrix, so without the effect. What the camera is asked for
@@ -126,7 +144,7 @@ double colourfix_poly(const colourfix_t *cf, double c[8]);
 double colourfix_poly_lum(const colourfix_t *cf, double c[8]);
 
 /* The description's own words again (for an event: no spaces inside a
- * value): "red=...", "strength=...", "warmth=...", "tint=...", "vig=...",
+ * value): "red=...", "strength=...", "dark=..." (over 100), "warmth=...", "tint=...", "vig=...",
  * "vignette=...", "pivot=..." (when vig= is given), "array=WxH" (when
  * given), separated by spaces. */
 void colourfix_words(const colourfix_t *cf, char *out, size_t n);

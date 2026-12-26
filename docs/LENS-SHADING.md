@@ -176,8 +176,11 @@ lamplight, a white wall, an opal plexiglass, all without the fix): the
 centre +11 to +19 % red (it changes from one photo to the next), gone by
 half the radius, the edges -2 to -3 %; the light falls to 57 % of the
 centre's in the corners. The blue's drift changed with the light (bluer
-corners in daylight), so it is not corrected. The profile removes half
-the red cast and evens out half the fall of the light, halfway in EV (the
+corners in daylight), so it is not corrected. In dark scenes the cast is
+about three times stronger, the camera's tone curve being steep there (a dim
+wall, 26 Dec 2026: the centre 74 % redder than the edges). The profile
+removes 80 % of it in the light tones and 3.5 times that in the dark ones
+(`strength=80 dark=350`), and evens out half the fall of the light, halfway in EV (the
 centre -0.2 EV, the corners +0.2 EV, as the DNG map's pivot).
 
 A slow colour gradient such as this correction's shows up in rings if it

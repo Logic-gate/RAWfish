@@ -1607,7 +1607,7 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         memset(&cf, 0, sizeof cf);
         if (f.value("state") == "on") {
             QByteArray spec;
-            for (const char *k : { "red", "strength", "warmth", "tint", "effect", "vig", "vignette", "pivot", "array" })
+            for (const char *k : { "red", "strength", "dark", "warmth", "tint", "effect", "vig", "vignette", "pivot", "array" })
                 if (f.contains(k)) spec += QByteArray(k) + '=' + f.value(k) + ' ';
             char err[160];
             if (colourfix_parse(spec.constData(), &cf, err, sizeof err) || colourfix_poly(&cf, m_cfixPoly) < 0.0
@@ -3018,6 +3018,7 @@ struct LutDraw {
     float cfPoly[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
     float cfBlue = 1.0f;
     float cfGreen = 1.0f;
+    float cfDark = 0.0f, cfWhite = 1.0f;   /* patch 0727: how much more of the cast in the dark tones; red's share that is the warmth */
     float cfLum[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
 };
 
@@ -3229,6 +3230,8 @@ static const char kLutGlsl[] =
         "uniform LUTP vec4 cfP1;\n"
         "uniform mediump float cfBlue;\n"
         "uniform mediump float cfGreen;\n"
+        "uniform mediump float cfDark;\n"
+        "uniform mediump float cfWhite;\n"
         "uniform LUTP vec4 cfL0;\n"
         "uniform LUTP vec4 cfL1;\n"
         "mediump vec3 cfDose(mediump vec3 v) {\n"
@@ -3242,7 +3245,9 @@ static const char kLutGlsl[] =
         "    LUTP float kr = ((((((cfP1.w * t + cfP1.z) * t + cfP1.y) * t + cfP1.x) * t + cfP0.w) * t + cfP0.z) * t + cfP0.y) * t + cfP0.x;\n"
         "    LUTP float kl = ((((((cfL1.w * t + cfL1.z) * t + cfL1.y) * t + cfL1.x) * t + cfL0.w) * t + cfL0.z) * t + cfL0.y) * t + cfL0.x;\n"
         "    c = clamp(c, 0.0, 1.0);\n"
-        "    return c * exp2(cfDose(c) * log2(vec3(kr * kl, cfGreen * kl, cfBlue * kl)));\n"
+        /* the cast alone, stronger in the dark tones (colourfix_dark) */
+        "    mediump float dk = cfDark * (1.0 - smoothstep(0.30, 0.55, dot(c, vec3(0.299, 0.587, 0.114))));\n"
+        "    return c * exp2(cfDose(c) * (log2(vec3(kr * kl, cfGreen * kl, cfBlue * kl)) + vec3(dk * log2(kr / cfWhite), 0.0, 0.0)));\n"
         "}\n"
         /* the adjustments (android/adjust.h), the same formulas; fxAdjust:
          * haze, contrast, vibrance, saturation. Only the haze removal differs:
@@ -3384,7 +3389,7 @@ struct LutLocs { int tex = -1, geo = -1, strength = -1, bleach = -1, vignette = 
                  rpon = -1, rpstrength = -1, rpa = -1, rplo = -1, rphi = -1, rpgamma = -1, rpshade = -1, rpview = -1,
                  lk = -1, lkpos = -1, lkcol = -1, tntone = -1, spshadow = -1, splight = -1,
                  grtex = -1, grtexel = -1, grrot01 = -1, grrot23 = -1, grshift01 = -1, grshift23 = -1, grsoft = -1,
-                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, cfgreen = -1, cfl0 = -1, cfl1 = -1; };
+                 cfon = -1, cfmap = -1, cfp0 = -1, cfp1 = -1, cfblue = -1, cfgreen = -1, cfdark = -1, cfwhite = -1, cfl0 = -1, cfl1 = -1; };
 static LutLocs lutLocate(QOpenGLShaderProgram *prog)
 {
     LutLocs l;
@@ -3434,6 +3439,8 @@ static LutLocs lutLocate(QOpenGLShaderProgram *prog)
     l.cfp1 = prog->uniformLocation("cfP1");
     l.cfblue = prog->uniformLocation("cfBlue");
     l.cfgreen = prog->uniformLocation("cfGreen");
+    l.cfdark = prog->uniformLocation("cfDark");
+    l.cfwhite = prog->uniformLocation("cfWhite");
     l.cfl0 = prog->uniformLocation("cfL0");
     l.cfl1 = prog->uniformLocation("cfL1");
     l.tntone = prog->uniformLocation("tnTone");
@@ -3515,6 +3522,8 @@ static void lutBind(QOpenGLShaderProgram *prog, const LutLocs &loc, const LutDra
         prog->setUniformValue(loc.cfp1, QVector4D(d.cfPoly[4], d.cfPoly[5], d.cfPoly[6], d.cfPoly[7]));
         prog->setUniformValue(loc.cfblue, d.cfBlue);
         prog->setUniformValue(loc.cfgreen, d.cfGreen);
+        prog->setUniformValue(loc.cfdark, d.cfDark);
+        prog->setUniformValue(loc.cfwhite, d.cfWhite);
         prog->setUniformValue(loc.cfl0, QVector4D(d.cfLum[0], d.cfLum[1], d.cfLum[2], d.cfLum[3]));
         prog->setUniformValue(loc.cfl1, QVector4D(d.cfLum[4], d.cfLum[5], d.cfLum[6], d.cfLum[7]));
     }
@@ -4041,6 +4050,8 @@ QSGNode *IndrawPreview::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         for (int i = 0; i < 8; ++i) { lutDraw.cfPoly[i] = float(m_cfixPoly[i]); lutDraw.cfLum[i] = float(m_cfixLum[i]); }
         lutDraw.cfBlue = m_cfix.blue;
         lutDraw.cfGreen = m_cfix.green;
+        lutDraw.cfDark = m_cfix.rings > 0 ? m_cfix.dark / 100.0f - 1.0f : 0.0f;
+        lutDraw.cfWhite = m_cfix.red_white;
     }
     /* the frame through the filter's materials when anything is on: the
      * table, an effect, or the colour shading fix */
