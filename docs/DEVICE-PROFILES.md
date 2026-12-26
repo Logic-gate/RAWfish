@@ -347,13 +347,13 @@ cause can be looked for and a shipped profile written.
   not touched. 1 on the Jolla Phone 2's three cameras only: it has not
   been tried on another phone. To try it, put it in your own
   `override-hal.json` and read `white_by` in the log.
-- `"hdr_warmth_less": 0-50` (patch 0721): how much less warmth the HDR photo
-  takes than the others, its JPG and its DNG; default 0. It is made from the
+- `"hdr_warmth_less": 0-50` (patch 0721) and `"hdr_tint_less": 0-50` (patch
+  0725): how much less warmth and less magenta tint the HDR photo takes
+  than the others, its JPG and its DNG; default 0. It is made from the
   RAW, whose lens shading is evened out in colour too; the camera does not do
-  that to its own pictures, and its automatic white suits them. 10 on the
-  JP2's 26 mm, so 10 instead of 20: at the same warmth the HDR JPG was 10 to
-  37 % redder against blue than our JPG of the same instant (six scenes, 24
-  Dec 2026), mostly at the edges; with 10 less, the same on average.
+  that to its own pictures, and its automatic white suits them. 19 and 3 on
+  the JP2's 26 mm, measured on two of our JPGs and the DNGs of the same shots
+  (26 Dec 2026).
 - `"photo_white_effect": 100-300` (patch 0685): with `photo_white_in_camera`,
   how strong that white comes out in the picture, in % (a power of its
   gains; default 100). The camera applies it before its own colour matrix,

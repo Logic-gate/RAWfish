@@ -93,6 +93,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "hdrmerge.h"            /* the HDR photo's alignment and merge            */
 #include "photowhite.h"          /* the user's white asked of the camera for our JPG */
 #include "hdrrender.h"           /* and its development into a JPG's frame         */
+#include "mapsmooth.h"   /* a shading map without a grid */
 
 /* Our JPG's processing when the device profile gives no default (see
  * indraw_set_jpg_default): the app's own, the same in the CLI and the menu. */
@@ -3140,7 +3141,8 @@ static int dng_colour(const dng_params_t *p, double *gr, double *gb, double m[9]
 }
 
 /* The full shading correction of a DNG's pixels: *mr x *mc points of 4 gains
- * (R, Ge, Go, B), to be freed; NULL: none. */
+ * (R, Ge, Go, B), finer than the camera's (mapsmooth.h), to be freed; NULL:
+ * none. */
 static float *dng_full_shading(const dng_params_t *p, int *mr, int *mc)
 {
     float *map = NULL;
@@ -3157,6 +3159,10 @@ static float *dng_full_shading(const dng_params_t *p, int *mr, int *mc)
         *mr = p->shading.rows; *mc = p->shading.cols;
         map = malloc(sizeof(float) * 4 * (size_t)(*mr * *mc));
         if (map) memcpy(map, p->shading.gains, sizeof(float) * 4 * (size_t)(*mr * *mc));
+    }
+    if (map) {
+        float *fine = mapsmooth(map, mr, mc);
+        if (fine) { free(map); map = fine; }
     }
     return map;
 }
@@ -6817,10 +6823,11 @@ static void yuv_frame_maker(ir_yuv_t *f)
 /* The look of the HDR photo's JPG (hdrrender.h, hdrr_look_t), 0..100 each;
  * a value out of range is brought back to the nearest. Kept until changed. */
 static hdrr_look_t g_hdr_look = HDRR_LOOK_DEFAULT;
-IR_API void indraw_set_hdr_look(int shadows, int contrast, int colour)
+IR_API void indraw_set_hdr_look(int shadows, int contrast, int colour, int highlights, int relief)
 {
 #define HDR_LOOK(v) ((v) < 0 ? 0 : (v) > 100 ? 100 : (v))
     g_hdr_look.shadows = HDR_LOOK(shadows); g_hdr_look.contrast = HDR_LOOK(contrast); g_hdr_look.colour = HDR_LOOK(colour);
+    g_hdr_look.highlights = HDR_LOOK(highlights); g_hdr_look.relief = HDR_LOOK(relief);
 #undef HDR_LOOK
 }
 
@@ -6887,6 +6894,15 @@ static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj
     return 0;
 }
 
+/* The automatic white of a photo's result: red's gain over blue's; 0: not told. */
+static double result_white(const ACameraMetadata *res)
+{
+    ACameraMetadata_const_entry e;
+    if (!res || ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_NEUTRAL_COLOR_POINT, &e) != ACAMERA_OK || e.type != ACAMERA_TYPE_RATIONAL ||
+        e.count != 3 || e.data.r[0].numerator <= 0 || e.data.r[2].denominator <= 0 || e.data.r[0].denominator <= 0) return 0;
+    return ((double)e.data.r[2].numerator / e.data.r[2].denominator) / ((double)e.data.r[0].numerator / e.data.r[0].denominator);
+}
+
 /* path: the DNG to write; f: the frame of the JPG to make, with the user's
  * adjustments adj. Either may be NULL, not both. */
 static int indraw_hdr_impl(const char *path, const char *datetime, int64_t exposure_ns, int iso,
@@ -6906,6 +6922,7 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     int n_planned, nsh = 0, have_long = 0, long_taken = 0, w = 0, h = 0, i, k, rc = IR_OK, aborted = 0, iso_s = 0, iso_l = 0, iso_m = 0;
     int64_t t_s = 0, t_l = 0, t_m = 0;
     double E, Em, Es, p999 = 0, t0, t_cap = 0, baseline = 0;
+    double white_first = 0, white_last = 0;      /* the automatic white, red over blue: at the first frame, at the last */
     char ev[160], sw[32], dt[24], es[24], el[24], desc[256];
     hdrr_report_t rr;
     jw_t w_;
@@ -6937,6 +6954,15 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     /* 1. The metering frame, 3 stops under. */
     hdr_pair(E / pow(2.0, HDR_METER_STOPS), &rg, HDR_SHORT_MAX_NS, &t_m, &iso_m);
     if ((rc = hdr_take(t_m, iso_m, &w, &h, &meter, out, out_size))) goto done;
+    /* The DNG's metadata, its white among them: this first frame's. The
+     * camera's automatic white goes on during the photo, on frames 1 to 3
+     * stops under in which a window counts for much more than the room: by
+     * the first short frame it had moved to the window's, and the room came
+     * out orange (26 Dec 2026: red/blue 0.84 against 0.62 seven seconds
+     * before, the same scene; until patch 0725). */
+    first_meta = ACameraMetadata_copy(g.r_meta);
+    sh_gains = copy_shading(g.r_meta, &sh_cols, &sh_rows);
+    white_first = result_white(g.r_meta);
     Em = (double)meter.t * meter.iso;
     p999 = hdr_p999(&meter, w, h, white);
     free(meter.px); meter.px = NULL;
@@ -6971,10 +6997,7 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
             if (nsh >= 2) { rc = IR_OK; aborted = 1; break; }   /* merge what we have */
             goto done;
         }
-        if (nsh == 0) {                                  /* the DNG's metadata: the first short frame's */
-            first_meta = ACameraMetadata_copy(g.r_meta);
-            sh_gains = copy_shading(g.r_meta, &sh_cols, &sh_rows);
-        }
+        white_last = result_white(g.r_meta);
         if (is_long) long_taken = 1;
         ++nsh;
         snprintf(ev, sizeof ev, "progress kind=hdr frame=%d n=%d elapsed_ms=%.0f\n", nsh, n_planned, now_ms() - t0);
@@ -7059,14 +7082,15 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     jw_add(&w_, "{\"ok\":true,");
     if (path && !f) { jw_add(&w_, "\"path\":"); jw_str(&w_, path); jw_add(&w_, ","); }
     else if (path) { jw_add(&w_, "\"dng\":{\"path\":"); jw_str(&w_, path); jw_add(&w_, ",\"state\":\"ok\"},"); }   /* "path" will be the JPG's */
-    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"shadows\":%d,\"contrast\":%d,\"colour\":%d,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
-                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, g_hdr_look.shadows, g_hdr_look.contrast, g_hdr_look.colour, rr.ms_maps, rr.ms_render);
+    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"shadows\":%d,\"contrast\":%d,\"colour\":%d,\"highlights\":%d,\"relief\":%d,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
+                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, g_hdr_look.shadows, g_hdr_look.contrast, g_hdr_look.colour, g_hdr_look.highlights, g_hdr_look.relief, rr.ms_maps, rr.ms_render);
     jw_add(&w_, "\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
                 "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
                 "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",
            f ? f->w : w, f ? f->h : h, nsh, long_taken ? "true" : "false", aborted ? "true" : "false",
            (long long)meter.t, meter.iso, p999, (long long)sh[0].t, sh[0].iso);
     if (long_taken) jw_add(&w_, "\"long_frame\":{\"exposure_ns\":%lld,\"iso\":%d},", (long long)sh[nsh - 1].t, sh[nsh - 1].iso);
+    jw_add(&w_, "\"white_rb\":{\"used\":%.3f,\"last_frame\":%.3f},", white_first, white_last);
     jw_add(&w_, "\"baseline_ev\":%.2f,\"ref\":%d,\"used_pct\":[", baseline, rep.ref);
     for (i = 0; i < nsh; ++i) jw_add(&w_, "%s%.0f", i ? "," : "", rep.used_pct[i]);
     jw_add(&w_, "],\"shift\":[");

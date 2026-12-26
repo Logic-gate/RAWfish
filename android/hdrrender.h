@@ -8,25 +8,27 @@
  *   2. a full colour at every pixel (demosaic.h);
  *   3. where the sensor clipped, a neutral highlight instead of a pink one;
  *   4. the sensor's colours turned into sRGB's;
- *   5. local tone mapping (below): the brightness of each area chosen so
- *      that both the window and the room behind it are seen;
+ *   5. tone mapping (below): the light parts darkened, the dark ones
+ *      lightened, so that both the window and the room behind it are seen;
  *   6. the tone curve, gamma, the camera's darker shadows (below), and the
  *      user's adjustments (adjust.h: haze removal, contrast, vibrance,
  *      saturation), so before anything is rounded to 8 bits, and before the
  *      sharpening and the filters.
  *
- * Local tone mapping: "exposure fusion" (T. Mertens, J. Kautz, F. Van Reeth,
- * Pacific Graphics 2007), as HDR+ finishes its photos (Hasinoff et al.,
- * 2016). From the one merged picture several exposures are made on the
- * computer, from two stops lighter than the viewfinder down to one dark
- * enough for the brightest light; at each place the well exposed ones count
- * most, the viewfinder's own exposure above all, blended scale by scale
- * (Laplacian pyramid) so that no seam shows.
- * It is worked out on a small copy of the brightness; what comes out is by
- * how much each place is to be lightened or darkened, and that is applied to
- * the full picture following its edges (guided filter). The fine detail is
- * therefore the full picture's own, and only two small maps are kept in
- * memory instead of a stack of full-size pictures.
+ * Tone mapping: one curve for the whole picture says how much a light is to be
+ * lightened or darkened (hdrr_tones), so two places equally lit are always
+ * treated alike, whatever is around them. Until patch 0725 several exposures
+ * were blended scale by scale (exposure fusion, T. Mertens, J. Kautz, F. Van
+ * Reeth, 2007): what a place got depended on its neighbours, and it showed, a
+ * window's frame darkened with its panes, soft bright and dark patches on the
+ * walls, as from an airbrush.
+ *
+ * Applied to each pixel's own light, the curve also flattens every small
+ * contrast: curtains and skirting boards fade. So the light it is given is that
+ * of the surface the pixel belongs to: the mean around it where the light
+ * varies little, the pixel's own at an edge (guided filter, K. He, J. Sun, X.
+ * Tang, 2010). The look's relief says up to which contrast; at 0, strictly pixel
+ * by pixel. Only two small maps are kept in memory.
  *
  * Plain C, several threads; host test android/tests/hdrrender_test.c. */
 #ifndef INDRAW_HDRRENDER_H
@@ -40,13 +42,15 @@
 #define HDRR_STEP 1.3            /* stops between two of the exposures blended */
 #define HDRR_CLIP 0.985f         /* a photosite from this share of its range on has clipped */
 
-/* The look, 0..100 each (rawfish-ir.conf: hdrShadows, hdrContrast, hdrColour). */
+/* The look, 0..100 each (rawfish-ir.conf, [hdr]). */
 typedef struct {
     int shadows;                 /* how far the shadows open: 0 as an ordinary photo's */
+    int highlights;              /* how far the light parts are darkened: 0 as an ordinary photo's, 100 all of the window seen */
+    int relief;                  /* 0: each pixel by its own light alone; more: small contrasts kept as they are */
     int contrast;                /* an S curve on the brightness: 0 none      */
-    int colour;                  /* the colours' strength: 0 as developed, 100 doubled */
+    int colour;                  /* the colours' strength: 0 half of it, 30 as the camera's JPEG, 50 as developed, 100 half as much again */
 } hdrr_look_t;
-#define HDRR_LOOK_DEFAULT { 50, 15, 30 }
+#define HDRR_LOOK_DEFAULT { 50, 100, 50, 15, 30 }
 
 typedef struct {
     const uint16_t *px;          /* the mosaic, w x h, no padding            */
@@ -200,114 +204,72 @@ static inline float hdrr_lum(const float c[3]) { return 0.2126f * c[0] + 0.7152f
 static const float hdrr_601[3] = { 0.299f, 0.587f, 0.114f };     /* the weights of a JPEG's Y */
 
 /* A developed colour (0..1, gamma included) given the camera's shadows and
- * the look; its new luminance is returned. The colour follows its brightness
- * (a darker shadow is not more coloured), times the look's strength. */
+ * the look; its new luminance is returned. The curves are applied to each
+ * colour, as the camera does: steep in the shadows, they make a dark wooden
+ * floor as red as on the camera's own JPEG. Applied to the luminance alone
+ * (until patch 0725), they left it grey, like charcoal. */
 static inline float hdrr_finish(const hdrr_curve_t *cv, const hdrr_look_t *lk, float o[3])
 {
-    const float s = 1.0f + lk->colour / 100.0f, Y = hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
-    const float Y2 = adjust_curve(hdrr_cam_read(cv->cam, Y), lk->contrast / 100.0f);
-    const float q = fminf(Y2 / fmaxf(Y, 1e-3f), 1.1f) * s;
+    const float s = 0.5f + lk->colour / 100.0f;
+    float Y;
     int i;
-    for (i = 0; i < 3; ++i) o[i] = adjust_clamp(Y2 + (o[i] - Y) * q, 0.0f, 1.0f);
+    for (i = 0; i < 3; ++i) o[i] = adjust_curve(hdrr_cam_read(cv->cam, o[i]), lk->contrast / 100.0f);
+    Y = hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
+    for (i = 0; i < 3; ++i) o[i] = adjust_clamp(Y + (o[i] - Y) * s, 0.0f, 1.0f);
     return hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
 }
 
 /* ---- the maps, on a small copy ------------------------------------------- */
 
-/* One step down (half the size, a 1 3 3 1 filter) and up of a pyramid. */
-static inline void hdrr_down(const float *s, int w, int h, float *d)
-{
-    static const float k[4] = { .125f, .375f, .375f, .125f };
-    const int w2 = (w + 1) / 2, h2 = (h + 1) / 2;
-    int x, y, i, j;
-    for (y = 0; y < h2; ++y) for (x = 0; x < w2; ++x) {
-        float v = 0;
-        for (j = 0; j < 4; ++j) for (i = 0; i < 4; ++i) {
-            int yy = 2 * y + j - 1, xx = 2 * x + i - 1;
-            yy = yy < 0 ? 0 : yy >= h ? h - 1 : yy; xx = xx < 0 ? 0 : xx >= w ? w - 1 : xx;
-            v += k[j] * k[i] * s[(size_t)yy * w + xx];
-        }
-        d[(size_t)y * w2 + x] = v;
-    }
-}
-static inline float hdrr_up(const float *s, int w2, int h2, int x, int y)
-{
-    const float fx = (x - 0.5f) * 0.5f, fy = (y - 0.5f) * 0.5f;
-    const int ix = (int)floorf(fx), iy = (int)floorf(fy);
-    const float ax = fx - ix, ay = fy - iy;
-    const int x0 = ix < 0 ? 0 : ix, x1 = ix + 1 < w2 ? ix + 1 : w2 - 1, y0 = iy < 0 ? 0 : iy, y1 = iy + 1 < h2 ? iy + 1 : h2 - 1;
-    return (s[(size_t)y0 * w2 + x0] * (1 - ax) + s[(size_t)y0 * w2 + x1] * ax) * (1 - ay)
-         + (s[(size_t)y1 * w2 + x0] * (1 - ax) + s[(size_t)y1 * w2 + x1] * ax) * ay;
-}
-
-/* The exposures blended: Y (w x h, the light) into F (0..1, gamma and the
- * camera's shadows included). top: how many stops the brightest light is over
- * the viewfinder's white; shadows: the look's. */
-#define HDRR_LEVELS 5            /* the pyramid's scales: more and the shadows open less, fewer and halos show */
-#define HDRR_MAX_EXP 7
-static inline int hdrr_fuse(const float *Y, int w, int h, double top, int shadows, const hdrr_curve_t *cv, float *F)
-{
-    const size_t n = (size_t)w * h;
-    int nexp = 2 + (int)ceil((top > 0 ? top : 0) / HDRR_STEP), lw[HDRR_LEVELS], lh[HDRR_LEVELS], nl = 1, l, j;
-    size_t off[HDRR_LEVELS + 1], i;
-    float *buf, *e, *wt, *acc, *sum;
-    /* How much the lighter exposure counts: more in a scene of strong
-     * contrast, whose dark side needs it, than in an even one, which it
-     * would only flatten. */
-    const float sh = shadows / 100.0f, light = 0.6f * sh + 0.9f * sh / (sh + 0.5f) * adjust_clamp((float)top, 0.0f, 2.0f);
-    if (nexp > HDRR_MAX_EXP) nexp = HDRR_MAX_EXP;
-    lw[0] = w; lh[0] = h; off[0] = 0; off[1] = n;
-    while (nl < HDRR_LEVELS && (lw[nl - 1] > 4 || lh[nl - 1] > 4)) {
-        lw[nl] = (lw[nl - 1] + 1) / 2; lh[nl] = (lh[nl - 1] + 1) / 2;
-        off[nl + 1] = off[nl] + (size_t)lw[nl] * lh[nl]; ++nl;
-    }
-    buf = malloc((3 * off[nl] + n) * sizeof(float));
-    if (!buf) return -1;
-    e = buf; wt = e + off[nl]; acc = wt + off[nl]; sum = acc + off[nl];
-    memset(acc, 0, off[nl] * sizeof(float));
-    /* the weights' sum first: each exposure counts by how near the middle
-     * of the scale it puts the place. The viewfinder's (j = 1) counts for
-     * more: the photo stays near what it showed. */
-#define HDRR_EXP(j) ((float)((j) == 0 ? 4.0 : exp2(-((j) - 1) * HDRR_STEP)))    /* + 2 stops, 0, - 1.3, - 2.6 ... */
-#define HDRR_WT(v, j) (((j) == 0 ? light : (j) == 1 ? 4.0f : 1.0f) * expf(-12.5f * ((v) - 0.5f) * ((v) - 0.5f)) + 1e-5f)
-    memset(sum, 0, n * sizeof(float));
-    for (j = 0; j < nexp; ++j) {
-        const float k = HDRR_EXP(j);
-        for (i = 0; i < n; ++i) { const float v = hdrr_cam_read(cv->cam, hdrr_curve(cv, Y[i] * k)); sum[i] += HDRR_WT(v, j); }
-    }
-    for (j = 0; j < nexp; ++j) {
-        const float k = HDRR_EXP(j);
-        for (i = 0; i < n; ++i) { e[i] = hdrr_cam_read(cv->cam, hdrr_curve(cv, Y[i] * k)); wt[i] = HDRR_WT(e[i], j) / sum[i]; }
-        for (l = 1; l < nl; ++l) {
-            hdrr_down(e + off[l - 1], lw[l - 1], lh[l - 1], e + off[l]);
-            hdrr_down(wt + off[l - 1], lw[l - 1], lh[l - 1], wt + off[l]);
-        }
-        for (l = 0; l < nl; ++l) {
-            int x, y;
-            for (y = 0; y < lh[l]; ++y) for (x = 0; x < lw[l]; ++x) {
-                const size_t p = off[l] + (size_t)y * lw[l] + x;
-                const float d = l + 1 < nl ? e[p] - hdrr_up(e + off[l + 1], lw[l + 1], lh[l + 1], x, y) : e[p];
-                acc[p] += wt[p] * d;
-            }
-        }
-    }
-#undef HDRR_WT
-#undef HDRR_EXP
-    for (l = nl - 2; l >= 0; --l) {
-        int x, y;
-        for (y = 0; y < lh[l]; ++y) for (x = 0; x < lw[l]; ++x)
-            acc[off[l] + (size_t)y * lw[l] + x] += hdrr_up(acc + off[l + 1], lw[l + 1], lh[l + 1], x, y);
-    }
-    for (i = 0; i < n; ++i) F[i] = adjust_clamp(acc[i], 0.0f, 0.985f);
-    free(buf);
-    return 0;
-}
-
 #define HDRR_LOG_FLOOR 0.004f    /* light added before the logarithm, so that the noise near black does not steer the map */
 static inline float hdrr_log(float y) { return log2f(y + HDRR_LOG_FLOOR); }
 
-/* The tone map: stops to add = a x log2(light) + b, a and b read between the
- * small copy's pixels (haze_map_t holds just such a pair). */
+/* The curve: the stops to add to a light, by its logarithm (hdrr_log). */
+#define HDRR_TONES 512
+#define HDRR_TONES_LO -8.0f
+#define HDRR_TONES_HI 5.0f
+static inline float hdrr_tones_read(const float *t, float l)
+{
+    const float x = adjust_clamp((l - HDRR_TONES_LO) * (HDRR_TONES / (HDRR_TONES_HI - HDRR_TONES_LO)), 0.0f, HDRR_TONES - 0.001f);
+    const int i = (int)x;
+    return t[i] + (x - i) * (t[i + 1] - t[i]);
+}
+/* Makes it. The light is given several exposures, from two stops lighter than
+ * the viewfinder's down to one dark enough for the brightest light (top: how many
+ * stops it is over the viewfinder's white); each counts by how near the middle
+ * of the scale it puts the light, the viewfinder's own for more: the photo
+ * stays near what it showed. The curve goes to their mean. The lighter exposure
+ * counts for more in a scene of strong contrast, whose dark side needs it, than
+ * in an even one, which it would only flatten. */
+#define HDRR_MAX_EXP 7
+static inline void hdrr_tones(const hdrr_curve_t *cv, const hdrr_look_t *lk, double top, float t[HDRR_TONES + 1])
+{
+    const float sh = lk->shadows / 100.0f, light = 0.6f * sh + 0.9f * sh / (sh + 0.5f) * adjust_clamp((float)top, 0.0f, 2.0f);
+    int nexp = 2 + (int)ceil((top > 0 ? top : 0) / HDRR_STEP), i, j;
+    float last = 0;
+    if (nexp > HDRR_MAX_EXP) nexp = HDRR_MAX_EXP;
+    for (i = 0; i <= HDRR_TONES; ++i) {
+        const float l = HDRR_TONES_LO + i * ((HDRR_TONES_HI - HDRR_TONES_LO) / HDRR_TONES), y = fmaxf(exp2f(l) - HDRR_LOG_FLOOR, 0.0f);
+        /* the darker exposures are for the light parts alone: they would only dim a room */
+        const float own = adjust_clamp((hdrr_cam_read(cv->cam, hdrr_curve(cv, y)) - 0.3f) / 0.3f, 0.0f, 1.0f), dark = own * own * (3.0f - 2.0f * own);
+        float sum = 0, mean = 0;
+        for (j = 0; j < nexp; ++j) {
+            const float k = j == 0 ? 4.0f : (float)exp2(-(j - 1) * HDRR_STEP);         /* + 2 stops, 0, - 1.3, - 2.6 ... */
+            const float v = hdrr_cam_read(cv->cam, hdrr_curve(cv, y * k));
+            const float w = (j == 0 ? light : j == 1 ? 4.0f : dark) * expf(-12.5f * (v - 0.5f) * (v - 0.5f)) + 1e-5f;
+            sum += w; mean += w * v;
+        }
+        last = fmaxf(last, fminf(mean / sum, 0.985f));                                  /* a stronger light never comes out darker */
+        t[i] = adjust_clamp(log2f((float)hdrr_untone(hdrr_uncam(cv->cam, last)) + HDRR_LOG_FLOOR) - l, -5.0f, 1.5f);
+        if (t[i] < 0) t[i] *= lk->highlights / 100.0f;
+    }
+}
+/* The contrast up to which a surface is taken as one, squared stops. */
+static inline float hdrr_relief(int relief) { return 1.2f * (relief / 100.0f) * (relief / 100.0f); }
+
+/* The logarithm of the light of the surface a pixel of light g (its
+ * logarithm) belongs to: a x g + b, a and b read between the small copy's
+ * pixels (haze_map_t holds just such a pair). */
 static inline float hdrr_read(const haze_map_t *m, float u, float v, float g)
 {
     const float x = adjust_clamp(u * m->w - 0.5f, 0.0f, (float)(m->w - 1)), y = adjust_clamp(v * m->h - 0.5f, 0.0f, (float)(m->h - 1));
@@ -315,7 +277,7 @@ static inline float hdrr_read(const haze_map_t *m, float u, float v, float g)
     const float fx = x - x0, fy = y - y0;
     const size_t p = (size_t)y0 * m->w, q = (size_t)y1 * m->w;
 #define HDRR_B(t) ((t[p + x0] * (1 - fx) + t[p + x1] * fx) * (1 - fy) + (t[q + x0] * (1 - fx) + t[q + x1] * fx) * fy)
-    return adjust_clamp(HDRR_B(m->a) * g + HDRR_B(m->b), -5.0f, 1.5f);
+    return HDRR_B(m->a) * g + HDRR_B(m->b);
 #undef HDRR_B
 }
 
@@ -325,6 +287,7 @@ typedef struct {
     const hdrr_in_t *in;
     const hdrr_curve_t *cv;
     const haze_map_t *tone, *haze;   /* haze NULL: none */
+    const float *tones;              /* hdrr_tones */
     uint8_t *y, *u, *v;
     float k;                         /* 2 ^ stops */
     int fail;
@@ -381,7 +344,7 @@ static inline void hdrr_rows(void *p, int r0, int r1)
                 int m;
                 hdrr_colour(in, b, f, c->k, o);
                 L = hdrr_lum(o);
-                g = exp2f(hdrr_read(c->tone, u, v, hdrr_log(L)));
+                g = exp2f(hdrr_tones_read(c->tones, hdrr_read(c->tone, u, v, hdrr_log(L))));
                 for (m = 0; m < 3; ++m) o[m] = hdrr_curve(c->cv, o[m] * g);
                 Y = hdrr_finish(c->cv, &in->look, o);
                 if (c->haze) {
@@ -422,13 +385,14 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     haze_map_t tone, haze;
     hdrr_curve_t *cv;
     hdrr_ctx_t cx;
-    float *rgb = NULL, *Y, *F, *l, *t, *lt, *ll;
+    float *rgb = NULL, *Y, *F, *l, *ll, tones[HDRR_TONES + 1], eps;
     double t0 = hdr_now_ms();
     int nt = in ? in->threads : 0, s, w, h, X, Z, i, j, col[4], rc = -2, rg;
     size_t n, p;
     if (!in || !in->px || !y || !u || !v || !rep || in->cw < 32 || in->ch < 32 || (in->cw & 1) || (in->ch & 1) || (in->cx & 1) || (in->cy & 1) ||
         in->cx < 0 || in->cy < 0 || in->cx + in->cw > in->w || in->cy + in->ch > in->h || (in->w & 1) || (in->h & 1) ||
         (in->shade && (in->sr < 2 || in->sc < 2)) || in->look.shadows < 0 || in->look.shadows > 100 ||
+        in->look.highlights < 0 || in->look.highlights > 100 || in->look.relief < 0 || in->look.relief > 100 ||
         in->look.contrast < 0 || in->look.contrast > 100 || in->look.colour < 0 || in->look.colour > 100)
         return -1;
     for (i = 0; i < 4; ++i) if (!(in->black[i] < in->white)) return -1;
@@ -442,10 +406,10 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     s = (in->cw / 2 + 256) / 512; if (s < 1) s = 1;
     w = in->cw / 2 / s; h = in->ch / 2 / s; n = (size_t)w * h;
     cv = malloc(sizeof *cv);
-    rgb = malloc(n * 9 * sizeof(float));
+    rgb = malloc(n * 7 * sizeof(float));
     tone.a = malloc(n * sizeof(float)); tone.b = malloc(n * sizeof(float)); tone.w = w; tone.h = h;
     if (!cv || !rgb || !tone.a || !tone.b) goto done;
-    Y = rgb + 3 * n; F = Y + n; l = F + n; t = l + n; lt = t + n; ll = lt + n;
+    Y = rgb + 3 * n; F = Y + n; l = F + n; ll = l + n;
     hdrr_curve_make(cv);
     for (Z = 0; Z < h; ++Z) for (X = 0; X < w; ++X) {
         double q[4] = { 0, 0, 0, 0 };
@@ -469,29 +433,30 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     memcpy(F, Y, n * sizeof(float));
     qsort(F, n, sizeof(float), hdrr_cmp);
     rep->range_stops = log2(fmaxf(F[(size_t)((double)(n - 1) * 0.999)], 0.05f));
-    /* the tone map: the exposures blended, what that adds to each place in
-     * stops, then as a line of the logarithm of the light (guided filter) */
-    if (hdrr_fuse(Y, w, h, rep->range_stops, in->look.shadows, cv, F)) goto done;
+    /* the curve, then the light of the surface each place belongs to, as a line
+     * of its own (guided filter) */
+    hdrr_tones(cv, &in->look, rep->range_stops, tones);
+    eps = hdrr_relief(in->look.relief);
     for (p = 0; p < n; ++p) {
-        l[p] = hdrr_log(Y[p]);
-        t[p] = adjust_clamp(log2f((float)hdrr_untone(hdrr_uncam(cv->cam, F[p])) + HDRR_LOG_FLOOR) - l[p], -5.0f, 1.5f);
-        lt[p] = l[p] * t[p]; ll[p] = l[p] * l[p];
-        if (t[p] > rep->lift) rep->lift = t[p];
-        if (t[p] < rep->cut) rep->cut = t[p];
+        const float t = hdrr_tones_read(tones, hdrr_log(Y[p]));
+        l[p] = hdrr_log(Y[p]); ll[p] = l[p] * l[p];
+        if (t > rep->lift) rep->lift = t;
+        if (t < rep->cut) rep->cut = t;
     }
     rg = w / 24 > 2 ? w / 24 : 2;
-    if (haze_box(l, w, h, rg) || haze_box(t, w, h, rg) || haze_box(lt, w, h, rg) || haze_box(ll, w, h, rg)) goto done;
+    if (eps > 0 && (haze_box(l, w, h, rg) || haze_box(ll, w, h, rg))) goto done;
     for (p = 0; p < n; ++p) {
-        tone.a[p] = (lt[p] - l[p] * t[p]) / (fmaxf(ll[p] - l[p] * l[p], 0.0f) + 0.10f);
-        tone.b[p] = t[p] - tone.a[p] * l[p];
+        const float var = fmaxf(ll[p] - l[p] * l[p], 0.0f);
+        tone.a[p] = eps > 0 ? var / (var + eps) : 1.0f;
+        tone.b[p] = (1.0f - tone.a[p]) * l[p];
     }
-    if (haze_box(tone.a, w, h, rg) || haze_box(tone.b, w, h, rg)) goto done;
+    if (eps > 0 && (haze_box(tone.a, w, h, rg) || haze_box(tone.b, w, h, rg))) goto done;
     /* the haze's map, on the small copy as it comes out of the tone mapping */
     if (in->adj.haze > 0) {
         for (Z = 0; Z < h; ++Z) for (X = 0; X < w; ++X) {
             float g;
             p = (size_t)Z * w + X;
-            g = exp2f(hdrr_read(&tone, (X + 0.5f) / w, (Z + 0.5f) / h, hdrr_log(Y[p])));
+            g = exp2f(hdrr_tones_read(tones, hdrr_read(&tone, (X + 0.5f) / w, (Z + 0.5f) / h, hdrr_log(Y[p]))));
             for (i = 0; i < 3; ++i) rgb[3 * p + i] = hdrr_curve(cv, rgb[3 * p + i] * g);
             hdrr_finish(cv, &in->look, rgb + 3 * p);
         }
@@ -501,7 +466,7 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     free(rgb); rgb = NULL;
     rep->ms_maps = hdr_now_ms() - t0;
     t0 = hdr_now_ms();
-    cx.in = in; cx.cv = cv; cx.tone = &tone; cx.haze = in->adj.haze > 0 ? &haze : NULL;
+    cx.in = in; cx.cv = cv; cx.tone = &tone; cx.tones = tones; cx.haze = in->adj.haze > 0 ? &haze : NULL;
     cx.y = y; cx.u = u; cx.v = v;
     hdr_parallel(hdrr_rows, &cx, (in->ch + HDRR_TILE - 1) / HDRR_TILE, nt);
     rep->ms_render = hdr_now_ms() - t0;

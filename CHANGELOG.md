@@ -14,7 +14,19 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0723)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0725)
+- The HDR photo, reworked (patch 0725):
+  - its white is the one the viewfinder had; it used to follow the window
+    during the shot, and the room came out orange;
+  - two places equally lit are now treated alike whatever is around them: no
+    more window frame darkened by its panes, nor soft patches on the walls;
+  - dark parts keep their colour: a wooden floor no longer looks like charcoal;
+  - no more grid on smooth, dim surfaces, nor in the DNGs, HDR or not (those
+    taken before keep theirs);
+  - its settings have their own section, `[hdr]`, in `rawfish-ir.conf`, read
+    at each HDR photo (the app can stay open): `hdrShadows`, `hdrContrast`,
+    `hdrColour` (30 is now as the camera's), and the new `hdrHighlights`,
+    `hdrRelief`, `hdrWarmth`, `hdrTint`.
 - The level, pointing down or up: the cross of the plumb mark no longer runs
   out of its circle (or its square) (patch 0723).
 - The HDR photo of the JP2's 26 mm is as warm as the others (patch 0721): it was

@@ -15,6 +15,7 @@
  *   [...]      the pixel strip
  */
 #include "dngwrite.h"
+#include "mapsmooth.h"
 
 #include <errno.h>   /* errno, error codes returned to the caller */
 #include <stdio.h>   /* FILE, fopen, fwrite, rename               */
@@ -508,7 +509,13 @@ int dng_write(const char *path, const dng_params_t *p)
 
     /* Build the GainMap blob once; it is referenced from IFD0's trailing blob. */
     if (p->shading.have && p->shading.gains && p->shading.cols > 0 && p->shading.rows > 0) {
-        gm = build_gainmap(&p->shading, p->width, p->height, &gm_len);
+        /* a finer map, on smooth curves: a developer joins its points by
+         * straight lines, whose bends showed as a grid (mapsmooth.h) */
+        dng_shading_t fine = p->shading;
+        float *more = mapsmooth(p->shading.gains, &fine.rows, &fine.cols);
+        if (more) fine.gains = more;
+        gm = build_gainmap(&fine, p->width, p->height, &gm_len);
+        free(more);
         if (!gm) return ENOMEM;            /* out of memory                     */
     }
 

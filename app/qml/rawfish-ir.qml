@@ -1516,7 +1516,7 @@ ApplicationWindow {
                 // from them (hdrrender.h), wherever the camera has RAW.
                 var isRaw = (page.imageType === "raw"), hdr = settingsMenu.hdrOn
                 var isYuv = (page.imageType === "jpg" && (page.ownJpeg || hdr) && settingsMenu.effBracket === "off")
-                if (hdr && !isRaw) viewfinder.sendCommand(settingsMenu.hdrLookCommand())
+                if (hdr) viewfinder.sendCommand(settingsMenu.hdrLookCommand())
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
                                        + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" : "")
                                        + " q=" + settingsMenu.effQuality

@@ -80,6 +80,8 @@ static const char *const k_conf_head =
 static const conf_section_t k_conf_sections[] = {
     { "menu",
         "--- The camera menu's choices --------------------------------------------\n" },
+    { "hdr",
+        "--- The HDR photo's look: read at each HDR photo, so the app can stay open ---\n" },
     { "shooting",
         "--- How a photo is taken -------------------------------------------------\n" },
     { "viewfinder",
@@ -172,16 +174,27 @@ static const conf_key_t k_conf_keys[] = {
     { "menu", "hdrMenu", "1", "list:0,1",
         "The camera menu's HDR column, on the cameras with RAW; 0 hides it.\n"
         "Read at the start of the app.                 values: 0, 1            default 1\n" },
-    { "menu", "hdrShadows", "50", "range:0..100",
-        "The HDR column's JPG: how far the dark parts open; 0: nearly not. The more\n"
+    /* [hdr] */
+    { "hdr", "hdrShadows", "50", "range:0..100",
+        "How far the dark parts are lightened; 0: not, a dark room stays dark. The more\n"
         "contrast in the scene, the more it does.      range 0..100            default 50\n" },
-    { "menu", "hdrContrast", "15", "range:0..100",
-        "The same JPG's contrast: darker darks, lighter lights.\n"
-        "                                              range 0..100            default 15\n" },
-    { "menu", "hdrColour", "30", "range:0..100",
-        "The same JPG's colours: 0 as developed, 100 twice as strong.\n"
-        "Soft: 80, 0, 20. Natural: 50, 15, 30. Contrasty: 25, 45, 40.\n"
+    { "hdr", "hdrHighlights", "100", "range:0..100",
+        "How far the light parts (a window, the sky) are darkened; 0: as on an\n"
+        "ordinary photo.                               range 0..100            default 100\n" },
+    { "hdr", "hdrRelief", "50", "range:0..100",
+        "0: each pixel by its own light alone, the picture is even but flat. More:\n"
+        "small contrasts (folds, bark, a skirting board) are kept; near 100, soft\n"
+        "light or dark edges can show around things.   range 0..100            default 50\n" },
+    { "hdr", "hdrContrast", "15", "range:0..100",
+        "Contrast: darker darks, lighter lights.       range 0..100            default 15\n" },
+    { "hdr", "hdrColour", "30", "range:0..100",
+        "Colours: 30 as the camera's, 0 paler, 100 much stronger.\n"
         "                                              range 0..100            default 30\n" },
+    { "hdr", "hdrWarmth", "0", "range:-50..50",
+        "Warmer (+) or colder (-) than your other photos, on every camera; the DNG's\n"
+        "white too. In % of red against blue.          range -50..50           default 0\n" },
+    { "hdr", "hdrTint", "0", "range:-50..50",
+        "More magenta (+) or greener (-), likewise.    range -50..50           default 0\n" },
     /* [shooting] */
     { "shooting", "focusScanWait", "1000", "range:0..3000",
         "Continuous autofocus caught searching at the release (after a reframing):\n"

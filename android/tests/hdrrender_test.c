@@ -16,6 +16,7 @@
  * gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O2 -I android \
  *     android/tests/hdrrender_test.c -lpthread -lm */
 #include "hdrrender.h"
+#include "mapsmooth.h"
 
 #include <stdio.h>
 
@@ -44,7 +45,7 @@ static void shoot(hdrr_in_t *in, int cfa, double stops, int shaded, double noise
     memset(in, 0, sizeof *in);
     in->px = raw; in->w = in->cw = W_; in->h = in->ch = H_; in->white = WHITE; in->cfa = cfa; in->stops = stops;
     for (k = 0; k < 4; ++k) in->black[k] = BLACK;
-    in->look.shadows = 50; in->look.contrast = 15; in->look.colour = 30;
+    in->look = (hdrr_look_t)HDRR_LOOK_DEFAULT;
     in->wb_r = WB_R; in->wb_b = WB_B; in->m[0] = in->m[4] = in->m[8] = 1; in->threads = 2;
     if (shaded) { in->shade = shade; in->sr = 5; in->sc = 7; }
     for (y = 0; y < 5; ++y) for (x = 0; x < 7; ++x) for (k = 0; k < 4; ++k)
@@ -185,6 +186,28 @@ int main(void)
         snprintf(msg, sizeof msg, "the room: lighter than without (%.0f, %.0f), still darker than the window", a, b);
         CHECK(a > b + 5 && a < mean(Y, W_, 210, 130, 330, 260), msg);
     }
+    {   /* the shading map made finer: through its own points, and on a smooth
+         * bowl the straight lines between the new points near the true one */
+        float bowl[12 * 16 * 4], *fine;
+        int r_ = 12, c_ = 16, i_, j_, k_;
+        double e0 = 0, e1 = 0;
+#define BOWL(v, u) (1.0 + 2.5 * ((u) * (u) + (v) * (v)))
+        for (i_ = 0; i_ < 12; ++i_) for (j_ = 0; j_ < 16; ++j_) for (k_ = 0; k_ < 4; ++k_)
+            bowl[(i_ * 16 + j_) * 4 + k_] = (float)BOWL(i_ / 11.0 - 0.5, j_ / 15.0 - 0.5);
+        fine = mapsmooth(bowl, &r_, &c_);
+        CHECK(fine && r_ == 45 && c_ == 61 && fine[(4 * 61 + 8) * 4] == bowl[(1 * 16 + 2) * 4], "the shading map: 4 times finer, through its points");
+        if (fine) {
+            for (j_ = 8; j_ < 52; ++j_) {                     /* halfway between two points, a middle row */
+                const double u = (j_ + 0.5) / 60 - 0.5, uo = (j_ / 4 + 0.5) / 15 - 0.5, v = 20 / 44.0 - 0.5;
+                e1 = fmax(e1, fabs((fine[(20 * 61 + j_) * 4] + fine[(20 * 61 + j_ + 1) * 4]) / 2 - BOWL(v, u)));
+                e0 = fmax(e0, fabs((bowl[(5 * 16 + j_ / 4) * 4] + bowl[(5 * 16 + j_ / 4 + 1) * 4]) / 2 - BOWL(5 / 11.0 - 0.5, uo)));
+            }
+            snprintf(msg, sizeof msg, "between the points: %.5f off, %.5f before", e1, e0);
+            CHECK(e1 < e0 / 8, msg);
+        }
+        free(fine);
+        r_ = 65; CHECK(!mapsmooth(bowl, &r_, &c_) && r_ == 65, "a fine map: left alone");
+    }
     {   /* the look: the shadows' value opens the room, the contrast darkens its dark squares */
         const double room = mean(Y, W_, 20, 20, 140, 360);
         in.look.shadows = 100;
@@ -198,7 +221,10 @@ int main(void)
         in.look.shadows = 50; in.look.contrast = 100;
         rc = hdrr_render(&in, Y2, U2, V2, &rep);
         CHECK(!rc && mean(Y2, W_, 20, 20, 140, 360) < room - 3, "the look's contrast: a dark room darker");
-        in.look.contrast = 15;
+        in.look.contrast = 15; in.look.highlights = 0;
+        rc = hdrr_render(&in, Y2, U2, V2, &rep);
+        CHECK(!rc && mean(Y2, W_, 210, 130, 330, 260) > mean(Y, W_, 210, 130, 330, 260) + 20 && rep.cut == 0, "the highlights at 0: the window left bright");
+        in.look.highlights = 100;
         rc = hdrr_render(&in, Y2, U2, V2, &rep);
     }
     CHECK(rep.range_stops > 1.8 && rep.range_stops < 2.8 && rep.lift > 0 && rep.cut < -1, "the report: range, lightening, darkening");
@@ -208,6 +234,26 @@ int main(void)
     in.threads = 7;
     rc = hdrr_render(&in, Y, U, V, &rep);
     CHECK(!rc && !memcmp(Y, Y2, sizeof Y) && !memcmp(U, U2, sizeof U) && !memcmp(V, V2, sizeof V), "the same picture from two threads and from seven");
+
+    {   /* a bar between two bright panes, as lit as the wall: as bright as it in
+         * the photo (an exposure fusion darkened it with the panes) */
+        static uint8_t Yb[W_ * H_], Ub[W_ * H_ / 4], Vb[W_ * H_ / 4];
+        hdrr_report_t rb;
+        double bar, wall;
+        for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) {
+            const int win = x > 140 && x < 380 && y > 60 && y < 330 && !(x > 250 && x < 270);
+            for (i = 0; i < 3; ++i) scene[(y * W_ + x) * 3 + i] = win ? 6.0f : 0.15f;
+        }
+        shoot(&in, 3, 3.0, 0, 0);
+        rc = hdrr_render(&in, Yb, Ub, Vb, &rb);
+        bar = mean(Yb, W_, 256, 150, 264, 250); wall = mean(Yb, W_, 20, 150, 60, 250);
+        snprintf(msg, sizeof msg, "a bar between two bright panes: %.0f, the same wall far from them %.0f", bar, wall);
+        CHECK(!rc && fabs(bar - wall) < 0.12 * wall, msg);
+        in.look.relief = 0;
+        rc = hdrr_render(&in, Yb, Ub, Vb, &rb);
+        bar = mean(Yb, W_, 256, 150, 264, 250); wall = mean(Yb, W_, 20, 150, 60, 250);
+        CHECK(!rc && fabs(bar - wall) < 1, "relief 0: the very same");
+    }
 
     /* Seams: a smooth ramp, the steps across the tiles' borders as elsewhere. */
     for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) { float *s = scene + (y * W_ + x) * 3; s[0] = 0.1f + 0.4f * x / W_; s[1] = 0.1f + 0.3f * y / H_; s[2] = 0.2f; }

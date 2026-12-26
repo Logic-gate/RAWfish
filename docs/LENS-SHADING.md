@@ -131,6 +131,15 @@ caps report), three captures each, a progress bar and the settled
 exposure. Step 3 shows the written path or the reason, and returns to the
 camera, restarting the engine so the new file is loaded.
 
+## The map's points (patch 0725)
+
+The camera's map is coarse (16 x 12 points on the JP2) and raw developers
+join its points by straight lines; so did our HDR development. On a smooth,
+dim wall the bends at the points showed as a grid. The map written in the
+DNG, and the one we develop with, now have four times more points each way,
+on smooth curves through the camera's own (`android/mapsmooth.h`; about 44 KB
+in the DNG). The DNGs taken before keep their grid.
+
 ## Our JPG's colour shading and vignetting (scripts/jpg-shading-measure.py)
 
 The camera corrects its own lens shading in what it streams (the HAL's

@@ -444,12 +444,14 @@ Item {
     // one long exposure).
     property bool hdrMenu: true
     property bool hdrChosen: false
-    // Its JPG's look, from rawfish-ir.conf only: the engine's command, sent
-    // before each HDR photo (rawfish-ir.qml, shoot).
-    property int hdrShadows: 50
-    property int hdrContrast: 15
-    property int hdrColour: 30
-    function hdrLookCommand() { return "hdrlook " + hdrShadows + " " + hdrContrast + " " + hdrColour }
+    // Its look, from rawfish-ir.conf's [hdr] only: the engine's command, sent
+    // before each HDR photo (rawfish-ir.qml, shoot). Read from the file each
+    // time: edited while the app is open, it counts from the next photo on.
+    function hdrLookCommand() {
+        return "hdrlook " + num("hdrShadows", 50, 0, 100) + " " + num("hdrContrast", 15, 0, 100) + " " + num("hdrColour", 30, 0, 100)
+               + " " + num("hdrHighlights", 100, 0, 100) + " " + num("hdrRelief", 50, 0, 100)
+               + " " + num("hdrWarmth", 0, -50, 50) + " " + num("hdrTint", 0, -50, 50)
+    }
     property bool rawHere: true                    // this camera gives RAW (from the page)
     readonly property bool hdrOn: hdrMenu && hdrChosen && rawHere && !stackSelected
     onHdrOnChanged: {
@@ -701,9 +703,6 @@ Item {
         if (bracket === "0") bracket = "0x3"           // its name until 0.3.11-551
         jpgLoad()                                  // our JPG's processing: this camera's (per camera)
         hdrMenu = num("hdrMenu", 1, 0, 1) === 1
-        hdrShadows = num("hdrShadows", 50, 0, 100)
-        hdrContrast = num("hdrContrast", 15, 0, 100)
-        hdrColour = num("hdrColour", 30, 0, 100)
         stackDenoise = pick("stackDenoise", "1", ["1", "2", "4"]) * 1
         menuDiscovered = num("menuDiscovered", 0, 0, 1) === 1
         galleryDiscovered = num("galleryDiscovered", 0, 0, 1) === 1

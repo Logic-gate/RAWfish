@@ -74,7 +74,7 @@ seconds (`0.008`, `0.5`, `4`).
 | `hdr NAME` | `exp=SEC iso=N`: the exposure the frames are measured from | default: the RAW meter's last one; needs `raw=` |
 | | | the HDR photo as one DNG: a metering frame, then five short frames that keep the bright parts (1/10 s at most) and one long for the shadows (six short when the scene does not need it), aligned and merged (`android/hdrmerge.h`); `BaselineExposure` brings it to the viewfinder's brightness |
 | `yuv NAME hdr=1` | `dng=1`: the merged DNG too; the other options of `yuv` but `n=`, `ev=` | the same photo developed into our JPG (`android/hdrrender.h`) |
-| `hdrlook SHADOWS CONTRAST COLOUR` | 0..100 each | the look of the HDR JPGs that follow; 50 15 30 |
+| `hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT]]` | 0..100 each; warmth and tint -50..50 | the look of the HDR photos that follow; 50 15 30 100 50 0 0 (COLOUR 30: as the camera's JPEG; warmth and tint: added to the camera's white, the DNG's too) |
 | `noiseprofile FILE.json [sub=T]` | sweeps the ISOs and writes a darktable noise profile | developer tool |
 
 Diagnostic variants for `jpeg` / `raw`: `preview=pause` (stop the preview

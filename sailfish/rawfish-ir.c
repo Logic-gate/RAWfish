@@ -472,6 +472,7 @@ static const ov_field_t k_ov_fields[] = {
     { "film_animate",            0, 1 },                        /* 1: the Super 8 film moves in the viewfinder by default (the app; docs/FILTERS.md) */
     { "photo_white_in_camera",   0, 1 },                        /* 1: our JPG's white asked of the camera itself (android/photowhite.h) */
     { "hdr_warmth_less",         0, 50 },                       /* how much less warmth the HDR photo takes than the others (white_send) */
+    { "hdr_tint_less",           0, 50 },                       /* and how much less magenta tint */
     { "photo_white_effect",      100, 300 },                    /* how strong that white comes out in the picture, % (colourfix.h, effect=) */
     /* our JPG's processing by default on this camera (jpg_default_csv;
      * jpg_method is a word, below; luma_nr is jpg_luma_nr's name until 0.3.11-550) */
@@ -1536,7 +1537,8 @@ static void usage(void)
             "                                 developed; without n= or ev=; dng=1: the merged DNG too)\n"
             "         hdr NAME [exp=SEC iso=N]   (the HDR photo as one DNG: six RAW frames, aligned and merged, measured\n"
             "                                 from this exposure, else from the RAW meter's; needs raw=)\n"
-            "         hdrlook SHADOWS CONTRAST COLOUR   (0..100 each, 50 15 30 by default: the next HDR JPGs' look)\n"
+            "         hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT]]   (the next HDR photos' look: 0..100\n"
+            "                     each, 50 15 30 100 50 by default; warmth and tint -50..50, added to the camera's, 0 0)\n"
             "         stack NAME film=T [sub=T] [stk_denoise=1|2|4] [iso=N]\n"
             "         noiseprofile FILE.json [sub=T]   (darktable noise profile)\n"
             "         focus MODE|hold|rawD [nowait]   (set preview focus live; hold = the lens where it is; rawD = the HAL lens value D)\n"
@@ -1936,13 +1938,14 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
 /* Handles one "hdr NAME [exp=T iso=N]" line: the HDR photo (android/hdrmerge.h),
  * one DNG from five short frames and one long, exposed from the pair given
  * (the viewfinder's; none: the RAW meter's latest frame). */
-static void white_send(int less);            /* below, with the colour fix */
+static void white_send(int less, int less_tint);  /* below, with the colour fix */
 /* The open camera's profile's hdr_warmth_less (colourfix_load): the HDR photo
  * is made from the RAW, whose lens shading is evened out in colour too, which
  * the camera does not do to its own pictures; on the JP2's 26 mm that leaves
  * the edges redder and the whole warmer. The HDR photo then takes that much
- * less of the same warmth. */
-static int g_hdr_warmth_less;
+ * less of the same warmth, and hdr_tint_less less of the magenta tint. */
+static int g_hdr_warmth_less, g_hdr_tint_less;
+static int g_hdr_user_warmth, g_hdr_user_tint;     /* the user's own, more or less (hdrlook) */
 static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
 {
     int failed;
@@ -1964,29 +1967,33 @@ static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
         } else { emit("{\"ok\":false,\"error\":\"hdr: unknown option\"}"); return 1; }
     }
     if (!hdr) { emit("{\"ok\":false,\"error\":\"hdr: bridge has no indraw_hdr\"}"); return 1; }
-    white_send(g_hdr_warmth_less);
+    white_send(g_hdr_warmth_less - g_hdr_user_warmth, g_hdr_tint_less - g_hdr_user_tint);
     failed = hdr(file, dt, exposure_ns, iso, out, OUT_SIZE);
-    white_send(0);
+    white_send(0, 0);
     emit(out);
     return failed ? 1 : 0;
 }
 
-/* "hdrlook SHADOWS CONTRAST COLOUR", 0..100 each: the look of the next HDR
- * photos' JPGs (android/hdrrender.h). Sent by the app before each one, from
- * rawfish-ir.conf. */
+/* "hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT]]": the
+ * look of the next HDR photos (android/hdrrender.h), the first five 0..100;
+ * warmth and tint, -50..50, are added to the camera's white. Sent by the app
+ * before each one, from rawfish-ir.conf. */
 static int cmd_hdrlook(void *bridge, char **save)
 {
-    typedef void (*look_fn)(int, int, int);
+    typedef void (*look_fn)(int, int, int, int, int);
     look_fn fn = (look_fn)a_dlsym(bridge, "indraw_set_hdr_look");
-    int v[3], i;
-    for (i = 0; i < 3; ++i) {
-        char *tok = strtok_r(NULL, " \t\r\n", save), *end = NULL;
-        const long x = tok ? strtol(tok, &end, 10) : -1;
-        if (!tok || *end || x < 0 || x > 100) { emit("{\"ok\":false,\"error\":\"hdrlook: three numbers, 0..100\"}"); return 1; }
+    int v[7] = { 50, 15, 30, 100, 50, 0, 0 }, i;
+    char *tok;
+    for (i = 0; (tok = strtok_r(NULL, " \t\r\n", save)); ++i) {
+        char *end = NULL;
+        const long x = strtol(tok, &end, 10);
+        if (i >= 7 || *end || x < (i < 5 ? 0 : -50) || x > (i < 5 ? 100 : 50)) { i = 0; break; }
         v[i] = (int)x;
     }
+    if (i != 3 && i != 5 && i != 7) { emit("{\"ok\":false,\"error\":\"hdrlook: 3, 5 or 7 numbers, 0..100 (warmth and tint -50..50)\"}"); return 1; }
     if (!fn) { emit("{\"ok\":false,\"error\":\"hdrlook: not in this engine\"}"); return 1; }
-    fn(v[0], v[1], v[2]);
+    fn(v[0], v[1], v[2], v[3], v[4]);
+    g_hdr_user_warmth = v[5]; g_hdr_user_tint = v[6];
     emit("{\"ok\":true,\"hdrlook\":\"set\"}");
     return 0;
 }
@@ -2269,15 +2276,15 @@ static void colourfix_emit(void)
 }
 
 /* The white given to the engine (indraw_neutral_scale), for the photos to
- * come: the warmth, minus `less` (an HDR photo's; 0 for the others), and the
- * tint. */
-static void white_send(int less)
+ * come: the warmth, minus `less`, and the tint, minus `less_tint` (an HDR photo's;
+ * 0 for the others). */
+static void white_send(int less, int less_tint)
 {
     typedef int (*neutral_scale_fn)(double, double, double);
     neutral_scale_fn ns = g_bridge_for_vendor ? (neutral_scale_fn)a_dlsym(g_bridge_for_vendor, "indraw_neutral_scale") : NULL;
     colourfix_t w = g_cfix;
     double gr, gg, gb;
-    w.warmth -= less; w.on = 1;
+    w.warmth -= less; w.tint -= less_tint; w.on = 1;    /* past 50 too: colourfix_gains takes any */
     colourfix_gains(&w, &gr, &gg, &gb);
     if (ns) ns(gr, gg, gb);
 }
@@ -2292,7 +2299,7 @@ static void colourfix_rebuild(void)
     snprintf(spec, sizeof spec, "%s warmth=%d tint=%d effect=%d", g_cfix_wanted ? g_cfix_profile : "",
              g_cfix_base_on ? g_cfix_base_warmth : g_cfix_prof_warmth, g_cfix_base_on ? g_cfix_base_tint : g_cfix_prof_tint, g_cfix_effect);
     if (colourfix_parse(spec, &g_cfix, err, sizeof err)) memset(&g_cfix, 0, sizeof g_cfix);   /* checked at load: cannot fail */
-    white_send(0);
+    white_send(0, 0);
 }
 
 /* Tells the interface the open camera's default white ("wbbase camera=ID
@@ -2348,8 +2355,9 @@ static void colourfix_load(const char *id)
     g_cfix_effect = 100;
     if (in_camera == 1) ov_int(id, "photo_white_effect", &g_cfix_effect);
     if (pw) pw(in_camera == 1);
-    g_hdr_warmth_less = 0;
+    g_hdr_warmth_less = g_hdr_tint_less = 0;
     if (id) ov_int(id, "hdr_warmth_less", &g_hdr_warmth_less);
+    if (id) ov_int(id, "hdr_tint_less", &g_hdr_tint_less);
     colourfix_rebuild();
     colourfix_emit_default();
 }
@@ -3015,9 +3023,9 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (!hf) { emit("{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr_yuv\"}"); return 1; }
         exif_from_ts(&now, hdt, sizeof hdt);
         if (want_dng && build_output_path(prefix, "dng", &now, dngfile, sizeof dngfile)) { emit("{\"ok\":false,\"error\":\"yuv: cannot build output path\"}"); return 1; }
-        white_send(g_hdr_warmth_less);
+        white_send(g_hdr_warmth_less - g_hdr_user_warmth, g_hdr_tint_less - g_hdr_user_tint);
         k = hf(want_dng ? dngfile : NULL, hdt, exposure_ns, iso, &g_adjust, &f, out, OUT_SIZE);
-        white_send(0);
+        white_send(0, 0);
         if (k) { emit(out); return 1; }
         adjusted = adjust_active(&g_adjust);
     }
