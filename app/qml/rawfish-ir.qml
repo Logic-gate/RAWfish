@@ -2574,8 +2574,8 @@ ApplicationWindow {
                 imageType: page.imageType
                 rawHere: page.rawAvailable
                 stackSelected: page.stackSelected      // Σ: the bracket shows "off", greyed
-                onPeakTweakChanged: page.applyAidThresholds()
-                onZebraTweakChanged: page.applyAidThresholds()
+                onPeakingStrengthChanged: page.applyAidThresholds()
+                onZebraStrengthChanged: page.applyAidThresholds()
                 // Simple mode is JPG (no RAW type), and has no wheels: a
                 // priority or manual exposure left over would be invisible, so
                 // back to auto.

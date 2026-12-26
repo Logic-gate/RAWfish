@@ -14,7 +14,9 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0743)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0745)
+- The app opened on a white page (patch 0745; since the keys' new names of 0737):
+  two handlers of the interface had kept the former names.
 - The launcher icon's shadow is softer and lighter (patch 0743).
 - The Rolapoid turns the lens fix off, and back on afterwards if it was on
   (patch 0741). With "Also save a DNG with each JPG", it stays on the camera in

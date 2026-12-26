@@ -417,6 +417,40 @@ for spec in "$root/rpm/rawfish-ir.spec"; do
 done
 echo "specs: 64-bit dependency names only in %ifarch aarch64 (OK)"
 
+# The names the QML files use of our own objects: a handler "onFooChanged" whose
+# foo no longer exists stops the whole interface from loading (a white page, no
+# log: patches 0737 to 0744), a member that is gone fails when it is reached.
+# qmllint reads the syntax only.
+python3 - "$root" <<'PYEOF3' || exit 1
+import re, sys, glob, os
+root = sys.argv[1]
+def code(t):
+    t = re.sub(r'/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), t, flags=re.S)
+    t = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', t)
+    return re.sub(r'//[^\n]*', '', t)
+def names(t):
+    return set(re.findall(r'\bproperty\s+[\w<>.]+\s+(\w+)', t)) | set(re.findall(r'\b(?:function|signal)\s+(\w+)', t))
+qml = {f: code(open(f).read()) for f in glob.glob(root + "/app/qml/*.qml")}
+head = re.sub(r'/\*.*?\*/', '', open(root + "/app/rawfish-ir-preview.h").read(), flags=re.S)
+cpp = set(re.findall(r'Q_PROPERTY\(\s*[\w:<>]+\s+(\w+)', head)) | set(re.findall(r'\b(\w+)\s*\([^;{}]*\)\s*(?:const\s*)?(?:override\s*)?[;{]', head))
+menu = names(qml[root + "/app/qml/SettingsMenu.qml"]) | names(qml[root + "/app/qml/rawfish-ir.qml"])   # its type, and what the page adds to it
+item = {"visible", "width", "height", "x", "y", "opacity", "enabled", "parent", "z", "forceActiveFocus", "mapToItem", "mapFromItem", "grabToImage", "data", "children"}
+qt = {"available", "count", "currentIndex", "position", "reading", "text", "visible", "width", "height", "opacity", "enabled", "status", "state",
+      "active", "value", "applicationActive", "orientation", "contentX", "contentY", "running", "pressed", "source", "model"}
+every = set().union(cpp, *(names(t) for t in qml.values()))
+bad = []
+for f, t in sorted(qml.items()):
+    for m in re.finditer(r'\bon([A-Z]\w*)Changed\s*:', t):
+        n = m.group(1)[0].lower() + m.group(1)[1:]
+        if n not in every and n + "Changed" not in every and n not in qt: bad.append((f, m.start(), m.group(0).strip(" :")))
+    for m in re.finditer(r'\b(settingsMenu|menu|viewfinder)\.(\w+)', t):
+        if t[:m.start()].endswith("."): continue                       # another object's own "menu"
+        if m.group(1) == "menu" and os.path.basename(f) not in ("SettingsMenu.qml", "FiltersPanel.qml"): continue
+        if m.group(2) not in (cpp if m.group(1) == "viewfinder" else menu) | item: bad.append((f, m.start(), m.group(0)))
+for f, at, what in bad: print("%s:%d: %s: no such name" % (os.path.basename(f), qml[f].count("\n", 0, at) + 1, what))
+if bad: sys.exit(1)
+print("qml: the handlers and the members used of the menu and the viewfinder exist (OK)")
+PYEOF3
 # rawfish-ir.conf's keys (app/conftable.h, 0.3.11): the table coherent, its
 # defaults passing their own checks, the example written from it reading
 # back as the table, and no '#' comment in it (QSettings takes only ';').
