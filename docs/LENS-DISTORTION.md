@@ -18,6 +18,9 @@ menu's green ring): its device profile's `"lens_fix_default"`, on for the
 JP2's 18 mm, else off. The app sends `lensfix default` and the CLI, which
 knows the open camera, resolves it.
 
+While the Rolapoid filter is on, the app turns the fix off (`lensfix off`),
+the setting left as it is; it sends the setting again when the filter goes off.
+
 The corrected picture is a pinhole camera with square pixels and the same
 optical centre, at the narrowest focal length that leaves no empty corner
 (OpenCV's `alpha = 0`): it crops 1 to 2 % on the JP2's cameras. The crop

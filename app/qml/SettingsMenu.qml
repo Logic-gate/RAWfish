@@ -43,8 +43,10 @@ Item {
     property string lensFixState: ""
     property bool lensFixAny: true
     // The command for the CLI: this camera's choice, or "default" (the CLI
-    // knows the camera's default before the app does).
-    function lensFixCommand() { return "lensfix " + (lensFixChoice === "1" ? "on" : lensFixChoice === "0" ? "off" : "default") }
+    // knows the camera's default before the app does). Off while the Rolapoid is
+    // on (patch 0741): an old camera's lens was not corrected. The choice itself
+    // is untouched, so turning the filter off brings the fix back if it was on.
+    function lensFixCommand() { return "lensfix " + (rolapoidOn ? "off" : lensFixChoice === "1" ? "on" : lensFixChoice === "0" ? "off" : "default") }
     // Its place in the file for camera `cam` (as jpgConfKey).
     function lensFixConfKey(cam) { return "camera_" + cam + "/lensFix" }
     // The camera's white at 0 on the Settings page's sliders, set by hand in
@@ -234,6 +236,7 @@ Item {
     function previewEffectStrength(key, v) {
         var o = {}; o[key] = v; viewLookUpdate(o)
     }
+    onRolapoidOnChanged: if (viewfinder && viewfinder.running) viewfinder.sendCommand(lensFixCommand())
     // This camera's choice, from the file (anything but 0 or 1: its default).
     function lensFixLoad() {
         var v = currentCamera !== "" ? String(viewfinder.setting(lensFixConfKey(currentCamera), "default")).trim() : "default"
@@ -1050,7 +1053,8 @@ Item {
             // show the column. Kept per camera; the green ring is the
             // camera's default (picking it writes "default" again).
             MenuColumn { visible: menu.lensFixAny; colW: band.colW; maxRows: band.maxRows; header: header
-                caption: qsTr("Lens fix"); values: [false, true]; current: menu.lensFix; defaultValue: menu.lensFixDefault
+                caption: qsTr("Lens fix"); values: [false, true]; current: menu.lensFix && !menu.rolapoidOn; defaultValue: menu.lensFixDefault
+                dimmed: menu.rolapoidOn; dimmedHint: qsTr("Rolapoid: without the lens distortion fix")
                 labelFor: function(v) { return !v ? qsTr("Lens distortion fix off")
                                               : menu.lensFixState === "unavailable" ? qsTr("Lens distortion fix on (no lens profile for this camera)")
                                               : qsTr("Lens distortion fix on: viewfinder and JPEG") }

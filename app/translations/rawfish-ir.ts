@@ -911,6 +911,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Rolapoid: without the lens distortion fix</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>HDR: its own frames, merged on the RAW</source>
         <translation type="unfinished"></translation>
     </message>

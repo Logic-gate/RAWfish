@@ -14,7 +14,11 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0739)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0741)
+- The Rolapoid turns the lens fix off, and back on afterwards if it was on
+  (patch 0741). With "Also save a DNG with each JPG", it stays on the camera in
+  use if that one has RAW, so that the DNG is there: the JP2's 18 mm, where it
+  goes otherwise, gives none.
 - The size last chosen in 4:3 and in 16:9 is found again after a restart (patch
   0739): neither was in rawfish-ir.conf's table, so each start dropped them. Now
   `captureSize4_3` and `captureSize16_9`, in `[menu]`.

@@ -1261,7 +1261,10 @@ ApplicationWindow {
             // only the middle of the frame. Nothing moves on the
             // front camera, on a phone without a wide one (or never opened:
             // the focal lengths come from noteCamera's list), or while a
-            // photo is taken or computed. Turned off (patch 0703), the camera
+            // photo is taken or computed. With JPG + DNG (Settings), it stays on
+            // the camera in use when that one has RAW, not zoomed either: the
+            // JP2's 18 mm has none, and its photos no DNG (patch 0741).
+            // Turned off (patch 0703), the camera
             // and the zoom of before come back (rolapoidBack), unless another
             // camera was chosen meanwhile.
             property var rolapoidBefore: null           // { camera, zoom, wide }: before it, and where it went
@@ -1280,11 +1283,11 @@ ApplicationWindow {
             }
             function rolapoidFrame() {
                 if (page.cameraBusy) return
-                var id = page.wideCamera()
+                var id = page.dngWithJpg ? viewfinder.cameraId : page.wideCamera()
                 if (id === "") return
                 // (off then on again during a photo: what was kept still holds)
                 if (!page.rolapoidBefore) page.rolapoidBefore = { camera: viewfinder.cameraId, zoom: page.zoomValue, wide: id }
-                viewfinder.sendCommand("# rolapoid: camera " + id + ", no zoom")
+                viewfinder.sendCommand("# rolapoid: camera " + id + ", no zoom" + (page.dngWithJpg ? " (kept: JPG + DNG)" : ""))
                 if (viewfinder.cameraId !== id)
                     viewfinder.cameraId = id                  // restarts the engine; the zoom back to 1
                 page.zoomValue = 1

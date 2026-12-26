@@ -910,6 +910,10 @@
         <translation>Le HDR a une seule taille : celle du RAW</translation>
     </message>
     <message>
+        <source>Rolapoid: without the lens distortion fix</source>
+        <translation>Rolapoid : sans correction de la distorsion</translation>
+    </message>
+    <message>
         <source>HDR: its own frames, merged on the RAW</source>
         <translation>HDR : ses propres images, fusionnées en RAW</translation>
     </message>

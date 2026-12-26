@@ -294,16 +294,23 @@ comes in with the slider.
 **The camera.** Turned on from a back camera, it goes to the wide one (the
 JP2's 18 mm), not zoomed: the square keeps only the middle of the frame. Nothing changes from the front camera, on a
 phone without a back camera under 22 mm, or while a photo is being made; a
-wide camera has to have been opened once to be known. The camera and the
+wide camera has to have been opened once to be known. With JPG + DNG
+(Settings), it stays on the camera in use if that one has RAW, not zoomed:
+the JP2's 18 mm gives no RAW, so no DNG; the picture is then the middle of the
+26 mm's, narrower (patch 0741). The camera and the
 zoom can be changed after. Turned off, it brings back the camera and the zoom
 of before (once the photo being made is done), unless another camera was
 chosen meanwhile.
+
+**The lens fix** is off while the Rolapoid is on, in the viewfinder and in the
+photo, its column greyed in the menu; it comes back with the filter's end if
+it was on (patch 0741).
 
 **What the photo becomes.** The square is the middle of the picture, the
 whole of its short side. Its JPG is the card and the picture in it, 2228 x
 2708 pixels with the default size, upright whatever way the phone was held
 (the wide edge is always at the bottom). The whole picture is not kept; with
-JPG + DNG, the DNG is as always. Applied last, over any other effect.
+JPG + DNG, the DNG holds it: whole, uncropped, without the filter. Applied last, over any other effect.
 
 **Its look** (`sailfish/rolapoid.c`, `rolapoid_photo.c`):
 
