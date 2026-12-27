@@ -374,7 +374,7 @@ back to the front.
 | `folds` | 12 | how many photos in 100 have a fold across a corner (photo only); 0: never. Never with one's own cards, left as they are |
 | `frame_colour` | `#DDD9CD` | the card's colour, given to a real card's paper |
 | `dark_edge` | 50 | the dark line around the picture, the card's shadow on it, the light on the card's swell; another for each photo; 0: none |
-| `variation` | 20 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
+| `variation` | 10 | how far a photo's values may be from these, in % of them (half that for the colours and the contrast); 0: all alike |
 | `size` | 2000 | the picture's side in pixels, without the card, 800 to 3000; never more than the photo has |
 
 0 to 100 where nothing else is said. A value missing or not understood takes

@@ -14,7 +14,9 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0749)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0751)
+- The Rolapoid's photos differ less in colour from one another (patch 0751):
+  `variation` is 10 by default in rolapoid.conf (it was 20).
 - The Rolapoid's scratches (patch 0749): fewer, and more varied, after real prints: fine
   short ones, long arcs, a fan, nicks, pits with a tail, hairlines; a few kinds on each
   photo, now and then none.

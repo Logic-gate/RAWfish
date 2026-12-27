@@ -45,7 +45,7 @@ static const char k_text[] =
     "dark_edge = 50           # the line, the shadow and the light around the picture, never the same; 0: none\n"
     "\n"
     "# --- from one photo to the next ---\n"
-    "variation = 20           # how far the values above may move, in %; 0: never\n"
+    "variation = 10           # how far the values above may move, in %; 0: never\n"
     "\n"
     "# --- the file ---\n"
     "size = 2000              # the picture's side in pixels, without the card: 800 to 3000\n";

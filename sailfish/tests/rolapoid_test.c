@@ -74,7 +74,7 @@ int main(void)
 
     /* the settings */
     rolapoid_defaults(&d);
-    CHECK(d.blue_blacks == 50 && d.yellow_whites == 35 && d.colours == 72 && d.reflections == 50 && d.scratches == 50 && d.folds == 12 && d.variation == 20 && d.size == 2000
+    CHECK(d.blue_blacks == 50 && d.yellow_whites == 35 && d.colours == 72 && d.reflections == 50 && d.scratches == 50 && d.folds == 12 && d.variation == 10 && d.size == 2000
           && fabsf(d.frame[0] - 221 / 255.0f) < 1e-6f && fabsf(d.frame[2] - 205 / 255.0f) < 1e-6f, "the defaults, from the file's own text");
     rc = rolapoid_parse("# a comment\n[picture]\n  blue_blacks=80   # bluer\r\ncontrast = 0\nframe_colour=#102030\nsize = 1200", &s, bad, sizeof bad);
     CHECK(rc == 0 && !bad[0] && s.blue_blacks == 80 && s.contrast == 0 && s.size == 1200 && s.milky_blacks == 50
