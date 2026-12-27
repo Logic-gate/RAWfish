@@ -72,6 +72,7 @@ seconds (`0.008`, `0.5`, `4`).
 | | | JPEG only; one capture call, frames back to back at the sensor's pace; no flash; files `NAME_..._HHMMSS_mmm.jpg`, the first one's too (their timestamps one millisecond apart) |
 | `hdr NAME` | `exp=SEC iso=N`: the exposure the frames are measured from | default: the RAW meter's last one; needs `raw=` |
 | | | the HDR photo as one DNG: a metering frame, then five short frames that keep the bright parts (1/10 s at most) and one long for the shadows (six short when the scene does not need it), aligned and merged (`android/hdrmerge.h`); `BaselineExposure` brings it to the viewfinder's brightness |
+| `yuv NAME ...` | `dng=1`: the same exposure as a DNG too; `plain=1`: a Rolapoid's photo without it too | the JPG's name and description are given to the DNG once the JPG is written (`sailfish/dngpair.h`) |
 | `yuv NAME hdr=1` | `dng=1`: the merged DNG too; the other options of `yuv` but `n=`, `ev=` | the same photo developed into our JPG (`android/hdrrender.h`) |
 | `hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT]]` | 0..100 each; warmth and tint -50..50 | the look of the HDR photos that follow; 50 15 30 100 50 0 0 (COLOUR 30: as the camera's JPEG; warmth and tint: added to the camera's white, the DNG's too) |
 | `noiseprofile FILE.json [sub=T]` | sweeps the ISOs and writes a darktable noise profile | developer tool |
@@ -251,7 +252,7 @@ as events.
 | `vw tap U V` | a tap at a display-window point: the controller maps it to the viewfinder frame and runs the focus sequence (as `fc ref`) |
 | `vw clear` / `vw state` | the reference point forgotten / the state once |
 
-| `sh name=N type=jpg\|raw\|yuv [hdr=1] q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 [dng=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw; `hdr=1`: the HDR photo, `hdr` in raw, `yuv ... hdr=1` with type yuv), run as if typed; the self-timer is the interface's |
+| `sh name=N type=jpg\|raw\|yuv [hdr=1] q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 [dng=1] [plain=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw; `plain=1`: a Rolapoid saved without it too; `hdr=1`: the HDR photo, `hdr` in raw, `yuv ... hdr=1` with type yuv), run as if typed; the self-timer is the interface's |
 
 Event: `vwstate zoom= loupe= view=x,y,w,h ref=has,u,v` -- the view window to
 show (array-normalised) and the reference point in display-window

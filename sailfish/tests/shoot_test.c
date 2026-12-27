@@ -51,6 +51,10 @@ int main(void)
     r.dng = 1;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
     CHECK(n == 1 && strstr(lines[0], "q=95 dng=1 focus=") != NULL, "yuv with a DNG: dng=1");
+    r.plain = 1;
+    n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
+    CHECK(n == 1 && strstr(lines[0], "dng=1 plain=1 focus=") != NULL, "a Rolapoid saved without it too: plain=1");
+    r.plain = 0;
     /* 3b''. 8 frames */
     r.dng = 0; r.frames = 8;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);

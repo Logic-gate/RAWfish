@@ -151,16 +151,6 @@
         <translation>Ombrage de l&apos;objectif (vignetage)</translation>
     </message>
     <message>
-        <location line="-166"/>
-        <source>Also save a DNG with each JPG</source>
-        <translation>Enregistrer aussi un DNG avec chaque JPG</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Same exposure, same file name. Saved in the DNG folder. A bracket gives the camera&apos;s JPEG series, then the same series as DNGs. Not working with the camera&apos;s own JPEG (HAL JPG), on long exposures (Σ = DNG only) or on phones which can&apos;t do both at the same time.</source>
-        <translation>Même exposition, même nom de fichier. Enregistré dans le dossier des DNG. Un bracketing donne la série de JPEG de l&apos;appareil, puis la même série en DNG. Ne fonctionne pas avec le JPEG de l&apos;appareil (HAL JPG), en pose longue (Σ = DNG seulement) ni sur les téléphones qui ne peuvent pas faire les deux en même temps.</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Storage</source>
         <translation>Stockage</translation>

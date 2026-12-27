@@ -9671,6 +9671,7 @@ static int write_dng_pair(AImage *img, const ACameraMetadata *rmeta, const char 
     snprintf(sw, sizeof sw, "RAWfish-ir %s", IR_VERSION);
     dng_params_from(&dp, rmeta, px, w_px, h_px, sh, sh_cols, sh_rows, a_exposure, a_iso, sw);
     if (datetime && datetime[0]) dp.datetime = datetime; else { exif_datetime(dt, sizeof dt); dp.datetime = dt; }
+    dp.description = "RAWfish-ir JPG + DNG";      /* the JPG's own takes its place once it is made (sailfish/dngpair.h) */
     err = dng_write(path, &dp);
     if (!err && preview_err) *preview_err = write_dng_preview(path, &dp);   /* the gallery's thumbnail */
     else if (!err) write_dng_preview(path, &dp);

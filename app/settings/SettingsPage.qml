@@ -34,7 +34,6 @@ Page {
         property string prefix: "photo"
         property string jpgDir: "~/Pictures/RAWfish-ir"
         property string dngDir: "~/Pictures/RAWfish-ir"
-        property bool jpgWithDng: false        // a DNG of the same instant with each JPG
     }
 
     // Tuning helpers: the calibration column in the camera's menu, and a
@@ -129,13 +128,6 @@ Page {
             PageHeader { title: "RAWfish-ir" }
 
             SectionHeader { text: qsTr("Captures") }
-
-            TextSwitch {
-                text: qsTr("Also save a DNG with each JPG")
-                description: qsTr("Same exposure, same file name. Saved in the DNG folder. A bracket gives the camera's JPEG series, then the same series as DNGs. Not working with the camera's own JPEG (HAL JPG), on long exposures (Σ = DNG only) or on phones which can't do both at the same time.")
-                checked: output.jpgWithDng
-                onCheckedChanged: output.jpgWithDng = checked
-            }
 
             TextField {
                 id: prefixField

@@ -581,8 +581,8 @@ static int view_command(const char *line)
 }
 
 /* "sh name=N type=jpg|raw|yuv hdr=0|1 q=Q noise=M edge=M bracket=off|0|1|2|3 bracket_n=3|5|7
- *     frames=1|2|4|8 colour=0..5 median=0..4 luma=0..3 sharpen=0..5 dng=0|1"
- *     (frames to dng for yuv):
+ *     frames=1|2|4|8 colour=0..5 median=0..4 luma=0..3 sharpen=0..5 dng=0|1 plain=0|1"
+ *     (frames to dng, and plain, for yuv):
  * a press of the shutter (the self-timer is the interface's). The capture
  * lines go to the queue the CLI drains. */
 static int shoot_command(const char *line)
@@ -603,6 +603,7 @@ static int shoot_command(const char *line)
     if ((v = field(line, "sharpen"))) r.sharpen = atoi(v);
     if ((v = field(line, "luma"))) { r.luma_set = 1; r.luma = atoi(v); }   /* absent: the device profile's default */
     r.dng = (v = field(line, "dng")) && atoi(v) == 1;
+    r.plain = (v = field(line, "plain")) && atoi(v) == 1;
     if ((v = field(line, "q"))) r.quality = atoi(v);
     if ((v = field(line, "noise"))) sscanf(v, "%23s", r.noise);
     if ((v = field(line, "edge"))) sscanf(v, "%23s", r.edge);

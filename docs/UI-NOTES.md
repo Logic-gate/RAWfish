@@ -904,8 +904,8 @@ worker run; the aids' setters still call buildOverlay().
 
 The JP2's front and wide cameras offer no RAW16 stream (caps raw=0,0; the
 engine opens them with raw16_size [0,0]). page.rawAvailable follows the
-caps: without RAW the TYPE button is hidden (only "jpg"; greyed until
-0.3.13), the Σ speeds leave the shutter wheel (a stack is a DNG), and a
+caps: without RAW the TYPE button is greyed (only "jpg"; a tap says
+why), the Σ speeds leave the shutter wheel (a stack is a DNG), and a
 "raw" type in force is set aside and restored when a camera with
 RAW comes back. Unknown (no caps
 yet) counts as available, so the first camera starts as the user left it.

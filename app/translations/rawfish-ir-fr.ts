@@ -1130,11 +1130,18 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
         <translation>DNG</translation>
     </message>
     <message>
-        <location line="+1" />
-        <source>JPG
-+DNG</source>
-        <translation>JPG
-+DNG</translation>
+        <source>jpg
++dng</source>
+        <translation>jpg
++dng</translation>
+    </message>
+    <message>
+        <source>Rolapoid: jpg only</source>
+        <translation>Rolapoid : jpg seulement</translation>
+    </message>
+    <message>
+        <source>This camera can't make DNGs</source>
+        <translation>Cet appareil ne fait pas de DNG</translation>
     </message>
     <message>
         <location line="+0" />

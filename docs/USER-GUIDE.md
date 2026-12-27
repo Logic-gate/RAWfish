@@ -59,7 +59,7 @@ while less than 300 MB are left where the photos go (a DNG takes about
 | Part | What it is |
 |---|---|
 | **FOCAL** | the camera, shown by its 35 mm-equivalent focal length; tap to switch camera (the new one starts without zoom, in automatic focus) |
-| **TYPE** | **DNG** (the RAW); **jpg**, RAWfish-ir's JPEG, made from the camera's image before its noise reduction and sharpening ("JPG +DNG" when Settings saves a DNG with each JPG). TYPE never restarts the camera between the two. The app always starts in jpg. The button is not shown when there is only jpg to choose (simple mode, a camera without RAW). (snap, a light photo for utility shots, went in 0.3.13.) |
+| **TYPE** | **jpg**, RAWfish-ir's JPEG, made from the camera's image before its noise reduction and sharpening; **jpg+dng**, the same with a DNG (the RAW) of the same exposure, in the DNG folder, under the same name and with the same description; the choice is kept. A bracket then gives the camera's JPEG series, then the same series as DNGs. A Σ is a DNG alone. Greyed where there is only jpg (a tap says why): a camera without RAW, the Rolapoid. Simple mode has no TYPE: jpg. On a phone that cannot take both at once, the second choice is **DNG** alone. |
 
 | **FOCUS** | auto, or the distance held; a touch on a distance gives the focus back to auto (see "Focus") |
 | histogram | the tones of **what the viewfinder shows** (zoomed or in the loupe: that area), per colour, with clipping bars at each end. In **jpg** it is measured on the processed image; in **raw** on the sensor data itself, so it sits further left and narrower (no tone curve lifting the shadows), and its left bar is bigger: it counts photosites at or below black, where noise puts about half of the truly dark ones -- shadows with no information, as the DNG will hold them. With a reference circle, the circle's own tones are drawn as bright outlines over it. With HDR on, it still shows the viewfinder, not the photo to come; its right bar is faint and "HDR" is written beside it, since the photo keeps up to 3 stops over that white. It does not move while the HDR frames are taken |
@@ -312,7 +312,6 @@ Press both volume keys at once: the screen is saved to
 
 | Setting | Meaning |
 |---|---|
-| Also save a DNG with each JPG | a DNG of the same exposure, with the same file name, in the DNG folder; not with the camera's own JPEG, a Σ (DNG only) or a phone that cannot take both at once |
 | File name prefix | the start of every file name (`photo` by default): letters, digits, `-`, `_`, not starting with `-`. Empty: no prefix, the files are named by the date alone (`YYYYMMDD_HHMMSS.jpg`). The milliseconds (`_mmm`) are added when two photos fall in the same second, and always for the photos of a bracket or a burst (x3, x5, x7) |
 | Storage | the phone's memory or a memory card: moves both folders below to `Pictures/RAWfish-ir` there. If the card is not mounted when the camera starts, the photos go to `~/Pictures/RAWfish-ir` (the log says so) and back to the card once it is there again |
 | JPEG folder, DNG folder | where the pictures go; under `~/Pictures` or on a memory card (`/run/media/<user>/<card>/...`), the only places the app may write |

@@ -48,7 +48,7 @@ ApplicationWindow {
         property string prefix: "photo"
         property string jpgDir: "~/Pictures/RAWfish-ir"
         property string dngDir: "~/Pictures/RAWfish-ir"
-        property bool jpgWithDng: false        // Settings: a DNG of the same instant with each JPG
+        property bool jpgWithDng: false        // TYPE on jpg+dng: a DNG of the same instant with each JPG
     }
     function applyOutput(item) { item.setOutput(outputConf.prefix, outputConf.jpgDir, outputConf.dngDir) }
     // Device tuning flags from the same Settings page: whether the camera menu
@@ -259,7 +259,7 @@ ApplicationWindow {
             property string imageTypeSetAside: ""         // "raw" set aside by a camera without RAW
             onRawAvailableChanged: {
                 if (!rawAvailable && imageType === "raw") { imageTypeSetAside = imageType; imageType = "jpg" }
-                else if (rawAvailable && imageTypeSetAside !== "") { imageType = imageTypeSetAside; imageTypeSetAside = "" }
+                else if (rawAvailable && imageTypeSetAside !== "") { imageType = imageTypeSetAside; imageTypeSetAside = ""; rawAloneCheck() }
             }
             // UI state. Internal values are plain keys; qsTr() only on display.
             // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
@@ -315,20 +315,22 @@ ApplicationWindow {
             // manual does the same and lets the distance be adjusted.
             property string focusMode: "cont"
             // The TYPE button's value: "DNG" (RAW until 0.3.11-551: what is
-            // saved is a DNG), "jpg"; "JPG +DNG" over two lines when
-            // Settings saves a DNG with each JPG, the type then being fixed.
+            // saved is a DNG), "jpg", "jpg+dng" over two lines.
             // The left column's buttons (FOCAL, TYPE, FOCUS) share its height.
             readonly property int leftButtons: 1 + (typeButtonShown ? 1 : 0) + (settingsMenu.simpleHides("focus") ? 0 : 1)
-            // The types TYPE cycles through, in this order: RAW where the camera
-            // has it, in advanced mode, and not when a DNG already comes with
-            // each JPG; then jpg. With one choice only (a camera without RAW)
-            // the button is not shown: nothing to choose.
-            readonly property var typeChoices: {
-                var t = ["jpg"]
-                if (rawAvailable && settingsMenu.advanced && !dngWithJpg) t.unshift("raw")
-                return t
+            // The types TYPE goes through (patch 0747): jpg, then jpg+dng, a DNG of
+            // the same exposure with the JPG. A phone that cannot take both at once
+            // (ownJpeg false) has the DNG alone instead. No DNG, so no choice (the
+            // button is greyed, a tap says why): a camera without RAW, the Rolapoid.
+            // Simple mode has no button, and gives jpg alone.
+            readonly property bool dngChoice: rawAvailable && settingsMenu.advanced && !settingsMenu.rolapoidOn
+            readonly property var typeChoices: !dngChoice ? ["jpg"] : ownJpeg ? ["jpg", "jpg+dng"] : ["jpg", "raw"]
+            readonly property string typeChosen: imageType === "raw" ? "raw" : dngWithJpg ? "jpg+dng" : "jpg"
+            function chooseType(t) {
+                if (page.ownJpeg) outputConf.jpgWithDng = (t === "jpg+dng")   // kept from one start to the next
+                page.imageType = t === "raw" ? "raw" : "jpg"
             }
-            readonly property bool typeButtonShown: !settingsMenu.simpleHides("type") && typeChoices.length > 1
+            readonly property bool typeButtonShown: !settingsMenu.simpleHides("type")
             // FOCAL in simple mode: a name for the camera instead of a focal length.
             function cameraRoleName() {
                 var c = viewfinder.caps, i = page.cameraIds.indexOf(viewfinder.cameraId)
@@ -337,18 +339,14 @@ ApplicationWindow {
                 // "Std", not "standard": the word was cut on the camera button
                 return c.focalEq < 22 ? qsTr("Wide") : c.focalEq > 40 ? qsTr("Tele") : qsTr("Std")   // capitalised alike
             }
-            function imageTypeLabel(t) {
-                switch (t) {
-                case "raw":     return qsTr("DNG")
-                default:        return page.dngWithJpg ? qsTr("JPG\n+DNG") : qsTr("jpg")
-                }
-            }
-            // Settings asks for a DNG with each JPG: RAW alone would be the same
-            // DNG without its JPG, so TYPE offers "JPG +DNG" only, and a
-            // type left on RAW becomes JPG. A bracket then gives the camera's
-            // JPEG series, then the same series as DNGs (ctl_shoot.c, 0553).
-            readonly property bool dngWithJpg: outputConf.jpgWithDng && page.rawAvailable && page.ownJpeg
-            onDngWithJpgChanged: if (dngWithJpg && imageType === "raw") imageType = "jpg"
+            function typeLabel(t) { return t === "raw" ? qsTr("DNG") : t === "jpg+dng" ? qsTr("jpg\n+dng") : qsTr("jpg") }
+            // A DNG with each JPG, now: chosen with TYPE, and possible. A bracket
+            // then gives the camera's JPEG series, then the same series as DNGs
+            // (ctl_shoot.c, 0553).
+            readonly property bool dngWithJpg: outputConf.jpgWithDng && dngChoice && ownJpeg
+            // The DNG alone is a choice only where jpg+dng is not (a Σ apart).
+            function rawAloneCheck() { if (imageType === "raw" && !stackSelected && typeChoices.indexOf("raw") < 0) imageType = "jpg" }
+            onTypeChoicesChanged: rawAloneCheck()
             // Labels (UI only; the engine keeps its Camera2 names):
             //   "auto"   = continuous focus by the HAL, until a touch or a volume
             //              key takes it over from where the lens is
@@ -784,7 +782,7 @@ ApplicationWindow {
                     page.pendingRestore = true
                     if (page.loupeOpen) page.loupe = 1
                     page.applyZoom(); page.applyFocus()
-                    if (deviceConf.extraLog || settingsMenu.detailedLog) viewfinder.sendCommand("checks on")   // Settings "Detailed log" (or rawfish-ir.conf detailedLog)
+                    if (deviceConf.extraLog) viewfinder.sendCommand("checks on")   // Settings "Detailed log"
                     viewfinder.sendCommand("fc scene " + (page.sceneOn ? "on" : "off"))
                     if (viewfinder.caps.focalEq !== undefined) page.restoreAtCaps()   // the caps come before the first frame
                     if (orientLoader.item && orientLoader.item.valid) viewfinder.sendCommand("orient " + orientLoader.item.degrees)
@@ -1261,9 +1259,8 @@ ApplicationWindow {
             // only the middle of the frame. Nothing moves on the
             // front camera, on a phone without a wide one (or never opened:
             // the focal lengths come from noteCamera's list), or while a
-            // photo is taken or computed. With JPG + DNG (Settings), it stays on
-            // the camera in use when that one has RAW, not zoomed either: the
-            // JP2's 18 mm has none, and its photos no DNG (patch 0741).
+            // photo is taken or computed. Its photos are JPGs only (TYPE is
+            // greyed): the JP2's 18 mm gives no RAW.
             // Turned off (patch 0703), the camera
             // and the zoom of before come back (rolapoidBack), unless another
             // camera was chosen meanwhile.
@@ -1283,11 +1280,11 @@ ApplicationWindow {
             }
             function rolapoidFrame() {
                 if (page.cameraBusy) return
-                var id = page.dngWithJpg ? viewfinder.cameraId : page.wideCamera()
+                var id = page.wideCamera()
                 if (id === "") return
                 // (off then on again during a photo: what was kept still holds)
                 if (!page.rolapoidBefore) page.rolapoidBefore = { camera: viewfinder.cameraId, zoom: page.zoomValue, wide: id }
-                viewfinder.sendCommand("# rolapoid: camera " + id + ", no zoom" + (page.dngWithJpg ? " (kept: JPG + DNG)" : ""))
+                viewfinder.sendCommand("# rolapoid: camera " + id + ", no zoom")
                 if (viewfinder.cameraId !== id)
                     viewfinder.cameraId = id                  // restarts the engine; the zoom back to 1
                 page.zoomValue = 1
@@ -1534,7 +1531,8 @@ ApplicationWindow {
                                                 + " colour=" + settingsMenu.yuvColour
                                                   + " median=" + settingsMenu.yuvMedian + settingsMenu.yuvLumaField()
                                                   + " sharpen=" + settingsMenu.yuvSharpen
-                                                  + (outputConf.jpgWithDng && page.rawAvailable ? " dng=1" : "") : ""))
+                                                  + (page.dngWithJpg ? " dng=1" : "")
+                                                  + (settingsMenu.rolapoidOn && settingsMenu.rolapoidKeepOriginal ? " plain=1" : "") : ""))
             }
 
             // --- Gallery: the first item of the switcher strip (below), as in
@@ -2406,11 +2404,22 @@ ApplicationWindow {
                     text: qsTr("RAW failed on this camera: back to JPEG")
                     color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
                     style: Text.Outline; styleColor: "black"
-                    Timer { id: rawFailTimer; interval: 6000 }
+                    Timer { id: rawFailTimer; interval: 6000; onRunningChanged: if (running) noDngTimer.stop() }
                     Connections {
                         target: viewfinder
                         onRawSessionFailed: { page.imageType = "jpg"; rawFailTimer.restart() }
                     }
+                }
+                // TYPE tapped where there is only jpg: why (same place as above).
+                Label {
+                    anchors { bottom: limitsNotice.top; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.paddingSmall }
+                    width: parent.width - 2 * Theme.paddingLarge
+                    wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
+                    visible: noDngTimer.running && page.typeChoices.length < 2
+                    text: settingsMenu.rolapoidOn ? qsTr("Rolapoid: jpg only") : qsTr("This camera can't make DNGs")
+                    color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
+                    style: Text.Outline; styleColor: "black"
+                    Timer { id: noDngTimer; interval: 3000 }
                 }
                 // Stacking is still being validated on the device: say so while
                 // a Σ speed is selected (and not during the shot's black screen).
@@ -2808,7 +2817,7 @@ ApplicationWindow {
                         CycleButton {
                             width: parent.width; height: (parent.height - parent.topPadding) / page.leftButtons
                             compact: page.compactDeck
-                            caption: qsTr("TYPE"); value: page.imageTypeLabel(page.imageType)
+                            caption: qsTr("TYPE"); value: page.typeLabel(page.typeChosen)
                             // A photo being taken or computed (viewfinder.processing):
                             // three dots turn round the button, each a little behind
                             // and fainter than the one before.
@@ -2833,12 +2842,16 @@ ApplicationWindow {
                                 }
                             }
                             visible: page.typeButtonShown
-                            // Greyed on a Σ speed (stacking writes a DNG only).
+                            // Greyed on a Σ speed (stacking writes a DNG only), and
+                            // where there is no DNG to choose: a tap then says why.
                             enabled: !page.stackSelected
                             opacity: page.stackSelected ? Theme.opacityLow : 1.0
+                            // (the words alone: the dots of a photo being made stay clear)
+                            textColor: page.typeChoices.length < 2 ? Theme.rgba("white", Theme.opacityLow) : "white"
                             onCycle: {
                                 var t = page.typeChoices          // see typeChoices
-                                page.imageType = t[(t.indexOf(page.imageType)+1) % t.length]
+                                if (t.length < 2) { noDngTimer.restart(); return }
+                                page.chooseType(t[(t.indexOf(page.typeChosen)+1) % t.length])
                                 if (settingsMenu.vibrateTypeChangeMs > 0) typeFeedback.start()   // a very short tick
                             }
                         }

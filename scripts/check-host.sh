@@ -355,6 +355,10 @@ gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-shading-test "$root/android/te
 gcc -std=c11 -Wall -Wextra -Werror -o /tmp/indraw-shading-build-test "$root/android/tests/shading_build_test.c" "$root/android/dngwrite.c" -lm
 run_test /tmp/indraw-shading-build-test
 
+# The DNG saved with a JPG: its description and name made the JPG's.
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-dngpair-test "$root/sailfish/tests/dngpair_test.c" "$root/android/dngwrite.c" -lm
+run_test /tmp/indraw-dngpair-test
+
 # The preview's YUV -> RGB: pixel-exact with the per-pixel reference.
 gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-yuv-test "$root/android/tests/yuv_test.c"
 run_test /tmp/indraw-yuv-test

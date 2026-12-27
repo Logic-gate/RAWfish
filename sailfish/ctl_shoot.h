@@ -39,6 +39,7 @@ typedef struct {
     int frames, colour, median, sharpen;
     int luma_set, luma;         /* yuv: luma_set 1 = luma (0..3) sent; 0 = none sent, the device profile's default applies */
     int dng;                    /* yuv: a DNG of the same exposure too; a bracket in JPEG: the same series in DNG after it */
+    int plain;                  /* yuv: a Rolapoid saved without it too */
     int quality;                /* JPEG quality */
     char noise[24], edge[24];   /* the photo's processing modes (jpeg), "" = none */
     int bracket;                /* -1 off, 0 = same exposure (bracket_n frames), 1..3 stops (3 frames) */

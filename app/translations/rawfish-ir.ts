@@ -1125,9 +1125,16 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>JPG
-+DNG</source>
+        <source>jpg
++dng</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rolapoid: jpg only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This camera can't make DNGs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

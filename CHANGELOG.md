@@ -14,14 +14,26 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0745)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0747)
+- A DNG with each JPG is chosen with TYPE (patch 0747): **jpg** or **jpg+dng**, kept
+  from one start to the next; the switch of the Settings page is gone, your choice
+  stays. The DNG alone is no longer a type (a Σ still gives one; so does a phone that
+  cannot take both at once). Without RAW, TYPE is greyed, and a tap says "This
+  camera can't make DNGs".
+- The DNG saved with a JPG has its name and its description (patch 0747): the
+  settings in the name (detailed log) were in the JPG's only, and the DNG had no
+  description.
+- The Rolapoid always goes to the wide camera, and back to the one before (patch
+  0747): with a DNG asked for, it stayed where it was. Its photos are JPGs only.
+  For comparisons, `rolapoidKeepOriginal=1` in rawfish-ir.conf saves the photo without
+  it too.
+- The detailed log, which also puts the settings in the photos' names, has one switch:
+  the Settings page's (patch 0747). `detailedLog` in rawfish-ir.conf is gone.
 - The app opened on a white page (patch 0745; since the keys' new names of 0737):
   two handlers of the interface had kept the former names.
 - The launcher icon's shadow is softer and lighter (patch 0743).
 - The Rolapoid turns the lens fix off, and back on afterwards if it was on
-  (patch 0741). With "Also save a DNG with each JPG", it stays on the camera in
-  use if that one has RAW, so that the DNG is there: the JP2's 18 mm, where it
-  goes otherwise, gives none.
+  (patch 0741).
 - The size last chosen in 4:3 and in 16:9 is found again after a restart (patch
   0739): neither was in rawfish-ir.conf's table, so each start dropped them. Now
   `captureSize4_3` and `captureSize16_9`, in `[menu]`.

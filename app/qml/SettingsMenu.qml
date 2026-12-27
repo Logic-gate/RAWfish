@@ -356,7 +356,7 @@ Item {
     property bool filtersHintSeen: false         // the filters' panel opened once
     // The HDR column (on / off), for either type: a JPG or a DNG from several
     // RAW frames merged (android/hdrmerge.h, hdrrender.h). rawfish-ir.conf's
-    // hdrShowInMenu=0 hides it. Not kept between starts, as TYPE. hdrOn: in
+    // hdrShowInMenu=0 hides it. Not kept between starts. hdrOn: in
     // force, i.e. this camera has RAW and no Σ speed is chosen (a stack is
     // one long exposure).
     property bool hdrShowInMenu: true
@@ -376,7 +376,8 @@ Item {
         if (viewfinder) viewfinder.sendCommand("# hdr: " + (hdrOn ? "on" : "off"))
     }
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
-    property bool detailedLog: false                 // the reports carry the viewfinder-vs-photo histograms (a check)
+    // A Rolapoid's photo also saved without it, to compare (rawfish-ir.conf only).
+    property bool rolapoidKeepOriginal: false
     property string zebraJpegMode: "luma"          // JPEG zebra: luma (a pixel that comes out white) or channel (any one)
     // ---- RAWfish-ir's JPG processing, per camera (0.3.11, patch 0551) ----
     // Five settings, each kept for each camera in rawfish-ir.conf, in its
@@ -581,7 +582,7 @@ Item {
         // the temperature and tint shifts keep their behaviour.
         awbMode = 1
         // Set in rawfish-ir.conf only (not in the menu): the processing.
-        detailedLog = pick("detailedLog", "false", ["false", "true"]) === "true"
+        rolapoidKeepOriginal = pick("rolapoidKeepOriginal", "0", ["0", "1"]) === "1"
         zebraJpegMode = pick("zebraJpegMode", "luma", ["luma", "channel"])
         var hn = pick("halJpegNoiseReduction", "auto", ["auto", "default", "off", "fast", "hq", "minimal"])
         halNoiseAuto = hn === "auto"

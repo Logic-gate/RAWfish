@@ -177,7 +177,6 @@ static const conf_former_t k_conf_former[] = {
     { "filterToningColour", "filterToner", CONF_AS_IS },
     { "filterSplitToning", "filterSplit", CONF_AS_IS },
     { "filterSplitColours", "filterPair", CONF_AS_IS },
-    { "detailedLog", "logChecks", CONF_AS_IS },
     { "calculateZebraPeakFps", "aidsEvery", CONF_ONE_IN_N_TO_FPS },   /* one frame in 1..4, of 30 a second */
     { "statsLogEverySec", "statsLog", CONF_AS_IS },
     { "viewfinderFramesInMemory", "vfBuffers", CONF_AS_IS },
@@ -441,15 +440,10 @@ static const conf_key_t k_conf_keys[] = {
     { "kept", "lastShutterNs", NULL, "range:1..100000000000",
         "" },
     /* [advanced] */
-    { "advanced", "detailedLog", "false", "list:false,true",
-        "Checks in the log: each photo's report then carries the histogram the app\n"
-        "showed (viewfinder, or RAW meter) and the photo's own, for histo-check.py.\n"
-        "About 2 KB of log per photo; off for everyday use. Our JPG photos then\n"
-        "carry their settings in their file names as well (the Gallery's details\n"
-        "show the name, not the Exif we write):\n"
-        "photo_tiles4_1-48s_iso4428_col2_moire0_sharp3_..._717.jpg. The same switch is in\n"
-        "Settings > Apps > RAWfish-ir > Log > \"Detailed log\".\n"
-        "                                              values: false, true     default false\n" },
+    { "advanced", "rolapoidKeepOriginal", "0", "list:0,1",
+        "1: each Rolapoid is saved a second time without the Rolapoid (the whole\n"
+        "picture, the other filters in it, quality 100), named ..._original_DATE_TIME.jpg:\n"
+        "to compare the two.                           values: 0, 1            default 0\n" },
     { "advanced", "jpgYuvStream", "jpeg", "re:^(jpeg|max|[0-9]{3,5}x[0-9]{3,5})$",
         "The YUV stream's size for JPG: jpeg = the photo's size, taken through the\n"
         "largest listed YUV size that is a whole multiple of it, averaged down (the\n"

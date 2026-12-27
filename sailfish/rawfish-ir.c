@@ -38,6 +38,7 @@
 #include "lensfix.h"   /* the lens distortion correction of the photos */
 #include "adjust.h"    /* haze removal, contrast, vibrance, saturation (patch 0671) */
 #include "rolapoid_photo.h"  /* the photo as an old instant one, in its card (patch 0695) */
+#include "dngpair.h"   /* the DNG saved with a JPG takes its name and description */
 #include "looks.h"     /* the filters' effects in one pass: bleach bypass, vignette, ... */
 #include "colourfix.h" /* the colour shading fix of our JPG (the device profile's jpg_colour_fix) */
 #include "../android/exifwrite.h"  /* the Exif of our JPG                   */
@@ -1525,6 +1526,8 @@ static void usage(void)
             "                                 profile's jpg_luma_nr, else 0); sharpen: ours, 0.5 .. 4 x the fine detail, last)\n"
             "                                (N YUV frames in one burst, 1..8, the camera's NR and sharpening off; the\n"
             "                                 first compressed by us; save=yuv keeps every frame as NAME-fK.yuv + .json)\n"
+            "                                [dng=1]   (the same exposure as a DNG too: the JPG's name and description)\n"
+            "                                [plain=1]   (a Rolapoid: the photo without it too, NAME_original_...jpg, q 100)\n"
             "                                [hdr=1 [dng=1]]   (the HDR photo as our JPG: its own RAW frames, merged and\n"
             "                                 developed; without n= or ev=; dng=1: the merged DNG too)\n"
             "         hdr NAME [exp=SEC iso=N]   (the HDR photo as one DNG: six RAW frames, aligned and merged, measured\n"
@@ -2815,7 +2818,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     char *prefix = strtok_r(NULL, " \t\r\n", save), *tok;
     char file[1200];
     static char cap[OUT_SIZE];
-    int quality = 95, iso = 0, focus_mode = F_KEEP, rc, n = 1, nev = 0, do_save = 0, k, saved = 0, denoise = 0, sharpen = 0, colour = -1, median = 0, want_dng = 0;
+    int quality = 95, iso = 0, focus_mode = F_KEEP, rc, n = 1, nev = 0, do_save = 0, k, saved = 0, denoise = 0, sharpen = 0, colour = -1, median = 0, want_dng = 0, plain = 0;
     int hdr = 0;                               /* hdr=1: the frame is the merged HDR photo (android/hdrrender.h) */
     int luma = g_luma_default;                 /* our luminance filter, 0..3 (luma=; else the device profile's) */
     float luma_sigma_seen = 0.0f;              /* the noise it measured after the merge (0: not run) */
@@ -2836,6 +2839,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     ir_yuv_t rola;                               /* the Rolapoid made of the frame: a new one, upright */
     int rolapoided = 0; double rola_ms = 0;
     char rola_card[200] = "", rola_why[300] = "";
+    uint8_t *pjpg = NULL; unsigned long plen = 0;  /* plain=1: the photo without the Rolapoid, compressed */
     memset(&dn, 0, sizeof dn); memset(&rep, 0, sizeof rep); memset(&lfx, 0, sizeof lfx); memset(&rola, 0, sizeof rola);
     float focus_diopters = 0.0f, ev[YUV_MERGE_MAX] = { 0 };
     int64_t exposure_ns = 0, ts[YUV_MERGE_MAX] = { -1, -1, -1, -1, -1, -1, -1, -1 };
@@ -2870,6 +2874,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         else if (!strcmp(tok, "hdr=1")) hdr = 1;
         else if (!strcmp(tok, "dng=1")) want_dng = 1;     /* a DNG of the same instant, same name */
         else if (!strcmp(tok, "dng=0")) want_dng = 0;
+        else if (!strcmp(tok, "plain=1")) plain = 1;      /* a Rolapoid: the photo without it too */
+        else if (!strcmp(tok, "plain=0")) plain = 0;
         else if (!strcmp(tok, "denoise=on")) denoise = 1;
         else if (!strncmp(tok, "colour=", 7)) { colour = atoi(tok + 7); if (colour < 0 || colour > 5) { emit("{\"ok\":false,\"error\":\"yuv: colour=0..5\"}"); return 1; } denoise = 1; }
         else if (!strncmp(tok, "median=", 7)) { median = atoi(tok + 7); if (median < 0 || median > 4) { emit("{\"ok\":false,\"error\":\"yuv: median=0..4\"}"); return 1; } denoise = 1; }
@@ -3070,6 +3076,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     t0 = mono_ms();
     rc = yuv_encode_jpeg(rolapoided ? &rola : lensfixed ? &lfx : denoise ? &dn : &f, quality, &jpg, &jlen);
     t1 = mono_ms();
+    if (plain && rolapoided && rc == 0 && yuv_encode_jpeg(lensfixed ? &lfx : denoise ? &dn : &f, 100, &pjpg, &plen))
+        log_line("# rolapoid: ", "the photo without it could not be compressed: not saved");
     free(lfx.y); free(lfx.u); free(lfx.v);
     free(rola.y); free(rola.u); free(rola.v);
     if (rc == 0) {
@@ -3181,7 +3189,42 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                 }
             }
         }
+        /* The Rolapoid's photo without it, to compare (plain=1): the whole picture
+         * as it was given to the Rolapoid, "original" after the prefix so that
+         * the name still ends in the time. Written first: the Rolapoid
+         * is the newest. */
+        if (pjpg) {
+            const char *pfx = name_prefix(prefix);
+            const size_t pl = strlen(pfx);
+            char other[1200], pdesc[1200], *base;
+            snprintf(other, sizeof other, "%s", file);
+            base = strrchr(other, '/'); base = base ? base + 1 : other;
+            if (!strncmp(base, pfx, pl) && strlen(other) + 11 < sizeof other) {
+                exif_info_t px = ex;
+                const int po = f.orientation_deg % 360;
+                int perr;
+                memmove(base + pl + 9, base + pl, strlen(base + pl) + 1);
+                memcpy(base + pl, pl ? "_original" : "original_", 9);
+                snprintf(pdesc, sizeof pdesc, "%s (this file: without the Rolapoid)", desc);
+                px.description = pdesc;
+                px.orientation = po == 90 ? 6 : po == 180 ? 3 : po == 270 ? 8 : 1;
+                if ((perr = exif_write_jpeg(other, pjpg, plen, &px))) log_line("# rolapoid: the photo without it not saved: ", perr > 0 ? strerror(perr) : "write failed");
+            }
+            free(pjpg);
+        }
         rc = exif_write_jpeg(file, jpg, jlen, &ex);
+        /* The DNG of the same exposure: the JPG's description, and its name
+         * (which differs only with the detailed log's settings in it). Its JPG
+         * failed: it stays as the engine wrote it. */
+        if (!rc && dngfile[0] && access(dngfile, F_OK) == 0) {
+            char to[1200];
+            int de = dng_describe(dngfile, desc);
+            if (de) log_line("# dng: its description could not be written: ", de > 0 ? strerror(de) : "no place for it in the file");
+            if (dng_pair_name(dngfile, file, to, sizeof to) == 0 && strcmp(to, dngfile)) {
+                if ((de = dng_rename(dngfile, to, 1500))) log_line("# dng: not named as its JPG: ", strerror(de));
+                else { snprintf(dngfile, sizeof dngfile, "%s", to); log_line("# dng: named as its JPG: ", dngfile); }
+            }
+        }
     }
     free(jpg);
     free(dn.y); free(dn.u); free(dn.v);
