@@ -636,9 +636,9 @@ Item {
         jpgColourFix = num("jpgColourFix", 1, 0, 1) === 1
         wbWarmthButtonStep = num("wbWarmthButtonStep", 2, 1, 10)
         wbTintButtonStep = num("wbTintButtonStep", 1, 1, 25)
-        vibrateShutterMs = num("vibrateShutterMs", 40, 0, 200)
+        vibrateShutterMs = num("vibrateShutterMs", 50, 0, 200)
         focusWaitMaxMs = num("focusWaitMaxMs", 1000, 0, 3000)
-        vibrateTypeChangeMs = num("vibrateTypeChangeMs", 20, 0, 100)
+        vibrateTypeChangeMs = num("vibrateTypeChangeMs", 25, 0, 100)
         tint = num("wbMoreMagenta", 0, -tintMax, tintMax)
         // simple.json: only an object of the expected shape is taken; any
         // other content keeps the defaults (a typo must not break the mode).
@@ -754,11 +754,11 @@ Item {
     property int wbTintButtonStep: 1
     // Vibrations (rawfish-ir.conf): their length in milliseconds, 0 = none.
     // At the release, and at a change of type (a very short tick).
-    property int vibrateShutterMs: 40
+    property int vibrateShutterMs: 50
     // How long a photo may wait for a continuous-AF search in progress at the
     // release (rawfish-ir.conf focusWaitMaxMs, ms; 0 = never): 1 s by default.
     property int focusWaitMaxMs: 1000
-    property int vibrateTypeChangeMs: 20               // 8 ms did not move the JP2's motor
+    property int vibrateTypeChangeMs: 25               // 8 ms did not move the JP2's motor
     // A shift or tint step sends only the shift: the rest of the live settings
     // did not change (six commands and their replies per step filled the log).
     function applyShift() { if (viewfinder && viewfinder.running && advanced) viewfinder.sendCommand("wb shift=" + wbWarmer + " tint=" + tint) }

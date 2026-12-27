@@ -230,6 +230,18 @@ int main(void)
             for (i = 0; i < 200; ++i) { float q[3] = { 0, 128, 255 }; fold_at(&fold, (float)(i % 20) / 19, (float)(i / 20) / 8, i & 1, 1, q); if (!(q[0] >= 0 && q[2] >= 0 && q[2] < 300)) ok = 0; }
         }
         CHECK(ok, "whatever chance gives, in range");
+        {   /* the scratches: some photos without any, never too many (share of the picture they cover) */
+            static uint8_t map[500 * 500];
+            int none = 0, n = 200; double worst = 0, mean = 0;
+            for (k = 0; k < n; ++k) {
+                uint32_t seed = 9001u + 7919u * (uint32_t)k; double ink = 0;
+                memset(map, 0, sizeof map); scratches_draw(map, 500, 500.0f / 79.0f, 0.7f, &seed);
+                for (i = 0; i < 500 * 500; ++i) ink += map[i];
+                ink /= 255.0 * 500 * 500; mean += ink / n; if (ink > worst) worst = ink; none += ink == 0;
+            }
+            printf("  scratches: %d photos in %d without any, %.4f covered on average, %.4f at most\n", none, n, mean, worst);
+            CHECK(none >= 5 && none <= 30 && mean > 0.0002 && mean < 0.002 && worst < 0.01, "the scratches: a few kinds a photo, now and then none");
+        }
         rolapoid_defaults(&s); s.size = 800;
     }
     snprintf(path, sizeof path, "%s/rolapoid.conf", dir); remove(path); rmdir(dir);

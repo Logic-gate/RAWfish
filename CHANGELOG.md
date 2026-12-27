@@ -14,7 +14,12 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0747)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0749)
+- The Rolapoid's scratches (patch 0749): fewer, and more varied, after real prints: fine
+  short ones, long arcs, a fan, nicks, pits with a tail, hairlines; a few kinds on each
+  photo, now and then none.
+- The vibrations are 25 % longer by default (patch 0749): 50 ms at the release, 25 ms when
+  TYPE changes (`vibrateShutterMs`, `vibrateTypeChangeMs`).
 - A DNG with each JPG is chosen with TYPE (patch 0747): **jpg** or **jpg+dng**, kept
   from one start to the next; the switch of the Settings page is gone, your choice
   stays. The DNG alone is no longer a type (a Σ still gives one; so does a phone that

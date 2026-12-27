@@ -334,9 +334,11 @@ Rolapoid but with the other filters. Applied last, over any other effect.
 - its surface, a clear film that has lived (`rolapoid_surface.h`, patch 0715):
   where it has buckled a little it reflects the light, in soft streaks, wide
   or narrow, uneven along their length but always straight: a film bends one
-  way at a time; rarely, a small oval bump. Fine scratches, short and slightly
-  curved, several side by side, light, but dark within a reflection. On a few
-  photos, a fold that cuts a corner, across the card and the picture;
+  way at a time; rarely, a small oval bump. Scratches, light, but dark within a reflection:
+  fine short ones, slightly curved, several side by side (three photos in four);
+  long arcs, as wiped, or a fan, as a thumb's (one in four each); one or two nicks, or
+  pits with a tail (one in five each); long hairlines (one in four). Some photos have
+  none. On a few photos, a fold that cuts a corner, across the card and the picture;
 - no two alike: each photo moves these values a little, by chance.
 
 It and the Super 8 film each have their frame, so one turned on turns the
@@ -368,7 +370,7 @@ back to the front.
 | `dark_corners` | 45 | |
 | `unevenness` | 50 | clouds, paler edges, mottle (photo only) |
 | `reflections` | 50 | the light on the film, where it has buckled (photo only); 0: none |
-| `scratches` | 50 | the film's (photo only); 0: none |
+| `scratches` | 50 | how much the film's show (photo only); which ones, chance says; 0: none |
 | `folds` | 12 | how many photos in 100 have a fold across a corner (photo only); 0: never. Never with one's own cards, left as they are |
 | `frame_colour` | `#DDD9CD` | the card's colour, given to a real card's paper |
 | `dark_edge` | 50 | the dark line around the picture, the card's shadow on it, the light on the card's swell; another for each photo; 0: none |

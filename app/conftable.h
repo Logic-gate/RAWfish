@@ -127,11 +127,13 @@ static const conf_section_t k_conf_sections[] = {
  * (it was steps of 5 %), the warmth and tint buttons' steps 2 %
  * and 1 % by default (wbWarmthButtonStep 1 meant 5 %, now 1 %; wbTintButtonStep was 5); patch
  * 0671: filtersShown, whose list of before would hide the new squares; patch
- * 0701: filtersAnimated, whose 0 was the default, now "default". */
+ * 0701: filtersAnimated, whose 0 was the default, now "default"; patch 0749: the
+ * vibrations, 25 % longer. */
 #define CONF_RESET_VERSION "0.3.13"
 static const char *const k_conf_reset_at_version[] = {
     "white_balance/wbWarmer", "white_balance/wbWarmthButtonStep", "white_balance/wbTintButtonStep",
-    "filters/filtersShown", "filters/filtersAnimated", NULL
+    "filters/filtersShown", "filters/filtersAnimated",
+    "shooting/vibrateShutterMs", "shooting/vibrateTypeChangeMs", NULL
 };
 
 /* The names keys had before, so that a user's values follow them (confStored,
@@ -251,13 +253,13 @@ static const conf_key_t k_conf_keys[] = {
         "anyway. A lens already settled costs nothing. In milliseconds; 0 = never\n"
         "wait. The JP2's searches take 0.4 to 0.95 s.\n"
         "                                              values: 0 .. 3000      default 1000\n" },
-    { "shooting", "vibrateShutterMs", "40", "range:0..200",
+    { "shooting", "vibrateShutterMs", "50", "range:0..200",
         "Vibration at the release (the press, or the end of the timer), in\n"
-        "milliseconds; 0 = none.                       values: 0 .. 200       default 40\n" },
-    { "shooting", "vibrateTypeChangeMs", "20", "range:0..100",
+        "milliseconds; 0 = none.                       values: 0 .. 200       default 50\n" },
+    { "shooting", "vibrateTypeChangeMs", "25", "range:0..100",
         "Vibration at a change of TYPE, in milliseconds; 0 = none. Below about\n"
         "15 ms the JP2's vibration motor does not move at all.\n"
-        "                                              values: 0 .. 100       default 20\n" },
+        "                                              values: 0 .. 100       default 25\n" },
     /* [jpeg] */
     { "jpeg", "halJpegNoiseReduction", "auto", "list:auto,default,off,fast,hq,minimal",
         "Stacks, brackets and bursts use the HAL JPEG and its settings below. On a\n"

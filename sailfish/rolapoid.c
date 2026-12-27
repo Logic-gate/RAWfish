@@ -34,7 +34,7 @@ static const char k_text[] =
     "\n"
     "# --- its surface, a clear film (photo only) ---\n"
     "reflections = 50         # the light on the film, where it has buckled a little; 0: none\n"
-    "scratches = 50           # fine ones, best seen in the dark tones; 0: none\n"
+    "scratches = 50           # how much they show, best in the dark tones; which ones, chance says; 0: none\n"
     "folds = 12               # how many photos in 100 have a fold across a corner; 0: never\n"
     "\n"
     "# --- the card ---\n"

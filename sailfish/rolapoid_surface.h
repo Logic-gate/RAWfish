@@ -7,9 +7,10 @@
  *    Its width is the bend's radius, and its two flanks differ. It starts at
  *    a side of the picture and dies out in it, uneven along its length. Now
  *    and then, a small bump: an oval spot.
- *  - Scratches. Fine, short, slightly curved lines, often several nearly side
- *    by side, brighter when they lie across the light. Light lines, but dark
- *    ones where the film already reflects (seen on photos of real prints).
+ *  - Scratches, of five kinds seen on real prints, a few of them on each
+ *    photo, now and then none (patch 0749): scratches_draw. Brighter when they
+ *    lie across the light. Light lines, but dark ones where the film already
+ *    reflects.
  *  - A fold, on a few photos: it cuts a corner of the card, across the plastic
  *    and the picture alike.
  * All of it is drawn by chance, another for each photo. */
@@ -138,40 +139,151 @@ static void film_at(const film_t *f, float u, float v, float *veil, float *relie
 
 /* --- the scratches ------------------------------------------------------------
  * Into a map of side x side (0..255), its zeros set by the caller; mm: a
- * millimetre in pixels; angle: the waves', for the light comes across them. */
-static void scratches_draw(uint8_t *map, int side, float mm, float angle, uint32_t *seed)
+ * millimetre in pixels. The marks do not add up: where two cross, the stronger
+ * one is seen. */
+typedef struct { uint8_t *map; int side; float mm, light; uint32_t *seed; } scratches_t;    /* light: across which direction it comes */
+
+/* A dot, its edge soft: px, py and soft in pixels, k its strength 0..1. */
+static void scratch_dot(const scratches_t *t, float px, float py, float k, float soft)
 {
-    int left = 110 + (int)(80 * rnd(seed)), i, k, x, y;
+    const int r = (int)(2.2f * soft) + 1;
+    int x, y;
+    for (y = (int)floorf(py) - r; y <= (int)floorf(py) + r; ++y) for (x = (int)floorf(px) - r; x <= (int)floorf(px) + r; ++x) {
+        const float dx = (float)x + 0.5f - px, dy = (float)y + 0.5f - py;
+        uint8_t *at;
+        float q;
+        if (x < 0 || y < 0 || x >= t->side || y >= t->side) continue;
+        q = clip(255 * k * expf(-0.5f * (dx * dx + dy * dy) / (soft * soft)), 0, 255);
+        at = &t->map[(size_t)y * t->side + x];
+        if (q > (float)*at) *at = (uint8_t)q;
+    }
+}
+/* A line from x, y (pixels) towards a, dots half a pixel apart, pressed more
+ * or less along it. len and w (its width) in mm; turn: its curve, radians a
+ * mm; k: its strength; lifted: the share of its length left out, a mm at a
+ * time; taper: how much its ends thin out (0: blunt). */
+static void scratch_line(const scratches_t *t, float x, float y, float a, float len, float turn, float w, float k, float lifted, float taper)
+{
+    const float soft = fmaxf(w * t->mm, 0.5f);           /* never under half a pixel: fainter instead */
+    const int steps = (int)(2 * len * t->mm) + 2, knot = 1 + (int)(0.5f * t->mm), piece = 1 + (int)(1.1f * t->mm);
+    float was = 1, next = 1, on = 1;
+    int i;
+    k *= w * t->mm / soft;
+    for (i = 0; i < steps; ++i) {
+        float press;
+        if (i % knot == 0) { was = next; next = clip(next + 0.16f * rnd_normal(t->seed), 0.2f, 1.35f); }
+        if (i % piece == 0) on = rnd(t->seed) < lifted ? 0.06f : 1;
+        press = on * (was + (next - was) * (float)(i % knot) / (float)knot);
+        if (taper > 0) press *= powf(sinf(0.08f + 2.98f * (float)i / (float)steps), taper);
+        scratch_dot(t, x, y, k * press, soft);
+        a += 0.5f * turn / t->mm; x += 0.5f * cosf(a); y += 0.5f * sinf(a);
+    }
+}
+/* How bright a line at a is, from least to 1: the most across the light. */
+static float scratch_lit(const scratches_t *t, float a, float least) { const float c = fabsf(cosf(a - t->light)); return least + (1 - least) * c * c * c; }
+/* A place in the picture, `in` of its side away from its edges (under 0: beyond). */
+static float scratch_place(const scratches_t *t, float in) { return between(t->seed, in, 1 - in) * (float)t->side; }
+
+/* Fine, short, slightly curved lines, often several nearly side by side. */
+static void scratches_short(const scratches_t *t)
+{
+    uint32_t *seed = t->seed;
+    int left = 33 + (int)(24 * rnd(seed));
     while (left > 0) {
         const float r = rnd(seed);
-        const int family = r < 0.25f ? 1 : r < 0.45f ? 2 : r < 0.70f ? 5 : r < 0.90f ? 9 : 16;
-        const float cx = between(seed, 0.03f, 0.97f) * (float)side, cy = between(seed, 0.03f, 0.97f) * (float)side;
-        const float dir = between(seed, 0, TURN / 2), bend = 0.03f * rnd_normal(seed), apart = between(seed, 3, 11) * mm;
-        for (i = 0; i < family && left > 0; ++i, --left) {
-            const float len = fminf(expf(1.35f + 0.6f * rnd_normal(seed)), 22) * mm;
-            const float turn = (bend + 0.008f * rnd_normal(seed)) / mm;                 /* radians a pixel */
-            const float a0 = dir + 0.10f * rnd_normal(seed), lit = fabsf(cosf(a0 - angle));
-            const float w = between(seed, 0.022f, 0.034f) * mm, soft = fmaxf(w, 0.5f);   /* never under half a pixel: fainter instead */
-            const float k0 = powf(between(seed, 0.15f, 1), 1.6f) * (0.3f + 0.7f * lit * lit * lit) * w / soft;
-            const int steps = (int)(2 * len) + 2, knot = 1 + (int)(0.56f * mm);          /* half a pixel each */
-            float px = cx + apart * rnd_normal(seed), py = cy + apart * rnd_normal(seed), a = a0, was = 1, next = 1;
-            for (k = 0; k < steps; ++k) {
-                float v;
-                if (k % knot == 0) { was = next; next += 0.12f * rnd_normal(seed); }    /* pressed more or less */
-                v = 255 * k0 * powf(sinf(0.12f + 2.9f * (float)k / (float)steps), 0.6f)
-                    * clip(was + (next - was) * (float)(k % knot) / (float)knot, 0.15f, 1.3f);
-                for (y = (int)floorf(py) - 2; y <= (int)floorf(py) + 2; ++y) for (x = (int)floorf(px) - 2; x <= (int)floorf(px) + 2; ++x) {
-                    const float dx = (float)x + 0.5f - px, dy = (float)y + 0.5f - py;
-                    float q;
-                    if (x < 0 || y < 0 || x >= side || y >= side) continue;
-                    q = v * expf(-0.5f * (dx * dx + dy * dy) / (soft * soft));
-                    if (q > 255) q = 255;
-                    if (q > (float)map[(size_t)y * side + x]) map[(size_t)y * side + x] = (uint8_t)q;
-                }
-                a += 0.5f * turn; px += 0.5f * cosf(a); py += 0.5f * sinf(a);
-            }
+        int family = r < 0.25f ? 1 : r < 0.45f ? 2 : r < 0.70f ? 5 : r < 0.90f ? 9 : 16;
+        const float x = scratch_place(t, 0.03f), y = scratch_place(t, 0.03f);
+        const float dir = between(seed, 0, TURN / 2), bend = 0.03f * rnd_normal(seed), apart = between(seed, 3, 11) * t->mm;
+        for (; family > 0 && left > 0; --family, --left) {
+            const float px = x + apart * rnd_normal(seed), py = y + apart * rnd_normal(seed), a = dir + 0.10f * rnd_normal(seed);
+            const float len = fminf(expf(1.35f + 0.6f * rnd_normal(seed)), 22), turn = bend + 0.008f * rnd_normal(seed);
+            const float w = between(seed, 0.022f, 0.034f), k = powf(between(seed, 0.15f, 1), 1.6f) * scratch_lit(t, a, 0.3f);
+            scratch_line(t, px, py, a, len, turn, w, k, 0, 0.6f);
         }
     }
+}
+/* Wiped: one to five passes of a cloth or a sleeve, long arcs side by side. */
+static void scratches_wiped(const scratches_t *t)
+{
+    uint32_t *seed = t->seed;
+    int pass = 1 + (int)(5 * rnd(seed)), i;
+    for (; pass > 0; --pass) {
+        const float x = scratch_place(t, 0.05f), y = scratch_place(t, 0.05f), a = t->light + 0.35f * rnd_normal(seed);
+        const float turn = between(seed, -0.035f, 0.035f), wide = between(seed, 4, 11) * t->mm;
+        for (i = 6 + (int)(16 * rnd(seed)); i > 0; --i) {
+            const float across = wide * (rnd(seed) - 0.5f), along = 3 * rnd_normal(seed) * t->mm, a1 = a + 0.035f * rnd_normal(seed);
+            const float len = between(seed, 6, 24), turn1 = turn + 0.004f * rnd_normal(seed), w = between(seed, 0.010f, 0.022f);
+            const float k = between(seed, 0.15f, 0.75f) * scratch_lit(t, a1, 0.3f);
+            scratch_line(t, x - across * sinf(a) + along * cosf(a), y + across * cosf(a) + along * sinf(a), a1, len, turn1, w, k, 0.12f, 0.5f);
+        }
+    }
+}
+/* A thumb or a nail: one or two fans of lines, opening from one side. */
+static void scratches_fan(const scratches_t *t)
+{
+    uint32_t *seed = t->seed;
+    int fan = 1 + (int)(2 * rnd(seed)), i;
+    for (; fan > 0; --fan) {
+        const float x = scratch_place(t, 0.1f), y = scratch_place(t, 0.1f), a = between(seed, 0, TURN);
+        const float turn = between(seed, -0.05f, 0.05f), open = between(seed, 0.18f, 0.5f);
+        for (i = 9 + (int)(12 * rnd(seed)); i > 0; --i) {
+            const float a1 = a + open * (rnd(seed) - 0.5f), px = x + 2.2f * rnd_normal(seed) * t->mm, py = y + 2.2f * rnd_normal(seed) * t->mm;
+            const float len = between(seed, 5, 20), turn1 = turn + 0.006f * rnd_normal(seed), w = between(seed, 0.010f, 0.018f);
+            const float k = between(seed, 0.2f, 0.6f) * scratch_lit(t, a1, 0.4f);
+            scratch_line(t, px, py, a1, len, turn1, w, k, 0.15f, 0.6f);
+        }
+    }
+}
+/* Nicks: one or two, short and blunt. */
+static void scratches_nicks(const scratches_t *t)
+{
+    uint32_t *seed = t->seed;
+    int n = 1 + (int)(2 * rnd(seed));
+    for (; n > 0; --n) {
+        const float x = scratch_place(t, 0.02f), y = scratch_place(t, 0.02f), a = t->light + 0.55f * rnd_normal(seed);
+        const float len = between(seed, 0.5f, 2.4f), turn = 0.05f * rnd_normal(seed), w = between(seed, 0.03f, 0.065f);
+        scratch_line(t, x, y, a, len, turn, w, between(seed, 0.45f, 0.95f) * scratch_lit(t, a, 0.5f), 0, 0.25f);
+    }
+}
+/* Pits: one or two, most with a short tail, as a comet. */
+static void scratches_pits(const scratches_t *t)
+{
+    uint32_t *seed = t->seed;
+    int n = 1 + (int)(2 * rnd(seed)), i;
+    for (; n > 0; --n) {
+        const float x = scratch_place(t, 0.05f), y = scratch_place(t, 0.05f), a = between(seed, 0, TURN);
+        const float k = between(seed, 0.6f, 0.95f), soft = fmaxf(between(seed, 0.035f, 0.065f) * t->mm, 0.5f);
+        scratch_dot(t, x, y, k, soft);
+        for (i = rnd(seed) < 0.6f ? 2 : 0; i > 0; --i) {
+            const float a1 = a + 0.05f * rnd_normal(seed);
+            scratch_line(t, x, y, a1, between(seed, 1, 3), 0, 0.018f, 0.6f, 0, 0.6f);
+        }
+    }
+}
+/* Hairlines: very fine, long, nearly straight, any way. */
+static void scratches_hairlines(const scratches_t *t)
+{
+    uint32_t *seed = t->seed;
+    int n;
+    for (n = 13; n > 0; --n) {
+        const float x = scratch_place(t, -0.1f), y = scratch_place(t, -0.1f), a = between(seed, 0, TURN);
+        const float len = between(seed, 18, 55), turn = 0.004f * rnd_normal(seed), w = between(seed, 0.011f, 0.019f);
+        scratch_line(t, x, y, a, len, turn, w, between(seed, 0.45f, 1) * scratch_lit(t, a, 0.5f), 0.05f, 0.5f);
+    }
+}
+/* A photo's own: which kinds it has. angle: the waves', for the light comes
+ * across them. */
+static void scratches_draw(uint8_t *map, int side, float mm, float angle, uint32_t *seed)
+{
+    const scratches_t t = { map, side, mm, angle, seed };
+    const float many = rnd(seed), alone = rnd(seed);
+    const int some = rnd(seed) < 0.75f, hairs = rnd(seed) < 0.25f;
+    if (some) scratches_short(&t);                       /* three photos in four */
+    if (many < 0.25f) scratches_wiped(&t);               /* one in four, */
+    else if (many < 0.50f) scratches_fan(&t);            /* and one in four: never both */
+    if (alone < 0.19f) scratches_nicks(&t);              /* one in five, */
+    else if (alone < 0.38f) scratches_pits(&t);          /* and one in five: never both */
+    if (hairs) scratches_hairlines(&t);                  /* one in four */
 }
 
 /* --- the fold -----------------------------------------------------------------
