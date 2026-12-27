@@ -177,10 +177,17 @@ class IndrawPreview : public QQuickItem
      * running through inactivity (screen off) until the stack ends. */
     Q_PROPERTY(bool stacking READ stacking NOTIFY stackingChanged)
     /* A photo is being computed: from its flash (the engine's "captured")
-     * until its file is written (or the engine that took it has ended, after
+     * until its files are written (or the engine that took it has ended, after
      * a restart), at most 45 s after the shot. The UI turns dots round the
      * TYPE button meanwhile. */
     Q_PROPERTY(bool processing READ processing NOTIFY processingChanged)
+    /* shotWaiting: a shutter press was sent to the engine and its photo is
+     * not taken yet. The engine reads its next line once the photo in hand is
+     * done, so presses made meanwhile used to pile up and fire one after the
+     * other, with no way to stop them. At most one waits now: while this is
+     * true the page ignores the shutter, and sendCommand() drops a further
+     * "sh" (patch 0755). */
+    Q_PROPERTY(bool shotWaiting READ shotWaiting NOTIFY shotWaitingChanged)
     /* keepScreenOn: the viewfinder is running and was touched less than
      * rawfish-ir.conf screenOnMinutes ago (the page keeps the display on,
      * DisplayBlanking). */
@@ -311,6 +318,7 @@ public:
     QString configDir() const;
     bool stacking() const;
     bool processing() const { return m_processing; }
+    bool shotWaiting() const { return m_shotWaiting; }
     bool keepScreenOn() const { return m_keepScreenOn; }
     QString jpgDir() const;
     QString dngDir() const;
@@ -511,6 +519,7 @@ signals:
     void hdrCaptured();
     void stackingChanged();
     void processingChanged();
+    void shotWaitingChanged();
     void keepScreenOnChanged();
     void outputChanged();
     void capsChanged();
@@ -650,9 +659,13 @@ private:
                                     * does not list stops the engine at open)    */
     bool m_stacking = false;       /* a stack is running in the engine          */
     bool m_processing = false;     /* a photo in progress (see "processing")    */
-    bool m_shotPending = false;    /* "sh" sent, its file not written yet       */
+    bool m_shotPending = false;    /* "sh" sent, not done yet ("shotend")       */
+    bool m_shotWaiting = false;    /* "sh" sent, its photo not taken yet (see shotWaiting) */
+    bool m_shotBegun = false;      /* ... the engine is at it ("shotstart"): what it says is about that photo, not the one before */
+    void setShotWaiting(bool on) { m_shotBegun = false; if (on != m_shotWaiting) { m_shotWaiting = on; emit shotWaitingChanged(); } }
+    void shotTaken() { if (m_shotBegun) setShotWaiting(false); }   /* the next press may wait */
     bool m_retiringBusy = false;   /* the old engine is finishing a photo       */
-    QTimer *m_procTimer = nullptr; /* ends "processing": quiet after the file, or the 45 s cap */
+    QTimer *m_procTimer = nullptr; /* ends "processing" should "shotend" never come: the 45 s cap */
     void setProcessing(bool on) { if (on != m_processing) { m_processing = on; emit processingChanged(); } }
     QString m_jpgDir, m_dngDir, m_prefix;   /* output settings in force         */
     qreal m_viewBleach = 0.0, m_viewVignette = 0.0;   /* setViewLook, 0..1 */

@@ -14,7 +14,11 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0751)
+## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- A shutter press made while a photo is being made waits for it, as before, but only
+  one (patch 0755): the others are ignored, without vibration. They piled up and
+  fired one after the other, with no way to stop them. The dots round TYPE now turn until
+  all is written (with a DNG, they stopped as soon as it was, the JPG still to come).
 - The Rolapoid's photos differ less in colour from one another (patch 0751):
   `variation` is 10 by default in rolapoid.conf (it was 20).
 - The Rolapoid's scratches (patch 0749): fewer, and more varied, after real prints: fine

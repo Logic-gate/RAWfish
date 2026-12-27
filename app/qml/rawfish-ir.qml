@@ -1490,6 +1490,9 @@ ApplicationWindow {
                 onTriggered: { page.countdown--; if (page.countdown <= 0) { stop(); page.shoot() } }
             }
             function capture() {
+                // A press still waits for its photo (the one before is being
+                // made): this one is ignored, no vibration (patch 0755).
+                if (viewfinder.shotWaiting) return
                 if (settingsMenu.timerSec > 0 && page.countdown === 0) {
                     page.countdown = settingsMenu.timerSec
                     selfTimer.restart()
@@ -1502,6 +1505,7 @@ ApplicationWindow {
             // the manual distance, a stack for a Σ speed, a burst or three
             // shots for a bracket -- from the settings sent here.
             function shoot() {
+                if (viewfinder.shotWaiting) return      // (at the end of the timer's countdown too)
                 // The release: a short vibration as the capture starts (at the
                 // press, or at the end of the timer's countdown); the white flash
                 // comes later, when the photo is taken and the phone may move.

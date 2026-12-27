@@ -282,6 +282,16 @@ static void shot_failed_event(void *bridge)
     em(ev);
 }
 
+/* "shotstart" and "shotend" round a shutter press ("sh", all its photos and
+ * their files): the app then knows which press the engine's other events are
+ * about, and when it is done (one press waits at most). */
+static void shot_event(void *bridge, const char *line)
+{
+    typedef int (*emit_fn)(const char *);
+    emit_fn em = (emit_fn)a_dlsym(bridge, "indraw_emit");
+    if (em) em(line);
+}
+
 /* Resolves the device-profiles directory, honouring the Sailjail sandbox.
  * Order: INDRAW_PROFILE_DIR (a developer's build only, -DIR_DEV_ENV: a
  * distributed binary does not read it), else $XDG_DATA_HOME/com.rawfish/rawfish-ir,
@@ -4185,6 +4195,8 @@ int main(int argc, char **argv)
             if (!strncmp(line, "xp ", 3) || !strncmp(line, "fc ", 3) || !strncmp(line, "vw ", 3) ||
                 !strncmp(line, "sh ", 3)) {       /* the controller's own commands */
                 char cap[256];
+                const int press = !strncmp(line, "sh ", 3);
+                if (press) shot_event(bridge, "shotstart\n");
                 ctl_lock(); ctl_command(line); ctl_unlock();
                 /* a series: its camera JPEGs lens-corrected after it */
                 g_lf_defer = ctl_capture_count() > 1;
@@ -4211,6 +4223,7 @@ int main(int argc, char **argv)
                 if (g_lf_nlater) { ctl_engine_busy(1); lensfix_later_flush(); ctl_engine_busy(0); }
                 g_lf_defer = 0;
                 g_moment_s8 = g_moment_lk = 0;    /* the viewfinder's moment: for this press only */
+                if (press) shot_event(bridge, "shotend\n");
                 continue;
             }
             cmd = strtok_r(line, " \t", &save); /* first word                    */

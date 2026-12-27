@@ -79,12 +79,14 @@ IndrawPreview::IndrawPreview(QQuickItem *parent)
     connect(m_overlayThread, &QThread::finished, m_overlayWorker, &QObject::deleteLater);
     connect(m_overlayWorker, &OverlayWorker::done, this, &IndrawPreview::onOverlayDone, Qt::QueuedConnection);
     m_overlayThread->start();
-    /* "processing" ends 0.6 s after a file is written (a bracket writes
-     * several in a row), or at the 45 s cap if no file comes (a failure) --
+    /* "processing" ends when all of a press is written ("shotend"), or at the 45 s cap if no file comes (a failure) --
      * not while an old engine is still finishing its photo. */
     m_procTimer = new QTimer(this);
     m_procTimer->setSingleShot(true);
-    connect(m_procTimer, &QTimer::timeout, this, [this]() { if (!m_retiringBusy) { m_shotPending = false; setProcessing(false); } });
+    connect(m_procTimer, &QTimer::timeout, this, [this]() {
+        setShotWaiting(false);     /* never a shutter locked for good */
+        if (!m_retiringBusy) { m_shotPending = false; setProcessing(false); }
+    });
 }
 
 IndrawPreview::~IndrawPreview()
@@ -394,6 +396,7 @@ void IndrawPreview::stop(bool wait)
      * camera switch while the new engine was streaming. */
     QProcess *old = m_process;
     const bool busy = m_shotPending;  /* a photo still in this engine: see it out */
+    setShotWaiting(false);            /* (the next engine starts with none) */
     m_process = nullptr;
     old->disconnect(this);
     m_retiring = old;              /* start() waits for its end              */
@@ -440,6 +443,12 @@ void IndrawPreview::sendCommand(const QString &command)
 {
     if (!m_process || m_process->state() != QProcess::Running)
         return;
+    /* A shutter press while another still waits for its photo: dropped
+     * (shotWaiting). The log says it, once the engine reads it. */
+    if (command.startsWith(QLatin1String("sh ")) && m_shotWaiting) {
+        m_process->write("# shutter press ignored: one is already waiting for its photo\n");
+        return;
+    }
     /* a shutter press with the Super 8 film or the light leaks on: first
      * the viewfinder's moment, so that the photo shows the frame shown now
      * (patch 0588) */
@@ -454,7 +463,10 @@ void IndrawPreview::sendCommand(const QString &command)
     }
     m_process->write(command.toUtf8());
     m_process->write("\n");        /* the engine reads one command per line     */
-    if (command.startsWith(QLatin1String("sh "))) { m_shotPending = true; m_procTimer->start(45000); }   /* the dots: at the flash */
+    if (command.startsWith(QLatin1String("sh "))) {
+        m_shotPending = true; m_procTimer->start(45000);   /* the dots: at the flash */
+        setShotWaiting(true);
+    }
 }
 
 /* Settings: a plain INI file in the app's config directory (whitelisted by
@@ -1402,7 +1414,13 @@ void IndrawPreview::parseEvent(const QByteArray &line)
 {
     QByteArray name;
     const QHash<QByteArray, QByteArray> f = kv(line, &name);
-    if (name == "captured") {
+    if (name == "shotstart") {                    /* the engine reads a press: the one that waited */
+        if (m_shotWaiting) m_shotBegun = true;
+    } else if (name == "shotend") {               /* all of that press is done, its files written */
+        shotTaken();
+        if (!m_shotWaiting && !m_retiringBusy) { m_procTimer->stop(); m_shotPending = false; setProcessing(false); }
+    } else if (name == "captured") {
+        shotTaken();
         emit captureFinished();
         if (m_shotPending) setProcessing(true);   /* the dots start with the flash */
     } else if (name == "fcrop") {
@@ -1481,6 +1499,7 @@ void IndrawPreview::parseEvent(const QByteArray &line)
     } else if (name == "hdr_captured") {
         /* the HDR photo's frames are taken (it has no "captured" of its own):
          * the dots turn while it merges, as after any photo's flash */
+        shotTaken();
         emit hdrCaptured();
         if (m_shotPending) setProcessing(true);
     } else if (name == "stack_done") {
@@ -1494,7 +1513,6 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         if (kind == QLatin1String("preview"))   /* the engine's DNG render: make the jpg */
             convertDngPreview(path, f.value("orientation").toInt());
         emit fileWritten(kind, path);
-        if (m_shotPending && kind != QLatin1String("preview")) m_procTimer->start(600);
         if (kind != QLatin1String("preview")) updateFreeSpace();
     } else if (name == "shotfailed") {
         /* the photo is lost: said on the screen, and the busy dots stop */
@@ -1502,7 +1520,7 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         why.replace(QLatin1Char('_'), QLatin1Char(' '));
         updateFreeSpace();
         emit shotFailed(why, f.value("full").toInt() != 0);
-        if (m_shotPending) m_procTimer->start(600);
+        shotTaken();
     } else if (name == "caps") {
         updateFreeSpace();
         /* a new session: the lens fix's model comes again ("lensfix") */
@@ -3959,6 +3977,7 @@ void IndrawPreview::onProcessFinished(int code, QProcess::ExitStatus status)
     Q_UNUSED(code)
     Q_UNUSED(status)
     if (sender() != m_process) return;      /* a replaced engine: not ours any more */
+    setShotWaiting(false);         /* the engine is gone: nothing waits */
     /* The dead process goes: the restart below only starts an engine when
      * there is none (m_process null), and nothing else cleared it after an
      * unexpected exit -- so the "try again" never ran and the viewfinder
