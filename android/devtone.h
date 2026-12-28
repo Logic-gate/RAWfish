@@ -22,8 +22,8 @@
  * would show it (0..255, after the curve), never by its place: no halo, no soft patch.
  * Each has all of a slider between its two limits and none past its
  * neighbours', with a straight ramp between (darktable's masks have the same shape);
- * the five always add up to 1, so no light is left out. The ramps are short: 14 to
- * 24 % of a zone's effect is shared with its neighbours.
+ * the five always add up to 1, so no light is left out. The ramps are short: 21 to
+ * 26 % of a zone's effect is shared with its neighbours.
  *
  * Nothing holds back an extreme setting: a zone darkened past the next one is. */
 #ifndef INDRAW_DEVTONE_H
@@ -94,8 +94,9 @@ static inline double devt_encode(double v) { return v <= 0 ? 0 : v >= 1 ? 1 : v 
 static inline double devt_decode(double v) { return v <= 0 ? 0 : v >= 1 ? 1 : v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
 
 /* ---- the zones --------------------------------------------------------------
- * Where each is whole, of 255. */
-static const double devt_zone[DEVT_ZONES][2] = { { 0, 25 }, { 45, 70 }, { 95, 150 }, { 180, 215 }, { 238, 255 } };
+ * Where each is whole, of 255. The blacks stop at 30: up to 45 (until patch 0773) they
+ * moved tones the eye takes for shadows. */
+static const double devt_zone[DEVT_ZONES][2] = { { 0, 10 }, { 30, 60 }, { 96, 146 }, { 182, 211 }, { 239, 255 } };
 /* How much of each a light shown as d (0..255) has. */
 static inline void devt_weights(double d, double w[DEVT_ZONES])
 {

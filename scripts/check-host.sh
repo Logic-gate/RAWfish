@@ -359,6 +359,10 @@ run_test /tmp/indraw-shading-build-test
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-dngpair-test "$root/sailfish/tests/dngpair_test.c" "$root/android/dngwrite.c" -lm
 run_test /tmp/indraw-dngpair-test
 
+# What Develop's Saves teach: develop-values.txt, also edited by hand.
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-devvalues-test "$root/sailfish/tests/devvalues_test.c" -lm
+run_test /tmp/indraw-devvalues-test
+
 # Develop's formulas (android/devtone.h, devfinish.h): against darktable's own
 # results, the zones; its threads also under the thread checker.
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -456,7 +460,8 @@ cpp = set(re.findall(r'Q_PROPERTY\(\s*[\w:<>]+\s+(\w+)', head)) | set(re.findall
 menu = names(qml[root + "/app/qml/SettingsMenu.qml"]) | names(qml[root + "/app/qml/rawfish-ir.qml"])   # its type, and what the page adds to it
 item = {"visible", "width", "height", "x", "y", "opacity", "enabled", "parent", "z", "forceActiveFocus", "mapToItem", "mapFromItem", "grabToImage", "data", "children"}
 qt = {"available", "count", "currentIndex", "position", "reading", "text", "visible", "width", "height", "opacity", "enabled", "status", "state",
-      "active", "value", "applicationActive", "orientation", "contentX", "contentY", "running", "pressed", "source", "model"}
+      "active", "value", "applicationActive", "orientation", "contentX", "contentY", "running", "pressed", "source", "model",
+      "data"}                                    # dataChanged, a list model's signal
 every = set().union(cpp, *(names(t) for t in qml.values()))
 bad = []
 for f, t in sorted(qml.items()):

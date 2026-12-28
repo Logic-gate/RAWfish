@@ -221,38 +221,42 @@ static const conf_key_t k_conf_keys[] = {
         "Read at the start of the app.                 values: 0, 1            default 1\n" },
     /* [develop] */
     { "develop", "developExposure", "0.3", "range:-3..3",
-        "The look of the HDR photos, and the values Develop starts from, in the gallery,\n"
-        "as its sliders say them (the sharpness always from 0; docs/DEVELOP.md says\n"
-        "what each does). Read at each HDR photo. The exposure, in stops (EV).\n"
+        "The look an HDR photo starts from, and Develop, in the gallery, as its sliders\n"
+        "say it (docs/DEVELOP.md says what each does). Each Save made in Develop on an\n"
+        "HDR photo is then averaged with it, for the HDR photos to come: it counts as\n"
+        "three photos (develop-values.txt has the Saves; without that file, this alone).\n"
+        "The exposure, in stops (EV).\n"
         "                                              range -3..3             default 0.3\n" },
     { "develop", "developContrast", "10", "range:-100..100",
         "Contrast; lower also shows more of a bright sky.\n"
         "                                              range -100..100         default 10\n" },
-    { "develop", "developTemperature", "5", "range:-100..100",
+    { "develop", "developTemperature", "-6", "range:-100..100",
         "Warmer (+) or colder (-); 100: from lamp light to daylight.\n"
-        "                                              range -100..100         default 5\n" },
-    { "develop", "developTint", "5", "range:-100..100",
+        "                                              range -100..100         default -6\n" },
+    { "develop", "developTint", "-11", "range:-100..100",
         "More magenta (+) or greener (-), 0.2 % a step.\n"
-        "                                              range -100..100         default 5\n" },
-    { "develop", "developSaturation", "-5", "range:-100..100",
-        "Colours; -100: black and white.               range -100..100         default -5\n" },
-    { "develop", "developLocalContrast", "20", "range:0..100",
+        "                                              range -100..100         default -11\n" },
+    { "develop", "developSaturation", "9", "range:-100..100",
+        "Colours; -100: black and white.               range -100..100         default 9\n" },
+    { "develop", "developLocalContrast", "16", "range:0..100",
         "Contrast inside each surface (bark, a floor), not between two of them.\n"
-        "                                              range 0..100            default 20\n" },
+        "                                              range 0..100            default 16\n" },
+    { "develop", "developSharpness", "29", "range:0..100",
+        "Sharpness.                                    range 0..100            default 29\n" },
     { "develop", "developHazeRemoval", "0", "range:0..100",
         "Haze removal.                                 range 0..100            default 0\n" },
-    { "develop", "developBlacks", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
-        "One zone alone, by each pixel's own brightness: five numbers, its luminosity,\n"
-        "contrast, temperature, tint and saturation (-100..100).\n"
-        "The blacks.                                   e.g. 0 20 0 0 -10       default 0 0 0 0 0\n" },
-    { "develop", "developShadows", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
-        "The same for the shadows.                                             default 0 0 0 0 0\n" },
-    { "develop", "developMids", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
-        "The same for the mids.                                                default 0 0 0 0 0\n" },
-    { "develop", "developHighlights", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
-        "The same for the highlights.                                          default 0 0 0 0 0\n" },
-    { "develop", "developWhites", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
-        "The same for the whites.                                              default 0 0 0 0 0\n" },
+    { "develop", "developBlacks", "0 0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4,5}$",
+        "One zone alone, by each pixel's own brightness: six numbers, its luminosity,\n"
+        "contrast, temperature, tint, saturation and sharpness (-100..100).\n"
+        "The blacks.                                   e.g. 0 20 0 0 -10 0       default 0 0 0 0 0 0\n" },
+    { "develop", "developShadows", "0 0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4,5}$",
+        "The same for the shadows.                                             default 0 0 0 0 0 0\n" },
+    { "develop", "developMids", "0 0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4,5}$",
+        "The same for the mids.                                                default 0 0 0 0 0 0\n" },
+    { "develop", "developHighlights", "0 0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4,5}$",
+        "The same for the highlights.                                          default 0 0 0 0 0 0\n" },
+    { "develop", "developWhites", "0 0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4,5}$",
+        "The same for the whites.                                              default 0 0 0 0 0 0\n" },
     /* [shooting] */
     { "shooting", "focusWaitMaxMs", "1000", "range:0..3000",
         "Continuous autofocus caught searching at the release (after a reframing):\n"

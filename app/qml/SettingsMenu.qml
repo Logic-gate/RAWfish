@@ -354,7 +354,7 @@ Item {
     property bool menuHintSeen: false            // the menu opened once
     property bool galleryHintSeen: false         // the gallery reached once
     property bool filtersHintSeen: false         // the filters' panel opened once
-    // The HDR column (on / off): several RAW frames merged into one photo
+    // The HDR column (on / off): beside our JPG, several RAW frames merged into one photo
     // (android/hdrmerge.h, hdrrender.h). rawfish-ir.conf's
     // hdrShowInMenu=0 hides it. Not kept between starts. hdrOn: in
     // force, i.e. this camera has RAW and no Σ speed is chosen (a stack is
@@ -363,6 +363,10 @@ Item {
     property bool hdrChosen: false
     property bool rawHere: true                    // this camera gives RAW (from the page)
     readonly property bool hdrOn: hdrShowInMenu && hdrChosen && rawHere && !stackSelected
+    // HDR with no ordinary JPG beside it: a phone that cannot give the YUV and the
+    // RAW together (the XA2).
+    property bool yuvHere: true                    // our own JPG can be made here (from the page)
+    readonly property bool hdrAlone: hdrOn && !yuvHere
     onHdrOnChanged: {
         settleTimer.restart()                      // the size is the RAW's (settleSize)
         if (viewfinder) viewfinder.sendCommand("# hdr: " + (hdrOn ? "on" : "off"))
@@ -1128,11 +1132,10 @@ Item {
                     spacing: Theme.paddingMedium
                 MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
                     defaultValue: menu.jpgDefault("frames")
-                    // HDR: greyed too, the engine takes and merges its own six RAW frames
-                    // (hdrmerge.h); the choice is kept for when HDR is off. The other
-                    // columns of the group do apply to the HDR photo's JPG.
-                    dimmed: menu.yuvColumnsOff || menu.hdrOn
-                    dimmedHint: menu.hdrOn ? qsTr("HDR: always its own six frames") : menu.yuvColumnsHint
+                    // HDR alone (hdrAlone): greyed too, the engine takes and merges its own six
+                    // RAW frames (hdrmerge.h). The noise columns do apply to it.
+                    dimmed: menu.yuvColumnsOff || menu.hdrAlone
+                    dimmedHint: menu.hdrAlone ? qsTr("HDR: always its own six frames") : menu.yuvColumnsHint
                     caption: qsTr("Frames"); values: ["auto", "1", "2", "4", "8"]; current: menu.yuvFrames
                     labelFor: function(v) { return v === "auto" ? qsTr("Frames merged: 1 to 8, more as the ISO rises") : v === "1" ? qsTr("One frame") : qsTr("%1 frames merged (less grain)").arg(v) }
                     shortFor: function(v) { return v === "auto" ? qsTr("auto") : v }
@@ -1162,7 +1165,9 @@ Item {
                     onPicked: menu.jpgPick("luma", value) }
                 MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
                     defaultValue: Number(menu.jpgDefault("sharpen"))
-                    dimmed: menu.yuvColumnsOff; dimmedHint: menu.yuvColumnsHint
+                    // HDR alone: its look has a sharpness of its own (Develop's), not both
+                    dimmed: menu.yuvColumnsOff || menu.hdrAlone
+                    dimmedHint: menu.hdrAlone ? qsTr("HDR: sharpened as in Develop") : menu.yuvColumnsHint
                     caption: qsTr("Sharpen"); values: [0, 1, 2, 3, 4, 5]; current: menu.yuvSharpen
                     labelFor: function(v) { return v === 0 ? qsTr("RAWfish sharpening off") : qsTr("RAWfish sharpening: %1 x the fine detail").arg([0, 0.5, 1, 1.5, 2.5, 4][v]) }
                     shortFor: function(v) { return v === 0 ? qsTr("off") : String(v) }

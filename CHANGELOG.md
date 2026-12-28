@@ -15,6 +15,26 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- HDR (patch 0773): one press gives our ordinary JPG too, as without HDR, taken just before the six
+  RAW frames; then the HDR JPG, `hdr` in its name, and in advanced mode its DNG. Frames and Sharpen
+  are the ordinary JPG's again. The XA2 cannot take both: the HDR photo alone, as before.
+- **The HDR photos learn your taste** (patch 0773): their JPG is developed with the mean of all
+  you saved in Develop on HDR DNGs. The starting values count in it as three photos and fade
+  as you go on. A line of `develop-values.txt` deleted is a Save forgotten; the file deleted, all is.
+- Starting values (patch 0773): colder and sharper, exposure +0.3, contrast 10, temperature -6, tint -11,
+  saturation 9, local contrast 16, sharpness 29 (new key `developSharpness`; the zones' keys take a
+  sixth number, their sharpness). The menu's Sharpen column does not act on the HDR JPG: its look has its own.
+- **Develop** (patch 0773): a DNG opened again starts from the values it was last saved with; the volume
+  keys move the slider last touched (both together: a screenshot, as elsewhere); a small wheel
+  turns while the picture is being made.
+- **Develop** (patch 0773): Reset, and a double tap for one slider, go back to the starting values
+  (`[develop]`); closed and opened again, the DNG has its last Save's. Compare: our ordinary JPG of the
+  same shot, the starting values, the picture of now. The
+  Blacks stop at 30 of 255 (45 before) and leave the shadows alone; the zones share a little
+  more with their neighbours, 21 to 26 % (14 to 24 % before).
+- Gallery (patch 0773): the preview of a DNG just taken could stay black, an HDR one above all: the
+  gallery was not told that the DNG takes its JPG's name once that one is written.
+- "HDR" on the shutter button is 20 % larger (patch 0773).
 - The gallery says what each capture is, over it: YUV JPG, HDR DNG, JPG from HDR DNG... **Develop**
   is on the DNGs alone, as a Sailfish button (patch 0771).
 - **Frames: auto** (patch 0771), the new default: our JPG merges 1, 2, 4 or 8 frames by the

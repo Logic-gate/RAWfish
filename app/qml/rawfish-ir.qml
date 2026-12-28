@@ -265,7 +265,7 @@ ApplicationWindow {
             // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
             // between starts: the app always opens in jpg. (snap, a light photo
             // for utility shots, went in 0.3.13.) HDR is not a type but a
-            // switch of the menu (settingsMenu.hdrOn): an HDR JPG, with its DNG in advanced mode.
+            // switch of the menu (settingsMenu.hdrOn): our JPG and an HDR one, with its DNG in advanced mode.
             property string imageType: "jpg"
             // What the shutter gives: in HDR a JPG, whatever TYPE is on.
             readonly property string shotType: settingsMenu.hdrOn ? "jpg" : imageType
@@ -797,7 +797,8 @@ ApplicationWindow {
 
             // Volume buttons: the camera resource class takes them from the
             // system volume control while the app is active. In distance focus
-            // mode they step the distance (up = farther); otherwise nothing yet.
+            // mode they step the distance (up = farther); in Develop, the slider
+            // last touched (volumeStep).
             Permissions {
                 enabled: Qt.application.active
                 autoRelease: true
@@ -817,10 +818,17 @@ ApplicationWindow {
                 interval: 120                   // shorter: the keys may be spammed
                 onTriggered: {
                     // in auto, a key takes the focus over from where the lens is
-                    if (page.pendingStep !== 0 && page.focusMode === "cont" && page.manualAllowed) page.takeFocusHere()
-                    if (page.pendingStep !== 0 && page.focusMode === "manual") page.stepFocus(page.pendingStep)
+                    if (page.pendingStep !== 0 && !hdrTuner.open && page.focusMode === "cont" && page.manualAllowed) page.takeFocusHere()
+                    if (page.pendingStep !== 0) page.volumeStep(page.pendingStep)
                     page.pendingStep = 0
                 }
+            }
+            // One step of a volume key: Develop's slider when it is open, else the
+            // focus. Both keys down: a screenshot, and no step while they are held.
+            function volumeStep(dir) {
+                if (page.volUpHeld && page.volDownHeld) return
+                if (hdrTuner.open) hdrTuner.step(dir)
+                else if (page.focusMode === "manual") page.stepFocus(dir)
             }
             function volumePress(dir) {
                 if (page.stacking) return              // locked during a stack
@@ -845,8 +853,8 @@ ApplicationWindow {
                 viewfinder.sendCommand("# screenshot " + (ok ? "ok " : "failed ") + path)
             }
             // Holding a key auto-repeats the step (fast travel along the scale).
-            Keys.onVolumeUpPressed:   { event.accepted = true; if (event.isAutoRepeat) { if (page.focusMode === "manual") page.stepFocus(1) } else page.volumePress(1) }
-            Keys.onVolumeDownPressed: { event.accepted = true; if (event.isAutoRepeat) { if (page.focusMode === "manual") page.stepFocus(-1) } else page.volumePress(-1) }
+            Keys.onVolumeUpPressed:   { event.accepted = true; if (event.isAutoRepeat) page.volumeStep(1); else page.volumePress(1) }
+            Keys.onVolumeDownPressed: { event.accepted = true; if (event.isAutoRepeat) page.volumeStep(-1); else page.volumePress(-1) }
             Keys.onReleased: {
                 if (event.key === Qt.Key_VolumeUp) { event.accepted = true; page.volUpHeld = false }
                 if (event.key === Qt.Key_VolumeDown) { event.accepted = true; page.volDownHeld = false }
@@ -1517,13 +1525,14 @@ ApplicationWindow {
                 // as a bracket is chosen (see sessionStreams). Since 0.2.0 the
                 // bracket was sent with type=yuv, which ignores it: one photo came
                 // out instead of three.
-                // HDR (hdr=1): the engine takes RAW frames, merges them (android/hdrmerge.h)
-                // and develops them into our JPG; in advanced mode the merged RAW is
-                // kept too, as a DNG of the same name, for the gallery's Develop.
+                // HDR (hdr=1): our JPG as without it, then at once RAW frames, merged
+                // (android/hdrmerge.h) and developed into an HDR JPG; in advanced mode the
+                // merged RAW is kept too, as a DNG of the same name, for the gallery's Develop.
                 var isRaw = (page.shotType === "raw"), hdr = settingsMenu.hdrOn
                 var isYuv = (page.shotType === "jpg" && (page.ownJpeg || hdr) && settingsMenu.effBracket === "off")
-                // its look: Develop's starting values
-                if (hdr && isYuv) viewfinder.sendCommand(hdrTuner.lookCommand(hdrTuner.configured()))
+                // its look: the mean of Develop's Saves on HDR photos, rawfish-ir.conf's
+                // [develop] counting as three of them (sailfish/devvalues.h)
+                if (hdr && isYuv) viewfinder.sendCommand(hdrTuner.lookCommand(hdrTuner.configured(), true))
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
                                        + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" : "")
                                        + " q=" + settingsMenu.effQuality
@@ -2415,7 +2424,7 @@ ApplicationWindow {
                     width: parent.width - 2 * Theme.paddingLarge
                     wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                     visible: noDngTimer.running && (page.typeChoices.length < 2 || settingsMenu.hdrOn)
-                    text: settingsMenu.hdrOn ? qsTr("HDR: an HDR JPG and its DNG") : settingsMenu.rolapoidOn ? qsTr("Rolapoid: jpg only") : qsTr("This camera can't make DNGs")
+                    text: settingsMenu.hdrOn ? (page.ownJpeg ? qsTr("HDR: a JPG, an HDR JPG and its DNG") : qsTr("HDR: an HDR JPG and its DNG")) : settingsMenu.rolapoidOn ? qsTr("Rolapoid: jpg only") : qsTr("This camera can't make DNGs")
                     color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
                     style: Text.Outline; styleColor: "black"
                     Timer { id: noDngTimer; interval: 3000 }
@@ -2580,6 +2589,7 @@ ApplicationWindow {
                 showScenes: menuConf.showScenes
                 processingColumns: menuConf.processingColumns
                 imageType: page.imageType
+                yuvHere: page.ownJpeg
                 rawHere: page.rawAvailable
                 stackSelected: page.stackSelected      // Σ: the bracket shows "off", greyed
                 onPeakingStrengthChanged: page.applyAidThresholds()
@@ -3114,15 +3124,15 @@ ApplicationWindow {
                                         source: "image://theme/icon-camera-shutter"
                                         opacity: shutter.pressed ? 0.5 : 1.0
                                     }
-                                    // HDR on: said on the button itself, as wide as its disc
-                                    // (0.85 of the icon), the letters' corners a little out of it.
+                                    // HDR on: said on the button itself, a little wider than its
+                                    // disc (0.85 of the icon): the H and the R stand out of it.
                                     Label {
                                         anchors.centerIn: parent
                                         visible: settingsMenu.hdrOn
                                         text: qsTr("HDR")
                                         color: Theme.highlightColor
                                         style: Text.Outline; styleColor: "black"
-                                        font { pixelSize: Math.round(shutter.width * 0.42); bold: true }
+                                        font { pixelSize: Math.round(shutter.width * 0.50); bold: true }
                                     }
                                 }
                             }

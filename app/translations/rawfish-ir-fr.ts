@@ -103,8 +103,12 @@
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
-        <source>As opened</source>
-        <translation>À l&apos;ouverture</translation>
+        <source>Starting values</source>
+        <translation>Valeurs de départ</translation>
+    </message>
+    <message>
+        <source>YUV JPG</source>
+        <translation>JPG YUV</translation>
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
@@ -1088,6 +1092,10 @@
         <translation>HDR : toujours ses six images</translation>
     </message>
     <message>
+        <source>HDR: sharpened as in Develop</source>
+        <translation>HDR : netteté comme dans Develop</translation>
+    </message>
+    <message>
         <source>HDR: one photo from its own frames, no bracketing</source>
         <translation>HDR : une photo faite de ses propres images, pas de bracketing</translation>
     </message>
@@ -1350,6 +1358,10 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
     <message>
         <source>HDR: an HDR JPG and its DNG</source>
         <translation>HDR : un JPG HDR et son DNG</translation>
+    </message>
+    <message>
+        <source>HDR: a JPG, an HDR JPG and its DNG</source>
+        <translation>HDR : un JPG, un JPG HDR et son DNG</translation>
     </message>
     <message>
         <source>This camera can't make DNGs</source>

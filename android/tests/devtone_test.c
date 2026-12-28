@@ -70,7 +70,7 @@ int main(void)
         if (fabs(s - 1) > 1e-9 || in_it > 2) bad = 1;
     }
     CHECK(!bad, "the zones add up to 1 from black to white, two at most for a light");
-    for (bad = 0, k = 0; k < DEVT_ZONES; ++k) if (shared[k] / all[k] > 0.25) bad = 1;
+    for (bad = 0, k = 0; k < DEVT_ZONES; ++k) if (shared[k] / all[k] > 0.27) bad = 1;
     snprintf(msg, sizeof msg, "shared with the neighbours: %.0f, %.0f, %.0f, %.0f, %.0f %%", 100 * shared[0] / all[0], 100 * shared[1] / all[1], 100 * shared[2] / all[2], 100 * shared[3] / all[3], 100 * shared[4] / all[4]);
     CHECK(!bad, msg);
     for (bad = 0, k = 0; k < DEVT_ZONES; ++k) for (m = 0; m < DEVT_Z_SHARPNESS; ++m) for (j = -40; j <= 40; j += 80) {

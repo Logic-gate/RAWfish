@@ -22,8 +22,8 @@
  *   carry neither;
  * - HDR (hdr=1): one line with the pair the viewfinder shows (the exposure
  *   every frame of it is measured from; android/hdrmerge.h): "hdr" for a DNG
- *   (type raw), "yuv ... hdr=1" for our JPEG (type yuv; dng=1: the merged
- *   DNG too; never n=, its frames are its own), never a
+ *   (type raw), "yuv ... hdr=1" for our JPEG (type yuv), the ordinary one
+ *   and the HDR one from the same press (dng=1: its merged RAW too), never a
  *   bracket, never a stack (the interface takes a Σ speed to RAW).
  */
 #ifndef INDRAW_CTL_SHOOT_H

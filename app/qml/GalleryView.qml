@@ -62,6 +62,13 @@ Item {
         sortField: FolderListModel.Time
         onCountChanged: gallery.rebuild()
     }
+    // A DNG takes its JPG's name once that one is written (sailfish/dngpair.h), and its
+    // preview with it: the models' counts stay the same, they only say that their data
+    // changed. Without this the page kept the former name, with the preview of a file no
+    // longer there: black. (Connections and not a handler in the models: should
+    // this signal be missing in another Qt, the page still opens.)
+    Connections { target: dngs; ignoreUnknownSignals: true; onDataChanged: gallery.rebuild() }
+    Connections { target: previews; ignoreUnknownSignals: true; onDataChanged: ++gallery.previewsRead }
     // merged: fileName, filePath, fileURL, isDng -- NEWEST FIRST (index 0,
     // at the right end of the RightToLeft strip, next to the camera)
     ListModel { id: captures }
@@ -84,10 +91,11 @@ Item {
                + (r[8] ? +r[8] / 100 : 0) + (r[9] ? 0.001 * Math.min(9, r[10] ? +r[10] : 1) : 0)
     }
     // The files of one shot have the same date and time at the end of their names.
-    // For a DNG shown: it, and the JPG saved with it ("" when there is none).
+    // For a DNG shown: it, the JPG saved with it, and our ordinary JPG of the same shot, which
+    // is that one but for an HDR photo ("" when there is none).
     function shotOf(n) { var r = /(\d{8}_\d{6}(?:_\d{3}(?:-\d+)?)?)(_dev(?:-\d+)?)?\.[A-Za-z]+$/.exec(n); return r ? { at: r[1], dev: !!r[2] } : null }
     function filesOf(i) {
-        var c = i >= 0 && i < captures.count ? captures.get(i) : null, out = { dng: "", jpg: "" }
+        var c = i >= 0 && i < captures.count ? captures.get(i) : null, out = { dng: "", jpg: "", yuv: "" }
         if (!c || !c.isDng) return out
         out.dng = c.filePath
         var s = shotOf(c.fileName)
@@ -95,7 +103,10 @@ Item {
         if (s) for (var d = -1; d <= 1; d += 2) for (var k = i + d; k >= 0 && k < captures.count; k += d) {
             var o = captures.get(k), t = shotOf(o.fileName)
             if (!t || t.at !== s.at) break
-            if (!o.isDng && !t.dev) out.jpg = o.filePath
+            if (o.isDng || t.dev) continue
+            // (an HDR photo's two JPGs: its own has the DNG's name)
+            if (viewfinder.photoKind(o.filePath) === "yuv") out.yuv = o.filePath
+            if (out.jpg === "" || o.fileName.replace(/\.[^.]+$/, "") === c.fileName.replace(/\.[^.]+$/, "")) out.jpg = o.filePath
         }
         return out
     }
@@ -136,7 +147,8 @@ Item {
         for (i = 0; i < jpgs.count; ++i) { if ((e = entry(jpgs, i, false))) list.push(e); else skipped = true }
         for (i = 0; i < dngs.count; ++i) { if ((e = entry(dngs, i, true))) list.push(e); else skipped = true }
         if (skipped) retryRebuild.restart()
-        list.sort(function(a, b) { return b.t - a.t })          // newest first
+        // newest first; the files of one shot, of one time, by their names: always in the same order
+        list.sort(function(a, b) { return b.t - a.t || (a.filePath < b.filePath ? 1 : -1) })
         var wanted = {}
         for (k = 0; k < list.length; ++k) wanted[list[k].filePath] = true
         var wasEmpty = captures.count === 0, atNewest = wasEmpty || slides.currentIndex === 0
@@ -183,7 +195,11 @@ Item {
         nameFilters: [ "*_vf.jpg" ]
         showDirs: false
     }
+    // The folders are read one after the other: a DNG can be listed under its new name
+    // before its preview is. previewFor reads this, so the pages look again when it moves.
+    property int previewsRead: 0
     function previewFor(name) {
+        var follow = previewsRead
         var want = name.substr(0, name.length - 4) + "_vf.jpg"
         for (var i = 0; i < previews.count; ++i)
             if (previews.get(i, "fileName") === want) return previews.get(i, "fileURL")
@@ -373,7 +389,7 @@ Item {
         Button {
             id: develop
             text: qsTr("Develop")
-            onClicked: gallery.editor.edit(gallery.files.dng, gallery.files.jpg)
+            onClicked: gallery.editor.edit(gallery.files.dng, gallery.files.jpg, gallery.files.yuv)
         }
     }
     GalleryOverlay {

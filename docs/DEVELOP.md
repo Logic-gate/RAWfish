@@ -21,13 +21,17 @@ goes well over 1. In the order they are applied:
 
 ## The starting values
 
-Exposure +0.3, Contrast 10, Temperature 5, Tint 5, Saturation -5, Local contrast 20, the rest 0:
-the look of the HDR photos too. Chosen so that they come out about as with
-RAWfish-ir's own tone mapping of before, with the settings its author used (four DNGs, two of
-them HDR, 28 Dec 2026: 1 to 6 levels of 255 apart on average). The differences: the sky is
-whiter, less blue, and a dark red floor less red. On the two ordinary DNGs they are as near
-to RAWfish-ir's own JPG as the values that came nearest to it. `[develop]` in
-`rawfish-ir.conf` changes them.
+Exposure +0.3, Contrast 10, Temperature -6, Tint -11, Saturation 9, Local contrast 16, Sharpness 29,
+the rest 0: the author's choice on the Jolla Phone 2, on his HDR photos, 28 Dec 2026.
+`[develop]` in `rawfish-ir.conf` changes them.
+
+They are only a start. Each Save made on an HDR DNG goes into the look of the HDR photos to
+come (`sailfish/devvalues.h`), slider by slider:
+
+    (3 x the starting value + the sum of the values saved) / (3 + how many Saves)
+
+With one Save it moves by a quarter of the way, with 3 by half, with 27 by nine tenths. An HDR DNG opened
+for the first time starts from it too, one saved before from its own last values.
 
 ## The five zones
 
@@ -36,9 +40,9 @@ contrast (0 to 255), never by its place: no halo, no soft patch.
 
 | | Blacks | Shadows | Mids | Highlights | Whites |
 |---|---|---|---|---|---|
-| all of the slider | 0 - 25 | 45 - 70 | 95 - 150 | 180 - 215 | 238 - 255 |
-| none of it | over 45 | under 25, over 95 | under 70, over 180 | under 150, over 238 | under 215 |
-| shared with the neighbours | 14 % | 24 % | 17 % | 22 % | 20 % |
+| all of the slider | 0 - 10 | 30 - 60 | 96 - 146 | 182 - 211 | 239 - 255 |
+| none of it | over 30 | under 10, over 96 | under 60, over 182 | under 146, over 239 | under 211 |
+| shared with the neighbours | 25 % | 24 % | 21 % | 26 % | 23 % |
 
 Between the two, a straight ramp; the five add up to 1 everywhere, up to the brightest light.
 

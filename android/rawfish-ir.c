@@ -2559,13 +2559,18 @@ static void on_raw_image(void *ctx, AImageReader *reader)
 
 /* Still capture finished: copy what the camera really applied.
  * The result object is only valid during this callback. */
+/* The next photo is not announced to the interface ("captured", the white flash),
+ * until 0: the JPG taken just before an HDR photo's frames, which announce the
+ * end of both. */
+static volatile int g_captured_quiet;
+IR_API void indraw_captured_quiet(int on) { g_captured_quiet = on != 0; }
 /* Sends the "captured" event still owed for the photo in progress, if any:
  * called on its result and on its image, the first one sends it. */
 static void captured_now(void)
 {
     const char *ev;
     pthread_mutex_lock(&g.lock);
-    ev = g.captured_owed;
+    ev = g_captured_quiet ? NULL : g.captured_owed;
     g.captured_owed = NULL;
     pthread_mutex_unlock(&g.lock);
     if (ev) emit_event(ev);
@@ -6680,7 +6685,7 @@ static void yuv_frame_maker(ir_yuv_t *f)
 
 /* Develop's look (devtone.h): 38 numbers, in the order of its enums; one out of its
  * limits is brought back to the nearest. Kept until changed. */
-static devt_look_t g_hdr_look = { { 3, 10, 5, 5, -5, 20, 0, 0 }, { { 0 } } };
+static devt_look_t g_hdr_look = { { 3, 10, -6, -11, 9, 16, 29, 0 }, { { 0 } } };
 IR_API void indraw_set_hdr_look(const int v[DEVT_N])
 {
     int i, lo, hi;

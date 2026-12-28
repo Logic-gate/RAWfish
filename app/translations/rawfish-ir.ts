@@ -104,7 +104,11 @@
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
-        <source>As opened</source>
+        <source>Starting values</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>YUV JPG</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1089,6 +1093,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>HDR: sharpened as in Develop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>HDR: one photo from its own frames, no bracketing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1343,6 +1351,10 @@ A previous calibration, if any, was kept in the previous/ folder.</source>
     </message>
     <message>
         <source>HDR: an HDR JPG and its DNG</source>
+        <translation>HDR: a JPG and an HDR DNG</translation>
+    </message>
+    <message>
+        <source>HDR: a JPG, an HDR JPG and its DNG</source>
         <translation>HDR: a JPG and an HDR DNG</translation>
     </message>
     <message>
