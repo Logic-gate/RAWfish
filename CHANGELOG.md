@@ -15,6 +15,9 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **Develop** (patch 0775): Haze removal acts on every photo. With a window or a sky at the sensor's
+  limit it did nothing at all. It is now the one of the Filters panel, on the developed picture; so is
+  the Filters' haze on the HDR photos.
 - HDR (patch 0773): one press gives our ordinary JPG too, as without HDR, taken just before the six
   RAW frames; then the HDR JPG, `hdr` in its name, and in advanced mode its DNG. Frames and Sharpen
   are the ordinary JPG's again. The XA2 cannot take both: the HDR photo alone, as before.

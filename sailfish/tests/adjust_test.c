@@ -95,6 +95,13 @@ int main(void)
         CHECK(k == 0 && after < before * .35, "haze: distance to the clear scene %.1f -> %.1f levels (light let through %.2f)", before, after, t);
         adjust_apply_yuv(&a, &g, &t); change = diff(&g, &clear);
         CHECK(change < 6, "a clear scene hardly changed: %.2f levels (%.2f)", change, t);
+        /* a white window in the veiled room: it must not cancel the effect, nor change colour */
+        for (y = 0; y < H / 2; ++y) for (x = 0; x < W / 2; ++x) {
+            float c[3]; scene(x, y, .7f, c); if (x < W / 8 && y < H / 4) c[0] = c[1] = c[2] = 1; put(&f, x, y, c); put(&g, x, y, c);
+        }
+        k = adjust_apply_yuv(&a, &f, &t);
+        CHECK(k == 0 && diff(&f, &g) > 10 && f.y[(H / 8) * W + W / 8] > 235 && abs(f.u[(H / 8) * (W / 2) + W / 16] - 128) < 4,
+              "haze beside a white window: %.1f levels removed, the window still white", diff(&f, &g));
         drop(&clear);
     }
     {   /* the vibrance, every hue: the strong colours left alone, the pale ones

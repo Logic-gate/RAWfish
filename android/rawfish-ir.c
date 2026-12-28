@@ -7134,8 +7134,8 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     jw_add(&w_, "{\"ok\":true,");
     if (path && !f) { jw_add(&w_, "\"path\":"); jw_str(&w_, path); jw_add(&w_, ","); }
     else if (path) { jw_add(&w_, "\"dng\":{\"path\":"); jw_str(&w_, path); jw_add(&w_, ",\"state\":\"ok\"},"); }   /* "path" will be the JPG's */
-    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"haze_t\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
-                  rr.range_stops, rr.haze_t, rr.ms_maps, rr.ms_render);
+    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
+                  rr.range_stops, rr.ms_maps, rr.ms_render);
     jw_add(&w_, "\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
                 "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
                 "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",

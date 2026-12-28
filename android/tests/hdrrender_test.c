@@ -8,7 +8,7 @@
  *   - a bright window and a dark room are both seen, the window's detail
  *     kept where the viewfinder's exposure would show white;
  *   - an ordinary scene keeps its brightness; a place is developed alike whatever is
- *     around it; the haze removal acts;
+ *     around it;
  *   - the zoom's part is the same picture; no seam between the tiles; the
  *     result does not depend on the number of threads;
  *   - the adjustments act, noise near black does no harm, bad arguments are
@@ -253,18 +253,13 @@ int main(void)
     in.adj.saturation = -100;
     rc = hdrr_render(&in, Y, U, V, &rep);
     CHECK(!rc && worst(U, W_ * H_ / 4, 128) <= 1 && worst(V, W_ * H_ / 4, 128) <= 1, "saturation -100: black and white");
-    for (i = 0; i < W_ * H_ * 3; ++i) scene[i] = scene[i] * 0.4f + 0.35f;       /* a veil */
-    shoot(&in, 0, 1.0, 0, 0);
+    /* (the haze is not this file's: adjust.h, on the finished frame) */
+    in.adj.saturation = 0;
     rc = hdrr_render(&in, Y2, U2, V2, &rep);
-    in.adj.haze = 100;
+    in.look.g[DEVT_HAZE] = 100; in.adj.haze = 100;
     rc |= hdrr_render(&in, Y, U, V, &rep);
-    a = b = 0;
-    for (i = 0; i < W_ * H_; ++i) { a += abs(Y[i] - 178); b += abs(Y2[i] - 178); }
-    snprintf(msg, sizeof msg, "a veil removed: x %.2f contrast, its light let through seen (%.2f)", a / b, rep.haze_t);
-    CHECK(!rc && a > 1.3 * b && rep.haze_t < 0.95f, msg);
-    in.look.g[DEVT_HAZE] = 100; in.adj.haze = 0;
-    rc = hdrr_render(&in, Y2, U2, V2, &rep);
-    CHECK(!rc && !memcmp(Y, Y2, sizeof Y), "the look's haze removal: the same as the filters'");
+    CHECK(!rc && !memcmp(Y, Y2, sizeof Y), "the haze removal is left to the finished frame");
+    in.look.g[DEVT_HAZE] = 0; in.adj.haze = 0;
 
     flat(0, 0, 0);
     shoot(&in, 0, 3.0, 1, 0.002);

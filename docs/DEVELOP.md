@@ -2,7 +2,7 @@
 
 The formulas are those of [darktable](https://www.darktable.org) 4.6, written again here
 (darktable is under the GPL, RAWfish-ir under the BSD licence: no code is copied). The code:
-`android/devtone.h` (a pixel by itself), `android/hdrrender.h` (the RAW, the haze),
+`android/devtone.h` (a pixel by itself), `android/hdrrender.h` (the RAW), `android/adjust.h` (the haze),
 `android/devfinish.h` (what looks at a pixel's neighbours).
 
 `x` is a light, red, green or blue: 0 is black, 1 the viewfinder's white; an HDR photo
@@ -11,11 +11,11 @@ goes well over 1. In the order they are applied:
 | Slider | darktable's module | What it does |
 |---|---|---|
 | Temperature, Tint | white balance | `red x r`, `green x v`, `blue x b`: at 100 red against blue x 3.3, green 18 % less |
-| Haze removal | haze removal | `(x - A) / t + A`: A the veil's colour, t the light it lets through, from the darkest of the colours around. 100: strength 1; distance 0.2. It darkens the picture |
 | Exposure | exposure | `x 2^EV` |
 | the zones | exposure, white balance, color balance rgb, with a mask | below |
 | Saturation | color balance rgb, global chroma | the distance to grey, times 1 + s; the luminance and the hue kept |
 | Contrast | sigmoid | `x^c / (x^c + k)`, middle grey kept, the hue preserved. c: 1.5 at 0, 3 at 100, 0.75 at -100. It never reaches white: a bright sky comes nearer to it, and stays seen |
+| Haze removal | none: the Filters' own (`docs/FILTERS.md`) | `(x - A) / t + A` on the picture as shown: A the veil's colour, t the light it lets through, from the darkest of the colours around (He, Sun, Tang, 2009). It darkens the picture a little |
 | Local contrast | local contrast (local Laplacian) | the differences smaller than half the scale made stronger, an edge left alone. 100: detail 1 |
 | Sharpness | sharpen (unsharp mask) | what a pixel has more than the blur around it is added again. Radius 2, threshold 0.5. 100: amount 2 |
 
@@ -63,7 +63,9 @@ levels of 255:
   space's limits.
 - Sharpness: the same, but for the rounding (0.1 on average, 0.5 at most).
 - Local contrast: 0.3 on average at 25, 0.8 at 100. A large photo is worked on at half its size.
-- Haze removal: near, not the same. darktable 4.6 keeps, for old edits, a fault in how it finds the
-  haziest places, mended in its later versions; ours has it mended.
+- Haze removal: not darktable's, on purpose. Its module works on the RAW's own light and stops at
+  a "distance" taken from the brightest veiled place: with a window or a sky at the
+  sensor's limit, its effect was exactly nothing (one of the author's rooms, 28 Dec 2026), and without
+  that stop the window took false colours. On the picture as shown, neither happens.
 
 `android/tests/devtone_test.c` keeps darktable's own results and checks ours against them.

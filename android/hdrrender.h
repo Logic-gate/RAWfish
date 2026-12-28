@@ -7,14 +7,15 @@
  *   1. black taken away, the lens's shading evened out, the white balance;
  *   2. a full colour at every pixel (demosaic.h);
  *   3. where the sensor clipped, a neutral highlight instead of a pink one;
- *   4. the haze removal (below);
- *   5. the sensor's colours turned into Rec. 2020's, the exposure;
- *   6. the zones, the saturation, the curve (devtone.h: darktable's formulas), sRGB;
- *   7. the filters' own contrast, vibrance and saturation (adjust.h), when the frame is
+ *   4. the sensor's colours turned into Rec. 2020's, the exposure;
+ *   5. the zones, the saturation, the curve (devtone.h: darktable's formulas), sRGB;
+ *   6. the filters' own contrast, vibrance and saturation (adjust.h), when the frame is
  *      a photo just taken.
- * The local contrast and the sharpness come later, on the whole frame (devfinish.h).
+ * The haze removal (adjust.h), the local contrast and the sharpness (devfinish.h) come
+ * later, on the whole frame. The haze was removed here, on the RAW's own light, until patch
+ * 0775, as darktable does: a window or a sky at the sensor's limit cancelled it.
  *
- * But for the haze, a pixel gets what its own light calls for, whatever is around it:
+ * A pixel gets what its own light calls for, whatever is around it:
  * no halo, no soft patch. Until patch 0771 a tone mapping of our own came first, two more
  * curves after it; one curve does it all now, a known one.
  *
@@ -42,13 +43,12 @@ typedef struct {
     double stops;                /* how many stops the mosaic is under the viewfinder */
     int cx, cy, cw, ch;          /* the part to develop (the zoom, 4:3 or 16:9): even */
     devt_look_t look;            /* its temperature and tint are in wb_r, wb_b already, its local contrast and sharpness not done here */
-    adjust_t adj;
+    adjust_t adj;                /* but its haze: not done here */
     int threads;                 /* 0: one per processor, at most 8           */
 } hdrr_in_t;
 
 typedef struct {
     double range_stops;          /* how far the brightest 0.1 % is above the viewfinder's white */
-    float haze_t;                /* the light the haze let through (1: none)  */
     double ms_maps, ms_render;
 } hdrr_report_t;
 
@@ -96,92 +96,12 @@ static inline int hdrr_cmp(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* ---- the haze removal --------------------------------------------------------
- * darktable's module (src/iop/hazeremoval.c, 4.6), after K. He, J. Sun, X. Tang, 2009: on
- * the balanced RAW, before the exposure. Where nothing is dark, what light
- * remains is the veil's. Its own colour A: the mean of the brightest 5 % of the 5 %
- * most veiled places; t, the light let through: 1 - s x the darkest of a
- * place's colours over A's, s the slider; no less than exp(-0.2 x the picture's depth). It
- * darkens the picture, as it does in darktable.
- * Worked out on the small copy, as wide as darktable's own preview or nearly, its
- * windows of 6 and 9 pixels brought to it; t is then a line of a pixel's brightness, a x g + b. */
-#define HDRR_HAZE_DISTANCE 0.2f                    /* darktable's default */
-#define HDRR_HAZE_EPS 0.158f                       /* and its guided filter's */
-static inline int hdrr_haze(const float *rgb, int w, int h, float s, haze_map_t *m, float *tmin)
-{
-    const size_t n = (size_t)w * h;
-    const int r = w * 6 / 1400 > 1 ? w * 6 / 1400 : 1, rg = w * 9 / 1400 > 2 ? w * 9 / 1400 : 2;
-    float *buf, *d, *dk, *t, *g, *gt, *gg, crit, bright;
-    double air[3] = { 0, 0, 0 }, st = 0;
-    size_t i, k, seen = 0;
-    int c, rc = -1;
-    memset(m, 0, sizeof *m);
-    m->w = w; m->h = h;
-    m->a = malloc(n * sizeof(float)); m->b = malloc(n * sizeof(float));
-    buf = calloc(6 * n, sizeof(float));
-    if (!m->a || !m->b || !buf) goto done;
-    d = buf; dk = buf + n; t = buf + 2 * n; g = buf + 3 * n; gt = buf + 4 * n; gg = buf + 5 * n;
-    for (i = 0; i < n; ++i) d[i] = fminf(rgb[3 * i], fminf(rgb[3 * i + 1], rgb[3 * i + 2]));
-    haze_min(d, dk, t, w, h, r);
-    memcpy(g, dk, n * sizeof(float));
-    qsort(g, n, sizeof(float), hdrr_cmp);
-    crit = g[(size_t)((double)(n - 1) * 0.95)];
-    for (k = 0, i = 0; i < n; ++i) if (dk[i] >= crit) g[k++] = rgb[3 * i] + rgb[3 * i + 1] + rgb[3 * i + 2];
-    qsort(g, k, sizeof(float), hdrr_cmp);
-    bright = g[(size_t)((double)(k - 1) * 0.95)];
-    for (i = 0; i < n; ++i)
-        if (dk[i] >= crit && rgb[3 * i] + rgb[3 * i + 1] + rgb[3 * i + 2] >= bright) { for (c = 0; c < 3; ++c) air[c] += rgb[3 * i + c]; ++seen; }
-    for (c = 0; c < 3; ++c) m->air[c] = fmaxf((float)(air[c] / (double)(seen ? seen : 1)), 1e-5f);
-    *tmin = crit > 0 ? adjust_clamp(expf(HDRR_HAZE_DISTANCE * 1.125f * logf(crit)), 1 / 1024.0f, 1.0f) : 1 / 1024.0f;
-    for (i = 0; i < n; ++i)
-        d[i] = fminf(rgb[3 * i] / m->air[0], fminf(rgb[3 * i + 1] / m->air[1], rgb[3 * i + 2] / m->air[2]));
-    haze_min(d, dk, t, w, h, r);                   /* the darkest around, then the lightest of these: a dark place keeps its shape */
-    for (i = 0; i < n; ++i) d[i] = -dk[i];
-    haze_min(d, dk, t, w, h, r);
-    for (i = 0; i < n; ++i) {
-        t[i] = 1.0f + s * dk[i];
-        g[i] = (rgb[3 * i] + rgb[3 * i + 1] + rgb[3 * i + 2]) * (1 / 3.0f); gt[i] = g[i] * t[i]; gg[i] = g[i] * g[i];
-    }
-    if (haze_box(t, w, h, rg) || haze_box(g, w, h, rg) || haze_box(gt, w, h, rg) || haze_box(gg, w, h, rg)) goto done;
-    for (i = 0; i < n; ++i) {
-        m->a[i] = (gt[i] - g[i] * t[i]) / (gg[i] - g[i] * g[i] + HDRR_HAZE_EPS);
-        m->b[i] = t[i] - m->a[i] * g[i];
-        st += fmaxf(t[i], *tmin);
-    }
-    if (haze_box(m->a, w, h, rg) || haze_box(m->b, w, h, rg)) goto done;
-    m->mean_t = (float)(st / (double)n);
-    rc = 0;
-done:
-    free(buf);
-    if (rc) haze_free(m);
-    return rc;
-}
-/* A value of the map m at u, v (0..1 across it), for a pixel of brightness g. */
-static inline float hdrr_read(const haze_map_t *m, float u, float v, float g)
-{
-    const float x = adjust_clamp(u * m->w - 0.5f, 0.0f, (float)(m->w - 1)), y = adjust_clamp(v * m->h - 0.5f, 0.0f, (float)(m->h - 1));
-    const int x0 = (int)x, y0 = (int)y, x1 = x0 + 1 < m->w ? x0 + 1 : x0, y1 = y0 + 1 < m->h ? y0 + 1 : y0;
-    const float fx = x - x0, fy = y - y0;
-    const size_t p = (size_t)y0 * m->w, q = (size_t)y1 * m->w;
-#define HDRR_B(t) ((t[p + x0] * (1 - fx) + t[p + x1] * fx) * (1 - fy) + (t[q + x0] * (1 - fx) + t[q + x1] * fx) * fy)
-    return HDRR_B(m->a) * g + HDRR_B(m->b);
-#undef HDRR_B
-}
-static inline void hdrr_clear(const haze_map_t *m, float tmin, float u, float v, float c[3])
-{
-    const float t = 1.0f / fmaxf(hdrr_read(m, u, v, (c[0] + c[1] + c[2]) * (1 / 3.0f)), tmin);
-    int i;
-    for (i = 0; i < 3; ++i) c[i] = (c[i] - m->air[i]) * t + m->air[i];
-}
-
 /* ---- the picture ------------------------------------------------------------ */
 
 #define HDRR_ENCODE 4096
 typedef struct {
     const hdrr_in_t *in;
     const devt_t *tone;
-    const haze_map_t *haze;          /* NULL: none */
-    float tmin;                      /* haze: the least light let through */
     float m[9];                      /* balanced sensor colours -> linear Rec. 2020, exposed */
     float gamma[HDRR_ENCODE + 2];    /* sRGB's, read in square roots */
     uint8_t *y, *u, *v;
@@ -231,7 +151,7 @@ static inline void hdrr_rows(void *p, int r0, int r1)
         }
         /* 2. */
         dm_tile(mos, W, H, col, rgb, work);
-        /* 3 to 7. */
+        /* 3 to 6. */
         for (y = 0; y < th; y += 2) for (x = 0; x < tw; x += 2) {
             float su = 0, sv = 0;
             for (i = 0; i < 4; ++i) {
@@ -241,7 +161,6 @@ static inline void hdrr_rows(void *p, int r0, int r1)
                 const uint8_t *cl = clip + q;
                 int m;
                 hdrr_unclip(o, cl[-W - 1] | cl[-W] | cl[-W + 1] | cl[-1] | cl[0] | cl[1] | cl[W - 1] | cl[W] | cl[W + 1]);
-                if (c->haze) hdrr_clear(c->haze, c->tmin, (tx + xx + 0.5f) / in->cw, (ty + yy + 0.5f) / in->ch, o);
                 devt_matrix(c->m, o, o);
                 devt_pixel(c->tone, o);
                 for (m = 0; m < 3; ++m) o[m] = hdrr_gamma(c->gamma, o[m]);
@@ -270,22 +189,19 @@ static inline void hdrr_rows(void *p, int r0, int r1)
  * size each way), as a JPEG wants them. 0; -1 bad arguments; -2 memory. */
 static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8_t *v, hdrr_report_t *rep)
 {
-    haze_map_t haze;
     hdrr_ctx_t *cx = NULL;
     devt_t *tone = NULL;
     float *rgb = NULL, *F;
     double t0 = hdr_now_ms(), e;
-    int nt = in ? in->threads : 0, s, w, h, X, Z, i, j, col[4], rc = -2, haze_s;
-    size_t n, p;
+    int nt = in ? in->threads : 0, s, w, h, X, Z, i, j, col[4], rc = -2;
+    size_t n;
     if (!in || !in->px || !y || !u || !v || !rep || in->cw < 32 || in->ch < 32 || (in->cw & 1) || (in->ch & 1) || (in->cx & 1) || (in->cy & 1) ||
         in->cx < 0 || in->cy < 0 || in->cx + in->cw > in->w || in->cy + in->ch > in->h || (in->w & 1) || (in->h & 1) ||
         (in->shade && (in->sr < 2 || in->sc < 2)) || !devt_ok(&in->look))
         return -1;
     for (i = 0; i < 4; ++i) if (!(in->black[i] < in->white)) return -1;
     if (nt <= 0) { const long np = sysconf(_SC_NPROCESSORS_ONLN); nt = np > 0 ? (int)np : 4; }
-    memset(rep, 0, sizeof *rep); rep->haze_t = 1;
-    memset(&haze, 0, sizeof haze);
-    haze_s = in->look.g[DEVT_HAZE] > in->adj.haze ? in->look.g[DEVT_HAZE] : in->adj.haze;     /* a filter's, when it is stronger */
+    memset(rep, 0, sizeof *rep);
     hdrr_cfa(in->cfa, col);
 
     /* The small copy, about 512 wide: the means of its 2x2 squares, balanced. */
@@ -319,12 +235,6 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     /* how bright the brightest light is */
     qsort(F, n, sizeof(float), hdrr_cmp);
     rep->range_stops = log2(fmaxf(F[(size_t)((double)(n - 1) * 0.999)], 0.05f));
-    if (haze_s > 0) {
-        for (p = 0; p < 3 * n; ++p) if (rgb[p] < 0) rgb[p] = 0;
-        if (hdrr_haze(rgb, w, h, haze_s / 100.0f, &haze, &cx->tmin)) goto done;
-        rep->haze_t = haze.mean_t;
-        cx->haze = &haze;
-    }
     devt_make(&in->look, tone);
     for (i = 0; i <= HDRR_ENCODE + 1; ++i) cx->gamma[i] = (float)devt_encode((double)i / HDRR_ENCODE * i / HDRR_ENCODE);
     rep->ms_maps = hdr_now_ms() - t0;
@@ -334,7 +244,7 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     rep->ms_render = hdr_now_ms() - t0;
     rc = cx->fail ? -2 : 0;
 done:
-    free(rgb); free(cx); free(tone); haze_free(&haze);
+    free(rgb); free(cx); free(tone);
     return rc;
 }
 

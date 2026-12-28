@@ -1981,6 +1981,15 @@ static int hdr_look_send(void *bridge, const int v[DEVT_N])
     look(v);
     return 0;
 }
+/* Develop's haze removal, on the developed picture, before its last two steps: the Filters' own (adjust.h), at the
+ * look's strength or a filter's, whichever is stronger. */
+static adjust_t hdr_haze(const int v[DEVT_N], int filter)
+{
+    adjust_t a;
+    memset(&a, 0, sizeof a);
+    a.haze = v[DEVT_HAZE] > filter ? v[DEVT_HAZE] : filter;
+    return a;
+}
 /* Develop's last two steps, on a finished frame: scale, its size against the photo's. */
 static void hdr_look_finish(const int v[DEVT_N], ir_yuv_t *f, double scale)
 {
@@ -2965,6 +2974,8 @@ static int cmd_hdrpreview(void *bridge, char **save, char *out)
     white_send(0, 0);
     if (start) hdr_look_send(bridge, g_hdr_said);
     emit(out);
+    adj = hdr_haze(v, 0);
+    if (!rc && adjust_active(&adj) && adjust_apply_yuv(&adj, &f, NULL)) log_line("# develop: ", "out of memory: the haze not removed");
     if (!rc) hdr_look_finish(v, &f, full ? 1 : 1 / 3.0);         /* the small copy: a third (HDR_KEEP_BIN) */
     rc = hdr_show(bridge, start ? "start" : "now", full, rc ? NULL : &f, t0) || rc;
     if (f.y) yfree(&f);
@@ -3327,10 +3338,12 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
      * noise filters (haze removal amplifies the noise left) and after the
      * colour shading fix (saturation would amplify the cast it removes);
      * before the sharpening, the table and the effects. */
-    if (!hdr && adjust_active(&g_adjust)) {      /* HDR: already in, before the 8 bits (hdrrender.h) */
+    hadj = g_adjust;
+    if (hdr) hadj = hdr_haze(g_hdr_said, dev ? 0 : g_adjust.haze);   /* the rest is in already, before the 8 bits (hdrrender.h) */
+    if (adjust_active(&hadj)) {
         double ta = mono_ms();
-        if (adjust_apply_yuv(&g_adjust, denoise ? &dn : &f, &haze_seen) == 0) adjusted = 1;
-        else log_line("# adjust: ", "the frame cannot take the adjustments: not applied");
+        if (adjust_apply_yuv(&hadj, denoise ? &dn : &f, &haze_seen)) log_line("# adjust: ", "the frame cannot take the adjustments: not applied");
+        else if (!hdr) adjusted = 1;
         adj_ms = mono_ms() - ta;
     }
     /* The lens correction after the merge and the noise filters, BEFORE the
