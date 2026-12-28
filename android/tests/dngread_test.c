@@ -85,11 +85,6 @@ int main(void)
         CHECK(look_value(s, "exposure", &v) && fabs(v + 0.7) < 1e-9 && look_value(s, "local contrast", &v) && v == 40 && look_value(s, "tint", &v) && v == 3
               && look_value("one; look: exposure +0.0 (contrast 15, x", "exposure", &v) && look_value(s, "(contrast", &v) && v == 15 && !look_value("a plain photo; contrast 5", "(contrast", &v), "the look a description says");
     }
-    {
-        int t[5] = { 1, 1, 1, 1, 1 };
-        CHECK(tone_values("x; HDR look: shadows 3, y; shadows: luminosity +20 contrast -5 warmth +7 tint +0 saturation -10; whites: luminosity", "shadows", t)
-              && t[0] == 20 && t[1] == -5 && t[2] == 7 && t[4] == -10 && !tone_values("x; look: ; whites: luminosity 3", "whites", t) && t[0] == 20, "a tone's settings");
-    }
     {   /* what its JPG says: a JPEG of nothing but a size, given our Exif */
         static const uint8_t j[] = { 0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0x04, 0x00, 0x05, 0x56, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 0xff, 0xd9 };
         exif_info_t ex;

@@ -98,7 +98,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 
 /* Our JPG's processing when the device profile gives no default (see
  * indraw_set_jpg_default): the app's own, the same in the CLI and the menu. */
-#define JPG_DEFAULT_BUILTIN "1,2,0,0,3"
+#define JPG_DEFAULT_BUILTIN "auto,2,0,0,3"
 
 static int g_screen_notch = -1;   /* the screen's top cutout, from the device profile (-1 unknown) */
 
@@ -2559,18 +2559,13 @@ static void on_raw_image(void *ctx, AImageReader *reader)
 
 /* Still capture finished: copy what the camera really applied.
  * The result object is only valid during this callback. */
-/* The next photo is not announced to the interface ("captured", the white flash),
- * until 0: the JPG taken just before an HDR photo's frames, which announce the
- * end of both. */
-static volatile int g_captured_quiet;
-IR_API void indraw_captured_quiet(int on) { g_captured_quiet = on != 0; }
 /* Sends the "captured" event still owed for the photo in progress, if any:
  * called on its result and on its image, the first one sends it. */
 static void captured_now(void)
 {
     const char *ev;
     pthread_mutex_lock(&g.lock);
-    ev = g_captured_quiet ? NULL : g.captured_owed;
+    ev = g.captured_owed;
     g.captured_owed = NULL;
     pthread_mutex_unlock(&g.lock);
     if (ev) emit_event(ev);
@@ -6683,29 +6678,16 @@ static void yuv_frame_maker(ir_yuv_t *f)
     snprintf(f->model, sizeof f->model, "%s", g.model);
 }
 
-/* The look of the HDR photo's JPG (hdrrender.h, hdrr_look_t), 0..100 each;
- * a value out of range is brought back to the nearest. Kept until changed. */
-static hdrr_look_t g_hdr_look = { 0, 100, 50, 15, 30, 50, 0, 0, { { 0 } } };
-static double g_hdr_ev;          /* the picture's own exposure, stops over the viewfinder's */
-/* shadows: hdrrender.h's look.open, the curve that keeps the blacks; its first way
- * of opening the shadows (look.shadows) is not used any more (patch 0769). */
-IR_API void indraw_set_hdr_look(int shadows, int contrast, int colour, int highlights, int relief, int local, int blacks, int tenths)
+/* Develop's look (devtone.h): 38 numbers, in the order of its enums; one out of its
+ * limits is brought back to the nearest. Kept until changed. */
+static devt_look_t g_hdr_look = { { 3, 10, 5, 5, -5, 20, 0, 0 }, { { 0 } } };
+IR_API void indraw_set_hdr_look(const int v[DEVT_N])
 {
-    g_hdr_ev = (tenths < -30 ? -30 : tenths > 30 ? 30 : tenths) / 10.0;
-#define HDR_LOOK(v) ((v) < 0 ? 0 : (v) > 100 ? 100 : (v))
-    g_hdr_look.open = shadows < 0 ? 0 : shadows > 200 ? 200 : shadows; g_hdr_look.blacks = HDR_LOOK(blacks); g_hdr_look.local = HDR_LOOK(local); g_hdr_look.contrast = HDR_LOOK(contrast); g_hdr_look.colour = HDR_LOOK(colour);
-    g_hdr_look.highlights = HDR_LOOK(highlights); g_hdr_look.relief = HDR_LOOK(relief);
-#undef HDR_LOOK
-}
-
-/* The look's five tones (hdrtones.h): the blacks' luminosity, contrast, warmth, tint
- * and saturation, then the shadows', the mids', the highlights', the whites'. */
-IR_API void indraw_set_hdr_tones(const int v[HDRT_TONES * HDRT_VALUES])
-{
-    int i;
-    for (i = 0; i < HDRT_TONES * HDRT_VALUES; ++i) {
-        const int k = i % HDRT_VALUES, m = k == HDRT_WARMTH || k == HDRT_TINT ? 50 : 100;
-        g_hdr_look.tones[i / HDRT_VALUES][k] = v[i] < -m ? -m : v[i] > m ? m : v[i];
+    int i, lo, hi;
+    for (i = 0; i < DEVT_N; ++i) {
+        const int x = v[i];
+        devt_limits(i, &lo, &hi);
+        *(i < DEVT_GLOBALS ? &g_hdr_look.g[i] : &g_hdr_look.z[(i - DEVT_GLOBALS) / DEVT_Z_VALUES][(i - DEVT_GLOBALS) % DEVT_Z_VALUES]) = x < lo ? lo : x > hi ? hi : x;
     }
 }
 
@@ -6728,7 +6710,7 @@ static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj
     double sx = 1, sy = 1, ox = 0, oy = 0;
     int k, rc;
     memset(&in, 0, sizeof in);
-    in.px = dp->pixels; in.w = w; in.h = h; in.white = dp->white; in.cfa = dp->cfa; in.stops = stops + g_hdr_ev;
+    in.px = dp->pixels; in.w = w; in.h = h; in.white = dp->white; in.cfa = dp->cfa; in.stops = stops;
     for (k = 0; k < 4; ++k) in.black[k] = dp->have_black4 ? dp->black4[k] : dp->black;
     if (!dng_colour(dp, &in.wb_r, &in.wb_b, in.m)) { memset(in.m, 0, sizeof in.m); in.m[0] = in.m[4] = in.m[8] = 1; }
     if (adj) in.adj = *adj;
@@ -6881,8 +6863,8 @@ IR_API int indraw_hdr_again(int small, const adjust_t *adj, ir_yuv_t *f, char *o
     memcpy(was.field, f->field, sizeof was.field);
     *f = was;
     jw_init(&w, out, out_size);
-    jw_add(&w, "{\"ok\":true,\"again\":\"%s\",\"size\":[%d,%d],\"frames\":%d,\"dark\":%.2f,\"range_stops\":%.2f,\"exposure_ns\":%lld,\"iso\":%d,\"camera\":\"%s\",\"ms_maps\":%.0f,\"ms_render\":%.0f}",
-           small ? "small" : "full", f->w, f->h, g_keep.frames, rr.dark, rr.range_stops, (long long)f->exposure_ns, f->iso, g.camera_id, rr.ms_maps, rr.ms_render);
+    jw_add(&w, "{\"ok\":true,\"again\":\"%s\",\"size\":[%d,%d],\"frames\":%d,\"range_stops\":%.2f,\"exposure_ns\":%lld,\"iso\":%d,\"camera\":\"%s\",\"ms_maps\":%.0f,\"ms_render\":%.0f}",
+           small ? "small" : "full", f->w, f->h, g_keep.frames, rr.range_stops, (long long)f->exposure_ns, f->iso, g.camera_id, rr.ms_maps, rr.ms_render);
     return IR_OK;
 }
 
@@ -7147,8 +7129,8 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     jw_add(&w_, "{\"ok\":true,");
     if (path && !f) { jw_add(&w_, "\"path\":"); jw_str(&w_, path); jw_add(&w_, ","); }
     else if (path) { jw_add(&w_, "\"dng\":{\"path\":"); jw_str(&w_, path); jw_add(&w_, ",\"state\":\"ok\"},"); }   /* "path" will be the JPG's */
-    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"shadows\":%d,\"contrast\":%d,\"colour\":%d,\"highlights\":%d,\"relief\":%d,\"local\":%d,\"dark\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
-                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, g_hdr_look.open, g_hdr_look.contrast, g_hdr_look.colour, g_hdr_look.highlights, g_hdr_look.relief, g_hdr_look.local, rr.dark, rr.ms_maps, rr.ms_render);
+    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"haze_t\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
+                  rr.range_stops, rr.haze_t, rr.ms_maps, rr.ms_render);
     jw_add(&w_, "\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
                 "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
                 "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",

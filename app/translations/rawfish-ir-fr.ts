@@ -12,8 +12,8 @@
     <name>GalleryView</name>
     <message>
         <location filename="../qml/GalleryView.qml" line="+250" />
-        <source>DNG quick preview</source>
-        <translation>Aperçu rapide du DNG</translation>
+        <source>%1 quick preview</source>
+        <translation>%1 : aperçu rapide</translation>
     </message>
     <message>
         <location line="+8" />
@@ -29,6 +29,41 @@
         <location line="+24"/>
         <source>Develop</source>
         <translation>Développer</translation>
+    </message>
+    <message>
+        <location filename="../qml/GalleryView.qml"/>
+        <source>HDR DNG</source>
+        <translation>DNG HDR</translation>
+    </message>
+    <message>
+        <location filename="../qml/GalleryView.qml"/>
+        <source>DNG</source>
+        <translation>DNG</translation>
+    </message>
+    <message>
+        <location filename="../qml/GalleryView.qml"/>
+        <source>JPG from HDR DNG</source>
+        <translation>JPG tiré du DNG HDR</translation>
+    </message>
+    <message>
+        <location filename="../qml/GalleryView.qml"/>
+        <source>JPG from DNG</source>
+        <translation>JPG tiré du DNG</translation>
+    </message>
+    <message>
+        <location filename="../qml/GalleryView.qml"/>
+        <source>YUV JPG</source>
+        <translation>JPG YUV</translation>
+    </message>
+    <message>
+        <location filename="../qml/GalleryView.qml"/>
+        <source>HDR JPG</source>
+        <translation>JPG HDR</translation>
+    </message>
+    <message>
+        <location filename="../qml/GalleryView.qml"/>
+        <source>JPG</source>
+        <translation>JPG</translation>
     </message>
     <message>
         <location line="+28" />
@@ -88,8 +123,8 @@
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
-        <source>Warmth</source>
-        <translation>Chaleur</translation>
+        <source>Temperature</source>
+        <translation>Température</translation>
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
@@ -103,13 +138,8 @@
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
-        <source>Highlights darker</source>
-        <translation>Hautes lumières plus sombres</translation>
-    </message>
-    <message>
-        <location filename="../qml/HdrTuner.qml"/>
-        <source>Texture kept (with Highlights darker)</source>
-        <translation>Texture gardée (avec le précédent)</translation>
+        <source>Sharpness</source>
+        <translation>Netteté</translation>
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
@@ -120,16 +150,6 @@
         <location filename="../qml/HdrTuner.qml"/>
         <source>Haze removal</source>
         <translation>Suppression du voile</translation>
-    </message>
-    <message>
-        <location filename="../qml/HdrTuner.qml"/>
-        <source>Blacks lighter</source>
-        <translation>Noirs plus clairs</translation>
-    </message>
-    <message>
-        <location filename="../qml/HdrTuner.qml"/>
-        <source>Shadows lighter (if a third is dark)</source>
-        <translation>Ombres plus claires (si un tiers est sombre)</translation>
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
@@ -200,11 +220,6 @@
         <location filename="../qml/HdrTuner.qml"/>
         <source>Not saved</source>
         <translation>Pas enregistrée</translation>
-    </message>
-    <message>
-        <location filename="../qml/HdrTuner.qml"/>
-        <source>dark parts %1 %</source>
-        <translation>parties sombres %1 %</translation>
     </message>
     <message>
         <location filename="../qml/HdrTuner.qml"/>
@@ -819,6 +834,16 @@
     </message>
     <message>
         <location line="+1" />
+        <source>Frames merged: 1 to 8, more as the ISO rises</source>
+        <translation>Images fusionnées : 1 à 8, davantage quand l'ISO monte</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>auto</source>
+        <translation>auto</translation>
+    </message>
+    <message>
+        <location line="+1" />
         <source>One frame</source>
         <translation>Une image</translation>
     </message>
@@ -1059,6 +1084,10 @@
         <translation>HDR : pas de flash</translation>
     </message>
     <message>
+        <source>HDR: always its own six frames</source>
+        <translation>HDR : toujours ses six images</translation>
+    </message>
+    <message>
         <source>HDR: one photo from its own frames, no bracketing</source>
         <translation>HDR : une photo faite de ses propres images, pas de bracketing</translation>
     </message>
@@ -1075,8 +1104,8 @@
         <translation>Cette caméra ne peut pas faire de DNG : pas de HDR</translation>
     </message>
     <message>
-        <source>HDR on: a JPG, and six RAW frames merged into a DNG</source>
-        <translation>HDR activé : un JPG, et six images RAW fusionnées en un DNG</translation>
+        <source>HDR on: six RAW frames merged into one photo</source>
+        <translation>HDR activé : six images RAW fusionnées en une photo</translation>
     </message>
     <message>
         <source>HDR off</source>
@@ -1311,6 +1340,16 @@ L'étalonnage précédent, s'il y en avait un, est conservé dans le dossier pre
     <message>
         <source>Rolapoid: jpg only</source>
         <translation>Rolapoid : jpg seulement</translation>
+    </message>
+    <message>
+        <source>HDR
++ JPG</source>
+        <translation>HDR
++ JPG</translation>
+    </message>
+    <message>
+        <source>HDR: an HDR JPG and its DNG</source>
+        <translation>HDR : un JPG HDR et son DNG</translation>
     </message>
     <message>
         <source>This camera can't make DNGs</source>

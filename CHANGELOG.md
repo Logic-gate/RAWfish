@@ -15,6 +15,30 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- The gallery says what each capture is, over it: YUV JPG, HDR DNG, JPG from HDR DNG... **Develop**
+  is on the DNGs alone, as a Sailfish button (patch 0771).
+- **Frames: auto** (patch 0771), the new default: our JPG merges 1, 2, 4 or 8 frames by the
+  ISO, more on a noisy camera (measured on 54 of our JPGs; the JP2's 18 mm has five times the
+  26 mm's noise at the same ISO: `jpg_frame_noise` in its profile).
+- HDR (patch 0771): the JPG is developed from the six merged RAW frames, on every phone, with
+  Develop's starting values (`[develop]` in rawfish-ir.conf); it was our ordinary JPG, taken before
+  them. In advanced mode the merged RAW is kept as a DNG, and TYPE is greyed and says
+  HDR + JPG; in simple mode, the JPG alone. The Frames column
+  is greyed: HDR has its own six frames. "HDR" is written on the shutter button, in the theme's colour,
+  no more in the viewfinder nor in the histogram, whose right bar stays faint.
+- **Develop** rebuilt on darktable's formulas (patch 0771; docs/DEVELOP.md, checked against darktable
+  itself): one known curve instead of our own tone mapping, which also brings back the sky.
+  - Global: Exposure, Contrast, Temperature, Tint, Saturation, Local contrast, Sharpness, Haze removal;
+  - Blacks, Shadows, Mids, Highlights, Whites, by each pixel's own brightness: Luminosity, Contrast,
+    Temperature, Tint, Saturation, Sharpness. All the lights are covered, pure white too; 14 to 24 % of
+    a zone is shared with its neighbours, 63 to 88 % before;
+  - gone: Highlights darker, its texture, Blacks lighter, Shadows lighter;
+  - a slider answers where it is drawn, and gives its last value at its end;
+  - the app left and come back to, Develop is there again, its sliders where they were;
+  - it always opens with rawfish-ir.conf's `[develop]`, whose values have new meanings: `developTemperature`
+    replaces `developWarmth`; `developDarkerHighlights`, `developTexture`, `developLighterBlacks` and
+    `developLighterShadows` are gone; `develop-values.txt` replaces `develop-looks.txt`;
+  - the time and the "dark parts" are not shown any more.
 - An HDR photo is now our own JPG, as without HDR, with its Frames column and its filters, and
   the merged RAW as a DNG of the same name (patch 0769); with the type DNG, the DNG alone.
   On a phone whose streams are exclusive (the XA2) the JPG is made from the merged frames.

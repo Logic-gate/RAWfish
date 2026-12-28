@@ -263,7 +263,7 @@ done:
 
 /* A value of the look a description gives ("...; HDR look: exposure +0.3, highlights
  * 20, ...", or "; look: ..."): the number after the name.
- * 1 when it is there. "(contrast": the one that opens the parenthesis, not "local contrast". */
+ * 1 when it is there. "(contrast": the one that opened a parenthesis until patch 0771. */
 static inline int look_value(const char *desc, const char *name, double *v)
 {
     const char *p = strstr(desc, " look:");
@@ -273,20 +273,6 @@ static inline int look_value(const char *desc, const char *name, double *v)
     p = strstr(p, key);
     if (!p) return 0;
     *v = strtod(p + strlen(key), NULL);
-    return 1;
-}
-/* One tone's settings, "; shadows: luminosity +20 contrast +0 warmth +0 tint +0
- * saturation -10": into v, 1; not there: left as they were, 0. */
-static inline int tone_values(const char *desc, const char *tone, int v[5])
-{
-    const char *p = strstr(desc, " look:");
-    char key[80];
-    int t[5];
-    if (!p) return 0;
-    snprintf(key, sizeof key, "; %s: luminosity", tone);
-    p = strstr(p, key);
-    if (!p || sscanf(p + strlen(key), "%d contrast %d warmth %d tint %d saturation %d", t, t + 1, t + 2, t + 3, t + 4) != 5) return 0;
-    memcpy(v, t, sizeof t);
     return 1;
 }
 #endif

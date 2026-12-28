@@ -5,10 +5,10 @@
  *     average of the neighbours, for the four colour filter layouts;
  *   - a grey stays grey, whatever its brightness, shading and layout, and a
  *     clipped highlight comes out white, not pink;
- *   - the tone curve always rises, and its inverse is its inverse;
  *   - a bright window and a dark room are both seen, the window's detail
  *     kept where the viewfinder's exposure would show white;
- *   - an ordinary scene keeps its brightness; the look's values act;
+ *   - an ordinary scene keeps its brightness; a place is developed alike whatever is
+ *     around it; the haze removal acts;
  *   - the zoom's part is the same picture; no seam between the tiles; the
  *     result does not depend on the number of threads;
  *   - the adjustments act, noise near black does no harm, bad arguments are
@@ -45,7 +45,6 @@ static void shoot(hdrr_in_t *in, int cfa, double stops, int shaded, double noise
     memset(in, 0, sizeof *in);
     in->px = raw; in->w = in->cw = W_; in->h = in->ch = H_; in->white = WHITE; in->cfa = cfa; in->stops = stops;
     for (k = 0; k < 4; ++k) in->black[k] = BLACK;
-    in->look = (hdrr_look_t)HDRR_LOOK_DEFAULT;
     in->wb_r = WB_R; in->wb_b = WB_B; in->m[0] = in->m[4] = in->m[8] = 1; in->threads = 2;
     if (shaded) { in->shade = shade; in->sr = 5; in->sc = 7; }
     for (y = 0; y < 5; ++y) for (x = 0; x < 7; ++x) for (k = 0; k < 4; ++k)
@@ -71,8 +70,10 @@ static double mean(const uint8_t *p, int w, int x0, int y0, int x1, int y1)
     for (y = y0; y < y1; ++y) for (x = x0; x < x1; ++x) s += p[y * w + x];
     return s / ((x1 - x0) * (double)(y1 - y0));
 }
-/* A light developed alone, no tone mapping: 0..255. */
-static double plain(double v) { return 255 * adjust_curve((float)hdrr_camera(hdrr_tone(v)), 0.15f); }
+/* A light developed alone: 0..255. */
+static double plain(double v) { const devt_curve_t c = devt_curve(DEVT_CONTRAST_0); return 255 * devt_encode(devt_sig(&c, v)); }
+/* And by a curve that stops at the viewfinder's white. */
+static double cut_off(double v) { return 255 * devt_encode(v); }
 static int worst(const uint8_t *p, int n, int v)
 {
     int i, m = 0;
@@ -129,30 +130,6 @@ int main(void)
         CHECK(a * 3 < b, msg);
     }
 
-    ok = 1;
-    for (a = 0, b = -1; a < 16; a += 0.003) { const double t = hdrr_tone(a); if (t <= b && t < 0.99999) ok = 0; if (t < 0.99 && fabs(hdrr_untone(t) - a) > 1e-3 * (a + 0.01)) ok = 0; b = t; }
-    CHECK(ok, "the tone curve always rises, and its inverse is its inverse");
-    {
-        static hdrr_curve_t cv;
-        hdrr_curve_make(&cv, 0);
-        for (ok = 1, a = 0; a < 16; a += 0.0007) if (fabs(hdrr_curve(&cv, (float)a) - hdrr_tone(a)) > 1e-3) ok = 0;
-        CHECK(ok, "its table is the curve, to 0.001");
-        for (ok = 1, b = -1, a = 0; a <= 1; a += 0.0007) {
-            const float t = hdrr_cam_read(cv.cam, (float)a);
-            if (t <= b || fabs(t - hdrr_camera(a)) > 1e-3 || fabs(hdrr_uncam(cv.cam, t) - a) > 1e-3) ok = 0;
-            b = t;
-        }
-        {   /* look.blacks */
-            static hdrr_curve_t cb;
-            int up = 1;
-            hdrr_curve_make(&cb, 100);
-            for (b = -1, a = 0; a <= 1; a += 0.0007) { const float t = hdrr_cam_read(cb.cam, (float)a); if (t <= b || t < hdrr_cam_read(cv.cam, (float)a) - 1e-6) up = 0; b = t; }
-            CHECK(up && fabs(255 * hdrr_cam_read(cb.cam, 30 / 255.0f) - 30) < 1 && fabs(hdrr_cam_read(cb.cam, 0.7f) - hdrr_cam_read(cv.cam, 0.7f)) < 1e-4,
-                  "the blacks given back: always rising, 30 stays 30, the light tones as they were");
-        }
-        CHECK(ok && fabs(255 * hdrr_camera(50 / 255.0) - 15) < 3, "the camera's shadows: always rising, 50 comes out near 15, and back");
-    }
-
     for (ok = 1, c = 0; c < 4; ++c) for (a = 0.02; a < 5; a *= 2.4) {
         flat((float)a, (float)a, (float)a);
         shoot(&in, c, 2.5, 1, 0);
@@ -173,7 +150,7 @@ int main(void)
     rc = hdrr_render(&in, Y, U, V, &rep);
     a = mean(Y, W_, 0, 0, W_, H_); b = plain(0.18);
     snprintf(msg, sizeof msg, "an ordinary scene keeps its brightness (%.0f, a plain development %.0f)", a, b);
-    CHECK(!rc && fabs(a - b) < 25, msg);
+    CHECK(!rc && fabs(a - b) < 12, msg);
 
     /* A dark room and a window 5 stops brighter, with detail in both. */
     for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) {
@@ -187,12 +164,12 @@ int main(void)
         double hi = 0, lo = 0; int nh = 0, nl = 0;
         for (y = 130; y < 260; ++y) for (x = 210; x < 330; ++x) if (x % 6 == 3 && y % 6 == 3) { if ((x / 6 + y / 6) & 1) { hi += Y[y * W_ + x]; ++nh; } else { lo += Y[y * W_ + x]; ++nl; } }
         hi /= nh; lo /= nl;
-        a = plain(5.0) - plain(3.0);
-        snprintf(msg, sizeof msg, "the window: its detail is %.0f levels, %.0f without tone mapping", hi - lo, a);
-        CHECK(!rc && hi - lo > 15 && hi - lo > 4 * a && hi < 253, msg);
+        a = cut_off(5.0) - cut_off(3.0);
+        snprintf(msg, sizeof msg, "the window, over twice the viewfinder's white: its detail is %.0f levels, %.0f cut at that white", hi - lo, a);
+        CHECK(!rc && hi - lo > 2 && a == 0 && hi < 253, msg);
         a = mean(Y, W_, 20, 20, 140, 360); b = 0.5 * (plain(0.09) + plain(0.054));
-        snprintf(msg, sizeof msg, "the room: lighter than without (%.0f, %.0f), still darker than the window", a, b);
-        CHECK(a > b + 5 && a < mean(Y, W_, 210, 130, 330, 260), msg);
+        snprintf(msg, sizeof msg, "the room: as without the window (%.0f, %.0f)", a, b);
+        CHECK(fabs(a - b) < 4 && a < mean(Y, W_, 210, 130, 330, 260), msg);
     }
     {   /* the shading map made finer: through its own points, and on a smooth
          * bowl the straight lines between the new points near the true one */
@@ -216,26 +193,11 @@ int main(void)
         free(fine);
         r_ = 65; CHECK(!mapsmooth(bowl, &r_, &c_) && r_ == 65, "a fine map: left alone");
     }
-    {   /* the look: the shadows' value opens the room, the contrast darkens its dark squares */
-        const double room = mean(Y, W_, 20, 20, 140, 360);
-        in.look.shadows = 100;
-        rc = hdrr_render(&in, Y2, U2, V2, &rep);
-        a = mean(Y2, W_, 20, 20, 140, 360);
-        in.look.shadows = 0;
-        rc |= hdrr_render(&in, Y2, U2, V2, &rep);
-        b = mean(Y2, W_, 20, 20, 140, 360);
-        snprintf(msg, sizeof msg, "the look's shadows: 0, 50, 100 give %.0f, %.0f, %.0f in the room", b, room, a);
-        CHECK(!rc && b + 3 < room && room + 3 < a, msg);
-        in.look.shadows = 50; in.look.contrast = 100;
-        rc = hdrr_render(&in, Y2, U2, V2, &rep);
-        CHECK(!rc && mean(Y2, W_, 20, 20, 140, 360) < room - 3, "the look's contrast: a dark room darker");
-        in.look.contrast = 15; in.look.highlights = 0;
-        rc = hdrr_render(&in, Y2, U2, V2, &rep);
-        CHECK(!rc && mean(Y2, W_, 210, 130, 330, 260) > mean(Y, W_, 210, 130, 330, 260) + 20 && rep.cut == 0, "the highlights at 0: the window left bright");
-        in.look.highlights = 100;
-        rc = hdrr_render(&in, Y2, U2, V2, &rep);
-    }
-    CHECK(rep.range_stops > 1.8 && rep.range_stops < 2.8 && rep.lift > 0 && rep.cut < -1, "the report: range, lightening, darkening");
+    CHECK(rep.range_stops > 1.8 && rep.range_stops < 2.8, "the report: the range");
+    in.look.z[DEVT_HIGHLIGHTS][DEVT_Z_LIGHT] = in.look.z[DEVT_WHITES][DEVT_Z_LIGHT] = -50;
+    a = mean(Y, W_, 20, 20, 140, 360); b = mean(Y, W_, 210, 130, 330, 260);
+    rc = hdrr_render(&in, Y, U, V, &rep);
+    CHECK(!rc && fabs(mean(Y, W_, 20, 20, 140, 360) - a) < 0.5 && mean(Y, W_, 210, 130, 330, 260) < b - 5, "the highlights and the whites darkened: the window alone");
 
     /* Threads: the same picture. */
     memcpy(Y2, Y, sizeof Y); memcpy(U2, U, sizeof U); memcpy(V2, V, sizeof V);
@@ -256,56 +218,7 @@ int main(void)
         rc = hdrr_render(&in, Yb, Ub, Vb, &rb);
         bar = mean(Yb, W_, 256, 150, 264, 250); wall = mean(Yb, W_, 20, 150, 60, 250);
         snprintf(msg, sizeof msg, "a bar between two bright panes: %.0f, the same wall far from them %.0f", bar, wall);
-        CHECK(!rc && fabs(bar - wall) < 0.12 * wall, msg);
-        in.look.relief = 0;
-        rc = hdrr_render(&in, Yb, Ub, Vb, &rb);
-        bar = mean(Yb, W_, 256, 150, 264, 250); wall = mean(Yb, W_, 20, 150, 60, 250);
-        CHECK(!rc && fabs(bar - wall) < 1, "relief 0: the very same");
-    }
-
-    {   /* look.open: the shadows rise, the blacks stay, and only where dark parts cover enough */
-        static uint8_t Yo[W_ * H_], Uo[W_ * H_ / 4], Vo[W_ * H_ / 4];
-        hdrr_report_t ro;
-        double g0, g1, k0, k1;
-        for (ok = 1, b = -1, a = 0; a <= 1; a += 0.001) { const double t = hdrr_open((float)a, 2 * HDRR_OPEN_MOST); if (t <= b) ok = 0; b = t; }
-        CHECK(ok && hdrr_open(5 / 255.0f, 2 * HDRR_OPEN_MOST) * 255 < 9 && hdrr_open(0.2857f, 2 * HDRR_OPEN_MOST) * 255 > 150, "twice over: still rising, further");
-        for (ok = 1, b = -1, a = 0; a <= 1; a += 0.001) { const double t = hdrr_open((float)a, HDRR_OPEN_MOST); if (t <= b || t < a - 1e-6) ok = 0; b = t; }
-        CHECK(ok && hdrr_open(5 / 255.0f, HDRR_OPEN_MOST) * 255 < 7 && hdrr_open(0.2857f, HDRR_OPEN_MOST) * 255 > 130, "the shadows' curve: always rising, 5 stays under 7, 73 comes out over 130");
-        for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) for (i = 0; i < 3; ++i) scene[(y * W_ + x) * 3 + i] = x < 380 ? (y < 60 ? 0.004f : 0.05f) : 0.5f;
-        shoot(&in, 0, 1.0, 0, 0);
-        in.look.shadows = in.look.highlights = in.look.relief = 0;
-        rc = hdrr_render(&in, Yo, Uo, Vo, &ro);
-        g0 = mean(Yo, W_, 40, 120, 340, 360); k0 = mean(Yo, W_, 40, 10, 340, 40);
-        in.look.open = 50;
-        rc |= hdrr_render(&in, Yo, Uo, Vo, &ro);
-        g1 = mean(Yo, W_, 40, 120, 340, 360); k1 = mean(Yo, W_, 40, 10, 340, 40);
-        snprintf(msg, sizeof msg, "a dark picture (%.0f %%): its shadows %.0f to %.0f, its blacks %.0f to %.0f", 100 * ro.dark, g0, g1, k0, k1);
-        CHECK(!rc && ro.dark > 0.7 && ro.dark < 0.8 && g1 > g0 + 10 && k1 < k0 + 2, msg);
-        for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) for (i = 0; i < 3; ++i) scene[(y * W_ + x) * 3 + i] = x < 120 ? 0.05f : 0.5f;
-        shoot(&in, 0, 1.0, 0, 0);
-        in.look.shadows = in.look.highlights = in.look.relief = 0; in.look.open = 100;
-        rc = hdrr_render(&in, Yo, Uo, Vo, &ro);
-        g1 = mean(Yo, W_, 20, 120, 90, 360);
-        CHECK(!rc && ro.dark < 0.3 && fabs(g1 - g0) < 1, "less than a third dark: left as it is");
-    }
-    {   /* look.local: a texture stronger, the two surfaces' means and the edge between them where they were */
-        static uint8_t Yo[W_ * H_], Yl[W_ * H_], Uo[W_ * H_ / 4], Vo[W_ * H_ / 4];
-        hdrr_report_t ro;
-        double t0, t1, m0, m1, n0, n1;
-        for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) for (i = 0; i < 3; ++i)
-            scene[(y * W_ + x) * 3 + i] = (float)((x < 256 ? 0.08 : 0.4) * (1 + 0.1 * sin(x / 3.0) * sin(y / 3.0)));
-        shoot(&in, 0, 1.0, 0, 0);
-        in.look.shadows = in.look.highlights = in.look.relief = 0;
-        rc = hdrr_render(&in, Yo, Uo, Vo, &ro);
-        in.look.local = 50;
-        rc |= hdrr_render(&in, Yl, Uo, Vo, &ro);
-        m0 = mean(Yo, W_, 60, 60, 200, 320); m1 = mean(Yl, W_, 60, 60, 200, 320);
-        n0 = mean(Yo, W_, 310, 60, 450, 320); n1 = mean(Yl, W_, 310, 60, 450, 320);
-        for (t0 = t1 = 0, y = 60; y < 320; ++y) for (x = 60; x < 200; ++x) { t0 += fabs(Yo[y * W_ + x] - m0); t1 += fabs(Yl[y * W_ + x] - m1); }
-        snprintf(msg, sizeof msg, "the surfaces' own contrast: x %.2f; their means %.1f to %.1f, %.1f to %.1f", t1 / t0, m0, m1, n0, n1);
-        CHECK(!rc && t1 > 1.4 * t0 && fabs(m1 - m0) < 2 && fabs(n1 - n0) < 2, msg);
-        a = mean(Yl, W_, 262, 60, 270, 320); b = mean(Yo, W_, 262, 60, 270, 320);
-        CHECK(fabs(a - b) < 4, "and no rim along the edge between them");
+        CHECK(!rc && fabs(bar - wall) < 1, msg);
     }
 
     /* Seams: a smooth ramp, the steps across the tiles' borders as elsewhere. */
@@ -343,10 +256,15 @@ int main(void)
     for (i = 0; i < W_ * H_ * 3; ++i) scene[i] = scene[i] * 0.4f + 0.35f;       /* a veil */
     shoot(&in, 0, 1.0, 0, 0);
     rc = hdrr_render(&in, Y2, U2, V2, &rep);
-    in.adj.haze = 100; in.adj.contrast = 20;
+    in.adj.haze = 100;
     rc |= hdrr_render(&in, Y, U, V, &rep);
-    snprintf(msg, sizeof msg, "a veil removed: darker (%.0f, %.0f before), its light let through seen (%.2f)", mean(Y, W_, 0, 0, W_, H_), mean(Y2, W_, 0, 0, W_, H_), rep.haze_t);
-    CHECK(!rc && mean(Y, W_, 0, 0, W_, H_) < mean(Y2, W_, 0, 0, W_, H_) - 20 && rep.haze_t < 0.8f, msg);
+    a = b = 0;
+    for (i = 0; i < W_ * H_; ++i) { a += abs(Y[i] - 178); b += abs(Y2[i] - 178); }
+    snprintf(msg, sizeof msg, "a veil removed: x %.2f contrast, its light let through seen (%.2f)", a / b, rep.haze_t);
+    CHECK(!rc && a > 1.3 * b && rep.haze_t < 0.95f, msg);
+    in.look.g[DEVT_HAZE] = 100; in.adj.haze = 0;
+    rc = hdrr_render(&in, Y2, U2, V2, &rep);
+    CHECK(!rc && !memcmp(Y, Y2, sizeof Y), "the look's haze removal: the same as the filters'");
 
     flat(0, 0, 0);
     shoot(&in, 0, 3.0, 1, 0.002);
@@ -360,7 +278,7 @@ int main(void)
     in.cx = 1; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.cx = 0;
     in.cx = 2; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.cx = 0;
     in.white = 10; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.white = WHITE;
-    in.look.colour = 101; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.look.colour = 30;
+    in.look.g[DEVT_CONTRAST] = 101; ok &= hdrr_render(&in, Y, U, V, &rep) == -1; in.look.g[DEVT_CONTRAST] = 0;
     in.shade = shade; in.sr = 1; in.sc = 7; ok &= hdrr_render(&in, Y, U, V, &rep) == -1;
     CHECK(ok, "bad arguments refused");
 

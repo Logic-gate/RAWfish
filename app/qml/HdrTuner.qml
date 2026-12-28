@@ -1,25 +1,25 @@
 /*
- * HdrTuner.qml -- Develop: a photo of the gallery that has its DNG, HDR or not, made
- * into a JPG again with sliders under it (edit(), patch 0769).
+ * HdrTuner.qml -- Develop: a DNG of the gallery, HDR or not, made into a JPG with
+ * sliders under it (edit()).
  *
- * "hdrload" gives the DNG to the engine, which answers with the values to start
- * from (the signal hdrLoaded): those the JPG shown was developed with, when it comes
- * from here; else those of rawfish-ir.conf's [develop], by default as near as one
- * setting can be to RAWfish-ir's own JPG. At each move of a slider the engine
- * develops a small copy of it ("hdrpreview", its answer the signal hdrPreview), shown
- * here; zoomed in and at rest, the whole of it. One is asked for at a time (next()):
- * a slider moved meanwhile asks for the next when it comes. Save makes a new JPG
- * beside the photo, its values in its description and in develop-looks.txt; the
- * JPG and the DNG stay as they are.
+ * "hdrload" gives the DNG to the engine, which answers once it is read (the signal
+ * hdrLoaded). It starts from the values of rawfish-ir.conf's [develop] (configured()),
+ * which are the look of the HDR photos too: the page sends them before each one. By
+ * default an HDR JPG looks as it did before darktable's formulas, and an ordinary DNG
+ * comes near RAWfish-ir's own JPG (docs/DEVELOP.md). At each move of a slider the
+ * engine develops a small copy of it ("hdrpreview", its answer the signal
+ * hdrPreview), shown here; zoomed in and at rest, the whole of it. One is asked
+ * for at a time (next()): a slider moved meanwhile asks for the next when it comes.
+ * Save makes a new JPG beside the photo, its values in its description and in
+ * develop-values.txt; the JPG and the DNG stay as they are.
  *
- * Six tabs: Global, for the whole photo, then the five tones, blacks to whites, each
- * with its own luminosity, contrast, warmth, tint and saturation
- * (android/hdrtones.h). A dot marks those where something was moved.
+ * Six tabs: Global, for the whole photo, then the five zones, blacks to whites, by each
+ * pixel's own brightness. The formulas are darktable's (android/devtone.h,
+ * docs/DEVELOP.md). A dot marks the tabs where something was moved.
  *
  * Compare goes from the sliders' picture to the one with the starting values, then
  * to the photo's JPG as the gallery shows it, when it has one. The first two have
- * the tones and the colours only: no lens fix, noise filter nor sharpening, which
- * the JPG saved has.
+ * the look only: no lens fix nor noise filter, which the JPG saved has.
  */
 import QtQuick 2.6
 import Sailfish.Silica 1.0
@@ -34,114 +34,107 @@ Rectangle {
     property bool moved: false                    // a slider moved since the last one was asked for
     property bool saving: false
     property string said: ""
-    property int lastMs: 0
-    property int dark: 0                          // the share of the photo that is dark, %
-    property var values: ({})
-    property var start: ({})                      // those it was opened with
+    property var values: []
+    property var start: []                        // those it was opened with
     property int shown: 0                         // 0 with the sliders, 1 the starting values, 2 the photo's JPG
     property var paths: ["", "", ""]              // their pictures ...
     property var whole: [false, false, false]     // ... and whether in full, not the small copy
     property int front: 0                         // which of the two Images is on the screen
     property bool ready: false                    // its DNG is read
     property string saved: ""                     // the last JPG saved here
+    property var kept: null                       // left with the app, to be opened again: its DNG, its JPG, its values
     signal closed(string saved)
     readonly property var names: [qsTr("Edited"), qsTr("As opened"), qsTr("The photo's JPG")]
-    // hdrlook's values, in its order: their names here; then the five of each tone,
-    // which are kept together, one list a tone.
-    readonly property var keys: ["developLighterShadows", "developContrast", "developSaturation", "developDarkerHighlights", "developTexture", "developWarmth",
-                                 "developTint", "developLocalContrast", "developHazeRemoval", "developExposure", "developLighterBlacks"]
-    readonly property var toneKeys: ["developBlacks", "developShadows", "developMids", "developHighlights", "developWhites"]
-    // tab: where it is, 0 the whole photo, 1..5 the tones. lo, hi, def: hdrlook's
-    // numbers; zero: the one shown as 0 (the contrast and the colours of the camera's
-    // own JPEG); tenths: shown divided by ten. rawfish-ir.conf has the values as shown.
+    // tab 0. lo, hi: the limits (devt_limits, android/devtone.h), in the order of the
+    // "hdrlook" command; tenths: shown divided by ten; def: with nothing in
+    // rawfish-ir.conf; no key: always starts from 0.
     readonly property var rows: [
-        { tab: 0, key: "developExposure", name: qsTr("Exposure"), lo: -30, def: 6, hi: 30, zero: 0, tenths: true },
-        { tab: 0, key: "developContrast", name: qsTr("Contrast"), lo: 0, def: 10, hi: 100, zero: 15 },
-        { tab: 0, key: "developWarmth", name: qsTr("Warmth"), lo: -50, def: 0, hi: 50, zero: 0 },
-        { tab: 0, key: "developTint", name: qsTr("Tint (green - magenta)"), lo: -50, def: 0, hi: 50, zero: 0 },
-        { tab: 0, key: "developSaturation", name: qsTr("Saturation"), lo: 0, def: 40, hi: 100, zero: 30 },
-        { tab: 0, key: "developDarkerHighlights", name: qsTr("Highlights darker"), lo: 0, def: 0, hi: 100, zero: 0 },
-        { tab: 0, key: "developTexture", name: qsTr("Texture kept (with Highlights darker)"), lo: 0, def: 50, hi: 100, zero: 0 },
-        { tab: 0, key: "developLocalContrast", name: qsTr("Local contrast"), lo: 0, def: 0, hi: 100, zero: 0 },
-        { tab: 0, key: "developHazeRemoval", name: qsTr("Haze removal"), lo: 0, def: 0, hi: 100, zero: 0 },
-        { tab: 1, key: "developLighterBlacks", name: qsTr("Blacks lighter"), lo: 0, def: 0, hi: 100, zero: 0 },
-        { tab: 2, key: "developLighterShadows", name: qsTr("Shadows lighter (if a third is dark)"), lo: 0, def: 0, hi: 200, zero: 0 }
+        { key: "developExposure", name: qsTr("Exposure"), lo: -30, def: 3, hi: 30, tenths: true },
+        { key: "developContrast", name: qsTr("Contrast"), lo: -100, def: 10, hi: 100 },
+        { key: "developTemperature", name: qsTr("Temperature"), lo: -100, def: 5, hi: 100 },
+        { key: "developTint", name: qsTr("Tint (green - magenta)"), lo: -100, def: 5, hi: 100 },
+        { key: "developSaturation", name: qsTr("Saturation"), lo: -100, def: -5, hi: 100 },
+        { key: "developLocalContrast", name: qsTr("Local contrast"), lo: 0, def: 20, hi: 100 },
+        { key: "", name: qsTr("Sharpness"), lo: 0, def: 0, hi: 100 },
+        { key: "developHazeRemoval", name: qsTr("Haze removal"), lo: 0, def: 0, hi: 100 }
     ]
-    readonly property var toneRows: [
+    // The five other tabs, all the same.
+    readonly property var zoneKeys: ["developBlacks", "developShadows", "developMids", "developHighlights", "developWhites"]
+    readonly property var zoneRows: [
         { name: qsTr("Luminosity"), lo: -100, hi: 100 },
         { name: qsTr("Contrast"), lo: -100, hi: 100 },
-        { name: qsTr("Warmth"), lo: -50, hi: 50 },
-        { name: qsTr("Tint (green - magenta)"), lo: -50, hi: 50 },
-        { name: qsTr("Saturation"), lo: -100, hi: 100 }
+        { name: qsTr("Temperature"), lo: -100, hi: 100 },
+        { name: qsTr("Tint (green - magenta)"), lo: -100, hi: 100 },
+        { name: qsTr("Saturation"), lo: -100, hi: 100 },
+        { name: qsTr("Sharpness"), lo: -100, hi: 100 }
     ]
+    readonly property var tabRows: tab === 0 ? rows : zoneRows
     readonly property var tabs: [qsTr("Global"), qsTr("Blacks"), qsTr("Shadows"), qsTr("Mids"), qsTr("Highlights"), qsTr("Whites")]
     property int tab: 0
-    // The tab's sliders: those of rows, then, for a tone, its five.
-    readonly property var tabRows: {
-        var out = rows.filter(function(r) { return r.tab === tab })
-        if (tab > 0) for (var i = 0; i < 5; ++i) {
-            var t = toneRows[i]
-            out.push({ key: toneKeys[tab - 1], at: i, name: t.name, lo: t.lo, hi: t.hi, zero: 0 })
-        }
-        return out
-    }
-    function amount(r) {
-        var v = values[r.key]
-        return v === undefined ? (r.def === undefined ? 0 : r.def) : r.at === undefined ? v : v[r.at]
-    }
+    // The values: all of hdrlook's 38 numbers in one list, the whole photo's 8, then 6 a zone.
+    function place(t, i) { return t === 0 ? i : rows.length + (t - 1) * zoneRows.length + i }
+    function amount(i) { return values.length > 0 ? values[place(tab, i)] : 0 }
     function touched(t) {                         // was anything moved in this tab?
-        function moved(k) { return values[k] !== undefined && String(values[k]) !== String(start[k]) }
-        return rows.some(function(r) { return r.tab === t && moved(r.key) }) || (t > 0 && moved(toneKeys[t - 1]))
+        return (t === 0 ? rows : zoneRows).some(function(r, i) { return values.length > 0 && values[place(t, i)] !== start[place(t, i)] })
     }
     // The starting values, from rawfish-ir.conf, read each time: it can be edited
     // while the app is open.
     function configured() {
-        var v = {}
-        function near(x, lo, hi, def) { x = Math.round(x); return isFinite(x) ? Math.max(lo, Math.min(hi, x)) : def }
-        rows.forEach(function(r) {
-            var x = parseFloat(viewfinder.setting(r.key, ""))
-            v[r.key] = near((r.tenths ? 10 * x : x) + r.zero, r.lo, r.hi, r.def)
-        })
-        toneKeys.forEach(function(k) {
+        function near(x, r) { x = Math.round(x); return isFinite(x) ? Math.max(r.lo, Math.min(r.hi, x)) : (r.def || 0) }
+        var v = rows.map(function(r) { return r.key === "" ? 0 : near((r.tenths ? 10 : 1) * parseFloat(viewfinder.setting(r.key, "")), r) })
+        zoneKeys.forEach(function(k) {
             var s = String(viewfinder.setting(k, "")).split(" ")
-            v[k] = toneRows.map(function(r, i) { return near(parseFloat(s[i]), r.lo, r.hi, 0) })
+            v = v.concat(zoneRows.map(function(r, i) { return i < 5 ? near(parseFloat(s[i]), r) : 0 }))      // the sharpness: from 0
         })
         return v
     }
-    function lookCommand(v) {
-        return "hdrlook " + keys.concat(toneKeys).map(function(k) { return Array.isArray(v[k]) ? v[k].join(" ") : v[k] }).join(" ")
-    }
-    // hdrlook's 36 numbers as values: the eleven, then a list for each tone.
-    function valuesFrom(n) {
-        var v = {}
-        for (var i = 0; i < keys.length; ++i) v[keys[i]] = n[i]
-        for (var t = 0; t < 5; ++t) v[toneKeys[t]] = [0, 1, 2, 3, 4].map(function(k) { return n[keys.length + 5 * t + k] })
-        return v
-    }
+    function lookCommand(v) { return "hdrlook " + v.join(" ") }
     visible: open
     color: "black"
 
-    // A photo of the gallery: its DNG, and the JPG shown ("": none). Its JPG is
+    // A photo of the gallery: its DNG, and the JPG saved with it ("": none). Its JPG is
     // seen until the first picture is developed.
     function edit(dng, jpg) {
         if (open || !viewfinder.running) return
-        said = qsTr("Opening..."); lastMs = 0; dark = 0; saving = false; shown = 0; moved = false
+        said = qsTr("Opening..."); saving = false; shown = 0; moved = false
+        start = configured()
         paths = ["", "", jpg]; whole = [false, false, true]
-        ready = false; saved = ""; values = ({}); start = ({})
+        ready = false; saved = ""; values = []
         flick.reset()
+        kept = { dng: dng, jpg: jpg, values: null, tries: 0 }
         open = true
         busy = true
         if (jpg !== "") pictures.itemAt(1 - front).source = fileUrl(jpg)
-        wait.restart()
-        viewfinder.sendCommand(lookCommand(configured()))   // where a photo that does not say its values starts from
-        viewfinder.sendCommand("hdrload " + dng + (jpg !== "" ? "\t" + jpg : ""))
+        load()
     }
-    function loaded(ok, hdr, look, why) {
+    function load() {
+        wait.restart()
+        viewfinder.sendCommand(lookCommand(start))          // what it is opened with
+        viewfinder.sendCommand("hdrload " + kept.dng + (kept.jpg !== "" ? "\t" + kept.jpg : ""))
+    }
+    // The app left, the camera closes and the photo opened goes with it; back, it
+    // is opened again, with the sliders where they were. again: given the time for
+    // the engine to have its settings; a few tries, it may not be ready.
+    function gone() {                             // (not "left": the children's parent.left would be it)
+        if (!open) return
+        if (ready) kept.values = values
+        ready = false; busy = false; saving = false; moved = false
+        wait.stop(); rest.stop(); again.stop()
+        said = qsTr("Opening...")
+    }
+    Timer {
+        id: again
+        interval: 700
+        onTriggered: if (tuner.open && !tuner.ready && tuner.viewfinder.running) { tuner.busy = true; tuner.load() }
+    }
+    function loaded(ok, why) {
         if (!open || ready) return
         busy = false
-        if (!ok || look.length !== keys.length + 25) { said = qsTr("Cannot open it: %1").arg(why); return }
-        start = valuesFrom(look)
-        values = start
+        if (!ok && kept.values && ++kept.tries < 6) { again.restart(); return }
+        if (!ok) { said = qsTr("Cannot open it: %1").arg(why); return }
+        values = kept.values || start
+        kept.values = null; kept.tries = 0
+        paths = ["", "", kept.jpg]; whole = [false, false, true]
         said = ""; ready = true; moved = true
         next()
     }
@@ -166,7 +159,7 @@ Rectangle {
         wait.restart()
         viewfinder.sendCommand(what)
     }
-    function came(kind, full, path, ms, share) {
+    function came(kind, full, path) {
         var i = kind === "start" ? 1 : 0
         if (!open || !ready) return
         busy = false
@@ -174,7 +167,6 @@ Rectangle {
         var p = paths.slice(), w = whole.slice()
         p[i] = path; w[i] = full
         paths = p; whole = w
-        if (i === 0) { lastMs = ms; dark = share }
         if (i === shown) display()
         next()
     }
@@ -191,12 +183,10 @@ Rectangle {
         display()
         rest.restart()
     }
-    function move(r, v) {                         // r: the slider (tabRows)
-        if (amount(r) === v || !ready) return
-        var o = {}
-        for (var k in values) o[k] = values[k]
-        if (r.at === undefined) o[r.key] = v
-        else { o[r.key] = values[r.key].slice(); o[r.key][r.at] = v }
+    function move(i, v) {                         // i: the slider's place in the tab
+        if (amount(i) === v || !ready) return
+        var o = values.slice()
+        o[place(tab, i)] = v
         values = o
         shown = 0; moved = true
         rest.restart()
@@ -215,7 +205,7 @@ Rectangle {
         wait.restart()
         viewfinder.sendCommand(lookCommand(values))
         viewfinder.sendCommand("yuv " + viewfinder.capturePrefix + " hdr=again colour=" + menu.yuvColour + " median=" + menu.yuvMedian
-                               + menu.yuvLumaField() + " sharpen=" + menu.yuvSharpen + " q=" + menu.effQuality)
+                               + menu.yuvLumaField() + " q=" + menu.effQuality)
     }
 
     Timer {                                       // no answer: the sliders are not left waiting
@@ -232,10 +222,9 @@ Rectangle {
             if (tuner.saving) { tuner.saving = false; tuner.said = qsTr("Saved") }
         }
         onShotFailed: if (tuner.saving) { tuner.saving = false; tuner.said = qsTr("Not saved") }
-        onHdrPreview: tuner.came(kind, full, path, ms, dark)
-        onHdrLoaded: tuner.loaded(ok, hdr, look, why)
-        // the camera closed (the app left): the RAW loaded went with it
-        onRunningChanged: if (!tuner.viewfinder.running) tuner.open = false
+        onHdrPreview: tuner.came(kind, full, path)
+        onHdrLoaded: tuner.loaded(ok, why)
+        onRunningChanged: if (!tuner.viewfinder.running) tuner.gone(); else if (tuner.open && !tuner.ready) again.restart()
     }
 
     MouseArea { anchors.fill: parent; preventStealing: true }     // nothing under it is touched
@@ -344,7 +333,7 @@ Rectangle {
             id: list
             anchors { left: parent.left; right: parent.right; top: tabRow.bottom; bottom: foot.top; margins: Theme.paddingMedium
                       leftMargin: Theme.horizontalPageMargin; rightMargin: Theme.horizontalPageMargin }
-            contentHeight: column.height
+            contentHeight: column.height + Theme.itemSizeExtraSmall / 2     // the last slider's touch zone too
             clip: true
             Column {
                 id: column
@@ -353,8 +342,7 @@ Rectangle {
                     model: tuner.tabRows
                     Item {
                         id: row
-                        readonly property int value: tuner.amount(modelData)
-                        readonly property int said: value - modelData.zero
+                        readonly property int value: { tuner.values; return tuner.amount(index) }
                         width: column.width; height: Theme.itemSizeExtraSmall
                         Label {
                             anchors { left: parent.left; top: parent.top }
@@ -363,7 +351,7 @@ Rectangle {
                         }
                         Label {
                             anchors { right: parent.right; top: parent.top }
-                            text: (modelData.lo < modelData.zero && row.said > 0 ? "+" : "") + (modelData.tenths ? (row.said / 10).toFixed(1) + " EV" : row.said)
+                            text: (modelData.lo < 0 && row.value > 0 ? "+" : "") + (modelData.tenths ? (row.value / 10).toFixed(1) + " EV" : row.value)
                             color: Theme.highlightColor; font { pixelSize: Theme.fontSizeExtraSmall; bold: true }
                         }
                         Rectangle {
@@ -381,9 +369,14 @@ Rectangle {
                         }
                         MouseArea {
                             id: rowArea
-                            anchors.fill: parent
+                            // as high as the row but centred on the track, half of it
+                            // below: a finger rather lands under the knob than over it
+                            anchors { left: parent.left; right: parent.right; verticalCenter: track.verticalCenter }
+                            height: parent.height
                             // A finger that goes sideways first moves the value, from where it
-                            // was; one that goes up or down scrolls the list.
+                            // was; one that goes up or down scrolls the list. At the track's
+                            // end it is at the slider's: from beside the knob, it moves it
+                            // faster, up to three times.
                             property bool mine: false
                             property real fromX: 0
                             property real fromY: 0
@@ -396,8 +389,10 @@ Rectangle {
                                     if (Math.abs(dx) < Theme.paddingSmall || Math.abs(dx) < Math.abs(mouse.y - fromY)) return
                                     mine = true; fromX = mouse.x; dx = 0
                                 }
-                                var v = fromV + dx / (row.width - knob.width) * (modelData.hi - modelData.lo)
-                                tuner.move(modelData, Math.max(modelData.lo, Math.min(modelData.hi, Math.round(v))))
+                                var most = (modelData.hi - modelData.lo) / (row.width - knob.width)
+                                var room = Math.max(1, dx > 0 ? row.width - knob.width / 2 - fromX : fromX - knob.width / 2)
+                                var v = fromV + dx * Math.min(3 * most, Math.max(most, (dx > 0 ? modelData.hi - fromV : fromV - modelData.lo) / room))
+                                tuner.move(index, Math.max(modelData.lo, Math.min(modelData.hi, Math.round(v))))
                             }
                             onReleased: mine = false
                             onCanceled: mine = false
@@ -420,8 +415,7 @@ Rectangle {
             Label {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: tuner.said !== "" ? tuner.said
-                    : (tuner.lastMs > 0 ? tuner.lastMs + " ms" : " ") + (tuner.dark > 0 ? "  -  " + qsTr("dark parts %1 %").arg(tuner.dark) : "")
+                text: tuner.said !== "" ? tuner.said : " "
                 color: "white"; font.pixelSize: Theme.fontSizeTiny
             }
             Row {

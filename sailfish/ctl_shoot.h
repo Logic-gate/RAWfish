@@ -22,7 +22,8 @@
  *   carry neither;
  * - HDR (hdr=1): one line with the pair the viewfinder shows (the exposure
  *   every frame of it is measured from; android/hdrmerge.h): "hdr" for a DNG
- *   (type raw), "yuv ... hdr=1" for our JPEG (type yuv), never a
+ *   (type raw), "yuv ... hdr=1" for our JPEG (type yuv; dng=1: the merged
+ *   DNG too; never n=, its frames are its own), never a
  *   bracket, never a stack (the interface takes a Σ speed to RAW).
  */
 #ifndef INDRAW_CTL_SHOOT_H
@@ -36,7 +37,8 @@ typedef struct {
     int raw;                    /* 1 raw, 0 jpeg */
     int hdr;                    /* 1: the HDR photo, from several RAW frames: a DNG (raw), a JPEG of ours (yuv) */
     int yuv;                    /* 1: our JPEG from the YUV stream (frames, colour, median, sharpen) */
-    int frames, colour, median, sharpen;
+    int frames, colour, median, sharpen;     /* frames: 1, 2, 4, 8, or 0: by the ISO (ctl_auto_frames) */
+    int frame_noise;            /* this camera's noise, % of the Jolla Phone 2's 26 mm (0: as it) */
     int luma_set, luma;         /* yuv: luma_set 1 = luma (0..3) sent; 0 = none sent, the device profile's default applies */
     int dng;                    /* yuv: a DNG of the same exposure too; a bracket in JPEG: the same series in DNG after it */
     int plain;                  /* yuv: a Rolapoid saved without it too */
@@ -45,6 +47,13 @@ typedef struct {
     int bracket;                /* -1 off, 0 = same exposure (bracket_n frames), 1..3 stops (3 frames) */
     int bracket_n;              /* bracket 0: 3, 5 or 7 frames (others: 3) */
 } ctl_shoot_req_t;
+
+/* How many frames our JPG takes at an ISO, by itself: 1 up to 250, 2 up to 600, 4 up to
+ * 1250, 8 over that, for a camera of noise 100; one with five times its variance (500)
+ * does at 50 what this one does at 250. Measured on 54 of our JPGs, ISO 100 to
+ * 3268 (28 Dec 2026): the grain left, in patches of 4 x 4 pixels of plain
+ * surfaces, then stays about what 2 frames leave at ISO 500. iso 0, not known: 2. */
+int ctl_auto_frames(int iso, int noise);
 
 #define CTL_SHOOT_MAX_LINES 8   /* x7 in JPEG + DNG: the burst, then seven raw shots in turn */
 #define CTL_SHOOT_LINE 256

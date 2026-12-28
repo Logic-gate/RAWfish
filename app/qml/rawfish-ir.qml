@@ -265,8 +265,10 @@ ApplicationWindow {
             // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
             // between starts: the app always opens in jpg. (snap, a light photo
             // for utility shots, went in 0.3.13.) HDR is not a type but a
-            // switch of the menu (settingsMenu.hdrOn): a JPG and its HDR DNG.
+            // switch of the menu (settingsMenu.hdrOn): an HDR JPG, with its DNG in advanced mode.
             property string imageType: "jpg"
+            // What the shutter gives: in HDR a JPG, whatever TYPE is on.
+            readonly property string shotType: settingsMenu.hdrOn ? "jpg" : imageType
             // JPG is RAWfish-ir's own processing where the session holds the YUV
             // stream; elsewhere (exclusive streams, or a session that refused it)
             // it is the camera's JPEG, without a word: the photo is still a JPEG.
@@ -854,7 +856,7 @@ ApplicationWindow {
             ExposureLogic {
                 id: exposure
                 viewfinder: viewfinder
-                imageType: page.imageType
+                imageType: page.shotType
                 previewFps: settingsMenu.stackViewfinderFps
                 // No exposure change while the loupe moves without a reference
                 // (the controller pauses it by itself during a focus search).
@@ -1451,7 +1453,7 @@ ApplicationWindow {
                 // unless rawfish-ir.conf asks for the channel test.
                 viewfinder.zebraLuma = settingsMenu.zebraJpegMode !== "channel"
                 // raw: the RAW's measured share; the strength scales it
-                viewfinder.zebraRawShare = page.imageType === "raw"
+                viewfinder.zebraRawShare = page.shotType === "raw"
                 viewfinder.zebraShareScale = zb
             }
             onImageTypeChanged: {
@@ -1515,14 +1517,13 @@ ApplicationWindow {
                 // as a bracket is chosen (see sessionStreams). Since 0.2.0 the
                 // bracket was sent with type=yuv, which ignores it: one photo came
                 // out instead of three.
-                // HDR (hdr=1): in jpg, our JPEG as without it, then the engine takes
-                // RAW frames and merges them (android/hdrmerge.h) into a DNG of the
-                // same name, for the gallery's Develop (HdrTuner.qml); in raw, the DNG.
-                var isRaw = (page.imageType === "raw"), hdr = settingsMenu.hdrOn
-                var isYuv = (page.imageType === "jpg" && (page.ownJpeg || hdr) && settingsMenu.effBracket === "off")
-                // no JPEG of ours beside the RAW (exclusive streams): made from the
-                // merged frames, with Develop's starting values
-                if (hdr && isYuv && !page.ownJpeg) viewfinder.sendCommand(hdrTuner.lookCommand(hdrTuner.configured()))
+                // HDR (hdr=1): the engine takes RAW frames, merges them (android/hdrmerge.h)
+                // and develops them into our JPG; in advanced mode the merged RAW is
+                // kept too, as a DNG of the same name, for the gallery's Develop.
+                var isRaw = (page.shotType === "raw"), hdr = settingsMenu.hdrOn
+                var isYuv = (page.shotType === "jpg" && (page.ownJpeg || hdr) && settingsMenu.effBracket === "off")
+                // its look: Develop's starting values
+                if (hdr && isYuv) viewfinder.sendCommand(hdrTuner.lookCommand(hdrTuner.configured()))
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
                                        + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" : "")
                                        + " q=" + settingsMenu.effQuality
@@ -1537,7 +1538,7 @@ ApplicationWindow {
                                                 + " colour=" + settingsMenu.yuvColour
                                                   + " median=" + settingsMenu.yuvMedian + settingsMenu.yuvLumaField()
                                                   + " sharpen=" + settingsMenu.yuvSharpen
-                                                  + (page.dngWithJpg && !hdr ? " dng=1" : "")
+                                                  + ((hdr ? settingsMenu.advanced : page.dngWithJpg) ? " dng=1" : "")
                                                   + (settingsMenu.rolapoidOn && settingsMenu.rolapoidKeepOriginal ? " plain=1" : "") : ""))
             }
 
@@ -1765,7 +1766,7 @@ ApplicationWindow {
                     }
                     // Histogram/meter source: the RAW16 meter for raw (linear,
                     // the latitude of the file), the viewfinder for jpg.
-                    histogramSource: page.imageType === "raw" ? "raw" : "vf"
+                    histogramSource: page.shotType === "raw" ? "raw" : "vf"
                     // HDR: what is striped may well be kept by the photo's short
                     // frames: faint stripes
                     zebraFaint: settingsMenu.hdrOn
@@ -1846,14 +1847,6 @@ ApplicationWindow {
                     visible: page.noticeText !== "" && viewfinder.running
                     text: page.noticeText
                     color: "white"; font.pixelSize: Theme.fontSizeSmall
-                    style: Text.Outline; styleColor: "black"
-                }
-                // HDR on: said in the viewfinder, small, in its lower left corner.
-                Label {
-                    anchors { left: parent.left; bottom: parent.bottom; margins: Theme.paddingMedium }
-                    visible: settingsMenu.hdrOn && viewfinder.running && !page.hdrCapturing
-                    text: qsTr("HDR")
-                    color: "white"; font.pixelSize: Theme.fontSizeExtraSmall; font.bold: true
                     style: Text.Outline; styleColor: "black"
                 }
                 // HDR: its frames being taken (a second or two): hold still.
@@ -2416,13 +2409,13 @@ ApplicationWindow {
                         onRawSessionFailed: { page.imageType = "jpg"; rawFailTimer.restart() }
                     }
                 }
-                // TYPE tapped where there is only jpg: why (same place as above).
+                // TYPE tapped where there is nothing to choose: why (same place as above).
                 Label {
                     anchors { bottom: limitsNotice.top; horizontalCenter: parent.horizontalCenter; bottomMargin: Theme.paddingSmall }
                     width: parent.width - 2 * Theme.paddingLarge
                     wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
-                    visible: noDngTimer.running && page.typeChoices.length < 2
-                    text: settingsMenu.rolapoidOn ? qsTr("Rolapoid: jpg only") : qsTr("This camera can't make DNGs")
+                    visible: noDngTimer.running && (page.typeChoices.length < 2 || settingsMenu.hdrOn)
+                    text: settingsMenu.hdrOn ? qsTr("HDR: an HDR JPG and its DNG") : settingsMenu.rolapoidOn ? qsTr("Rolapoid: jpg only") : qsTr("This camera can't make DNGs")
                     color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
                     style: Text.Outline; styleColor: "black"
                     Timer { id: noDngTimer; interval: 3000 }
@@ -2823,7 +2816,7 @@ ApplicationWindow {
                         CycleButton {
                             width: parent.width; height: (parent.height - parent.topPadding) / page.leftButtons
                             compact: page.compactDeck
-                            caption: qsTr("TYPE"); value: page.typeLabel(page.typeChosen)
+                            caption: qsTr("TYPE"); value: settingsMenu.hdrOn ? qsTr("HDR\n+ JPG") : page.typeLabel(page.typeChosen)
                             // A photo being taken or computed (viewfinder.processing):
                             // three dots turn round the button, each a little behind
                             // and fainter than the one before.
@@ -2849,14 +2842,14 @@ ApplicationWindow {
                             }
                             visible: page.typeButtonShown
                             // Greyed on a Σ speed (stacking writes a DNG only), and
-                            // where there is no DNG to choose: a tap then says why.
+                            // where there is nothing to choose, no DNG or HDR: a tap then says why.
                             enabled: !page.stackSelected
                             opacity: page.stackSelected ? Theme.opacityLow : 1.0
                             // (the words alone: the dots of a photo being made stay clear)
-                            textColor: page.typeChoices.length < 2 ? Theme.rgba("white", Theme.opacityLow) : "white"
+                            textColor: page.typeChoices.length < 2 || settingsMenu.hdrOn ? Theme.rgba("white", Theme.opacityLow) : "white"
                             onCycle: {
                                 var t = page.typeChoices          // see typeChoices
-                                if (t.length < 2) { noDngTimer.restart(); return }
+                                if (t.length < 2 || settingsMenu.hdrOn) { noDngTimer.restart(); return }
                                 page.chooseType(t[(t.indexOf(page.typeChosen)+1) % t.length])
                                 if (settingsMenu.vibrateTypeChangeMs > 0) typeFeedback.start()   // a very short tick
                             }
@@ -2912,14 +2905,6 @@ ApplicationWindow {
                             readonly property real barW: Math.max(2, Math.round(Theme.paddingSmall / 2))
                             readonly property bool hdr: settingsMenu.hdrOn
                             onHdrChanged: requestPaint()
-                            // why its right bar is faint
-                            Label {
-                                anchors { right: parent.right; rightMargin: 2 * parent.barW; top: parent.top }
-                                visible: parent.hdr
-                                text: qsTr("HDR")
-                                color: app.deckTextColor; opacity: 0.7
-                                font.pixelSize: Theme.fontSizeTiny
-                            }
                             function drawChannel(ctx, values, color, x0, w, h) {
                                 if (!values || values.length === 0) return
                                 ctx.beginPath()
@@ -3128,6 +3113,16 @@ ApplicationWindow {
                                         anchors.fill: parent
                                         source: "image://theme/icon-camera-shutter"
                                         opacity: shutter.pressed ? 0.5 : 1.0
+                                    }
+                                    // HDR on: said on the button itself, as wide as its disc
+                                    // (0.85 of the icon), the letters' corners a little out of it.
+                                    Label {
+                                        anchors.centerIn: parent
+                                        visible: settingsMenu.hdrOn
+                                        text: qsTr("HDR")
+                                        color: Theme.highlightColor
+                                        style: Text.Outline; styleColor: "black"
+                                        font { pixelSize: Math.round(shutter.width * 0.42); bold: true }
                                     }
                                 }
                             }

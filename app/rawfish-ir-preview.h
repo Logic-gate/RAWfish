@@ -423,6 +423,9 @@ public:
     Q_INVOKABLE void setOutput(const QString &prefix, const QString &jpgDir, const QString &dngDir);
     /* Deletes a capture (the gallery's delete action). */
     Q_INVOKABLE bool deleteFile(const QString &path);
+    /* What a JPG or a DNG of ours is made from, by its description: "yuv" (our JPG),
+     * "hdr" (the merged HDR frames, or a JPG of them), "raw" (a JPG of a plain DNG), else "". */
+    Q_INVOKABLE QString photoKind(const QString &path) const;
     /* Reads a JSON object file (e.g. the simple-mode layout), {} if absent. */
     Q_INVOKABLE QVariantMap readJsonFile(const QString &path);
     /* The filter's bleach bypass, vignette, film grain, soft focus and
@@ -519,8 +522,8 @@ signals:
     void hdrCaptured();
     /* A photo of the gallery developed again (HdrTuner.qml). Its picture, as a JPEG at
      * path ("" when it could not be made), small or full; kind: "now" the sliders', "start" the
-     * one with the values it was opened with; dark: the share of it that is dark, %. */
-    void hdrPreview(const QString &kind, bool full, const QString &path, int ms, int dark);
+     * one with the values it was opened with. */
+    void hdrPreview(const QString &kind, bool full, const QString &path, int ms);
     /* It is opened ("hdrload", patch 0769), or why not; hdr: made by the HDR; look: the
      * values it starts from, in the order of the "hdrlook" command. */
     void hdrLoaded(bool ok, bool hdr, const QVariantList &look, const QString &why);

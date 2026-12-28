@@ -1174,6 +1174,42 @@ bool IndrawPreview::deleteFile(const QString &path)
     return QFile::remove(path);
 }
 
+/* The ImageDescription (tag 270) of a TIFF's first directory: of the DNG itself, or of the
+ * JPG's Exif block, right at its start. Little-endian, as we write both. */
+static QByteArray fileDescription(const QString &path)
+{
+    QFile f(path);
+    qint64 tiff = 0;
+    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
+    if (path.endsWith(QLatin1String(".jpg"))) {
+        const int at = f.read(4096).indexOf(QByteArray("Exif\0\0II*\0", 10));
+        if (at < 0) return QByteArray();
+        tiff = at + 6;
+    }
+    const auto bytes = [&f, tiff](quint32 at, int n) { return f.seek(tiff + at) ? f.read(n) : QByteArray(); };
+    const auto num = [](const QByteArray &b, int at, int n) {
+        quint32 v = 0;
+        for (int i = n - 1; i >= 0; --i) v = v << 8 | (at + i < b.size() ? quint8(b.at(at + i)) : 0);
+        return v;
+    };
+    const QByteArray head = bytes(0, 8);
+    if (!head.startsWith(QByteArray("II*\0", 4)) || head.size() != 8) return QByteArray();
+    const quint32 dir = num(head, 4, 4);
+    const int count = int(num(bytes(dir, 2), 0, 2));
+    const QByteArray list = bytes(dir + 2, 12 * count);
+    for (int i = 0; i + 12 <= list.size(); i += 12)
+        if (num(list, i, 2) == 270 && num(list, i + 2, 2) == 2 && num(list, i + 4, 4) > 4)
+            return bytes(num(list, i + 8, 4), int(qMin(num(list, i + 4, 4), quint32(60))));      /* its beginning is enough */
+    return QByteArray();
+}
+QString IndrawPreview::photoKind(const QString &path) const
+{
+    if (!pathWithin(path, m_jpgDir) && !pathWithin(path, m_dngDir)) return QString();
+    const QByteArray d = fileDescription(path);
+    return d.startsWith("RAWfish-ir HDR") ? QStringLiteral("hdr") : d.startsWith("RAWfish-ir JPG from RAW") ? QStringLiteral("raw")
+         : d.startsWith("RAWfish-ir JPG from YUV") ? QStringLiteral("yuv") : QString();
+}
+
 bool IndrawPreview::saveScreenshot(const QString &path)
 {
     if (!window()) return false;
@@ -1504,7 +1540,7 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         if (m_shotPending) setProcessing(true);
     } else if (name == "hdrpreview") {
         emit hdrPreview(QString::fromLatin1(f.value("kind")), f.value("full").toInt() != 0, QString::fromUtf8(f.value("path")),
-                        f.value("ms").toInt(), f.value("dark").toInt());
+                        f.value("ms").toInt());
     } else if (name == "hdrloaded") {
         QVariantList look;
         for (const QByteArray &v : f.value("look").split(',')) look.append(v.toInt());

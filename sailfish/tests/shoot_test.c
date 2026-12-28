@@ -59,6 +59,21 @@ int main(void)
     r.dng = 0; r.frames = 8;
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
     CHECK(n == 1 && !strncmp(lines[0], "yuv photo n=8 colour=2 ", 23), "yuv: 8 frames");
+    {   /* the frames by the ISO, and by the camera's noise */
+        static const struct { int iso, noise, n; } a[] = { { 100, 100, 1 }, { 250, 100, 1 }, { 251, 100, 2 }, { 600, 100, 2 }, { 1000, 100, 4 }, { 1600, 100, 8 }, { 0, 100, 2 },
+                                                           { 100, 500, 2 }, { 200, 500, 4 }, { 400, 500, 8 }, { 400, 0, 2 } };
+        const int iso = xs.iso;
+        unsigned k;
+        r.frames = 0;
+        for (k = 0; k < sizeof a / sizeof a[0]; ++k) {
+            char want[24];
+            xs.iso = a[k].iso; r.frame_noise = a[k].noise;
+            snprintf(want, sizeof want, "yuv photo n=%d ", a[k].n);
+            n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
+            CHECK(n == 1 && !strncmp(lines[0], want, strlen(want)), "auto: the frames by the ISO");
+        }
+        xs.iso = iso;
+    }
     r.frames = 4;
     r.yuv = 0; r.dng = 0;
     /* 3b'. a yuv request WITH a bracket is not one photo: it becomes the
@@ -76,13 +91,16 @@ int main(void)
     n = ctl_shoot_lines(&r, &xs, 5e8, 1e6, &fs, lines);
     CHECK(n == 1 && !strncmp(lines[0], "hdr photo exp=", 14) && strstr(lines[0], " iso=") && !strstr(lines[0], "q="), "hdr: one hdr line with the pair");
     /*     as a JPG: our JPEG's line, with its filters and quality, the pair
-     *     always; its DNG is the HDR one, not asked. */
+     *     always, no n= (it has its own frames); dng: the merged RAW too. */
     {
         ctl_shoot_req_t h = r;
         h.raw = 0; h.yuv = 1; h.colour = 2; h.median = 1; h.sharpen = 3; h.quality = 90; h.frames = 4; h.luma_set = 1; h.luma = 1; h.dng = 1;
         n = ctl_shoot_lines(&h, &xs, 5e8, 1e6, &fs, lines);
-        CHECK(n == 1 && !strcmp(lines[0], "yuv photo hdr=1 n=4 colour=2 median=1 luma=1 sharpen=3 q=90 exp=0.0166667 iso=400"),
+        CHECK(n == 1 && !strcmp(lines[0], "yuv photo hdr=1 colour=2 median=1 luma=1 sharpen=3 q=90 dng=1 exp=0.0166667 iso=400"),
               "hdr as a JPG: one yuv line with hdr=1 and the pair");
+        h.dng = 0;
+        n = ctl_shoot_lines(&h, &xs, 5e8, 1e6, &fs, lines);
+        CHECK(n == 1 && !strstr(lines[0], "dng"), "hdr as a JPG alone: no DNG");
     }
     r.hdr = 0; r.bracket = -1;
     /* 4. a stacked shutter with a pair: a stack. */

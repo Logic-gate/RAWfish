@@ -319,8 +319,8 @@ cause can be looked for and a shipped profile written.
   `[camera_N]`) and the value the menu's green ring marks, while the user has
   not chosen one for this camera. Each key absent, or not one of its
   values, is the app's own default (in brackets):
-  - `"jpg_merge_frames": 1 | 2 | 4 | 8` -- the frames merged into one photo (1:
-    no merge);
+  - `"jpg_merge_frames": 0 | 1 | 2 | 4 | 8` -- the frames merged into one photo (0:
+    "auto", by the ISO; 1: no merge) (0);
   - `"jpg_colour_nr": 0..5` -- the colour noise filter (2);
   - `"jpg_moire": 0..4` -- the false-colour filter (0);
   - `"jpg_luma_nr": 0..3` -- the luminance noise filter (0): 1..3

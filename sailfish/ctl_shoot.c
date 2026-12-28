@@ -66,6 +66,16 @@ static int bracket_shots(const ctl_shoot_req_t *req, int raw, double ns, int iso
     return n;
 }
 
+int ctl_auto_frames(int iso, int noise)
+{
+    const double v = (double)iso * (noise > 0 ? noise : 100) / 100;
+    return iso <= 0 ? 2 : v <= 250 ? 1 : v <= 600 ? 2 : v <= 1250 ? 4 : 8;
+}
+static int frames_of(const ctl_shoot_req_t *req, int iso)
+{
+    return req->frames == 0 ? ctl_auto_frames(iso, req->frame_noise) : req->frames == 2 || req->frames == 4 || req->frames == 8 ? req->frames : 1;
+}
+
 int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
                     double shutter_max_ns, double exp_min_ns,
                     const ctl_focus_state_t *fs, char lines[CTL_SHOOT_MAX_LINES][CTL_SHOOT_LINE])
@@ -87,12 +97,12 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
      * the viewfinder shows goes along whether automatic or not: it is the
      * exposure the frames are measured from (none known: the engine's RAW
      * meter). No focus= : the lens is held where the viewfinder has it. */
-    if (req->hdr && req->yuv) {                  /* our JPEG's line, with the HDR DNG beside it */
+    if (req->hdr && req->yuv) {                  /* a JPG of ours made from them; dng: the merged RAW too */
         char lu[12] = "";
         if (req->luma_set && req->luma >= 0 && req->luma <= 3) snprintf(lu, sizeof lu, " luma=%d", req->luma);
-        if (!put(lines[0], &len, "yuv %s hdr=1 n=%d colour=%d median=%d%s sharpen=%d q=%d%s", req->name,
-                 req->frames == 2 || req->frames == 4 || req->frames == 8 ? req->frames : 1,
-                 req->colour, req->median, lu, req->sharpen, req->quality > 0 ? req->quality : 95, req->plain ? " plain=1" : ""))
+        if (!put(lines[0], &len, "yuv %s hdr=1 colour=%d median=%d%s sharpen=%d q=%d%s%s", req->name,
+                 req->colour, req->median, lu, req->sharpen, req->quality > 0 ? req->quality : 95,
+                 req->dng ? " dng=1" : "", req->plain ? " plain=1" : ""))
             return 0;
         if (ns > 0 && iso > 0 && !put(lines[0], &len, " exp=%.7f iso=%d", ns / 1e9, iso)) return 0;
         return 1;
@@ -107,7 +117,7 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
      * (it used to be taken, and its bracket dropped in silence); it goes on
      * to the camera's JPEG below, burst or three exposures. */
     if (req->yuv && req->bracket < 0) {
-        int nf = req->frames == 2 || req->frames == 4 || req->frames == 8 ? req->frames : 1;
+        int nf = frames_of(req, iso);
         char lu[12] = "";
         /* the luminance filter when the interface sent one (it does, this
          * camera's choice or default); none: the CLI's default, the device

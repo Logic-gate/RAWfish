@@ -60,8 +60,8 @@ static const char *const k_conf_head =
         "  with the app closed.\n"
         "\n"
         "The sections (in this file in a reading order): [menu] the camera menu,\n"
-        "[develop] a photo developed again, [shooting] how a photo is taken, [jpeg] the\n"
-        "JPEGs' processing, [viewfinder], [white_balance], [lens_shading], [filters]\n"
+        "[develop] the look of the HDR photos and of Develop, [shooting] how a photo is\n"
+        "taken, [jpeg] the JPEGs' processing, [viewfinder], [white_balance], [lens_shading], [filters]\n"
         "the filters and adjustments of our JPG, [kept] the values kept for a manual\n"
         "start, [advanced] tests and diagnostics, [internal] the app's own\n"
         "bookkeeping, and one [camera_N] per camera: our JPG's processing, the lens\n"
@@ -83,7 +83,7 @@ static const conf_section_t k_conf_sections[] = {
     { "menu",
         "--- The camera menu --------------------------------------------\n" },
     { "develop",
-        "--- Develop, in the gallery: read each time, so the app can stay open --------\n" },
+        "--- HDR photos and Develop: read each time, so the app can stay open ---------\n" },
     { "shooting",
         "--- How a photo is taken -------------------------------------------------\n" },
     { "jpeg",
@@ -220,38 +220,31 @@ static const conf_key_t k_conf_keys[] = {
         "The camera menu's HDR column, on the cameras with RAW; 0 hides it.\n"
         "Read at the start of the app.                 values: 0, 1            default 1\n" },
     /* [develop] */
-    { "develop", "developExposure", "0.6", "range:-3..3",
-        "The values Develop starts from, in the gallery, as its sliders say them. By\n"
-        "default, as near to RAWfish-ir's own JPG as one setting can be. The exposure,\n"
-        "in stops (EV).                                range -3..3             default 0.6\n" },
-    { "develop", "developContrast", "-5", "range:-15..85",
-        "Contrast; 0: as the camera's.                 range -15..85           default -5\n" },
-    { "develop", "developWarmth", "0", "range:-50..50",
-        "Warmer (+) or colder (-).                     range -50..50           default 0\n" },
-    { "develop", "developTint", "0", "range:-50..50",
-        "More magenta (+) or greener (-).              range -50..50           default 0\n" },
-    { "develop", "developSaturation", "10", "range:-30..70",
-        "Colours; 0: as the camera's.                  range -30..70           default 10\n" },
-    { "develop", "developDarkerHighlights", "0", "range:0..100",
-        "How far the light parts (a window, the sky) are darkened.\n"
-        "                                              range 0..100            default 0\n" },
-    { "develop", "developTexture", "50", "range:0..100",
-        "With the one above: small contrasts (folds, bark) kept; near 100, soft light\n"
-        "or dark edges can show around things.         range 0..100            default 50\n" },
-    { "develop", "developLocalContrast", "0", "range:0..100",
+    { "develop", "developExposure", "0.3", "range:-3..3",
+        "The look of the HDR photos, and the values Develop starts from, in the gallery,\n"
+        "as its sliders say them (the sharpness always from 0; docs/DEVELOP.md says\n"
+        "what each does). Read at each HDR photo. The exposure, in stops (EV).\n"
+        "                                              range -3..3             default 0.3\n" },
+    { "develop", "developContrast", "10", "range:-100..100",
+        "Contrast; lower also shows more of a bright sky.\n"
+        "                                              range -100..100         default 10\n" },
+    { "develop", "developTemperature", "5", "range:-100..100",
+        "Warmer (+) or colder (-); 100: from lamp light to daylight.\n"
+        "                                              range -100..100         default 5\n" },
+    { "develop", "developTint", "5", "range:-100..100",
+        "More magenta (+) or greener (-), 0.2 % a step.\n"
+        "                                              range -100..100         default 5\n" },
+    { "develop", "developSaturation", "-5", "range:-100..100",
+        "Colours; -100: black and white.               range -100..100         default -5\n" },
+    { "develop", "developLocalContrast", "20", "range:0..100",
         "Contrast inside each surface (bark, a floor), not between two of them.\n"
-        "                                              range 0..100            default 0\n" },
+        "                                              range 0..100            default 20\n" },
     { "develop", "developHazeRemoval", "0", "range:0..100",
         "Haze removal.                                 range 0..100            default 0\n" },
-    { "develop", "developLighterBlacks", "0", "range:0..100",
-        "The darkest tones lightened.                  range 0..100            default 0\n" },
-    { "develop", "developLighterShadows", "0", "range:0..200",
-        "The dark parts lightened, the blacks kept, only where they cover about a third\n"
-        "of the photo or more.                         range 0..200            default 0\n" },
     { "develop", "developBlacks", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
-        "One tone alone, by each pixel's own brightness: five numbers, its luminosity,\n"
-        "contrast, warmth, tint and saturation (-100..100; the warmth and the tint\n"
-        "-50..50). The blacks.                         e.g. 0 20 0 0 -10       default 0 0 0 0 0\n" },
+        "One zone alone, by each pixel's own brightness: five numbers, its luminosity,\n"
+        "contrast, temperature, tint and saturation (-100..100).\n"
+        "The blacks.                                   e.g. 0 20 0 0 -10       default 0 0 0 0 0\n" },
     { "develop", "developShadows", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
         "The same for the shadows.                                             default 0 0 0 0 0\n" },
     { "develop", "developMids", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
@@ -526,10 +519,11 @@ static const conf_key_t k_conf_keys[] = {
     { "white_balance", "wbOffset", NULL, "any",
         "A measured white carried to another camera (written by the app).\n" },
     /* [camera_N]: our JPG's processing, one section per camera */
-    { "camera", "jpgMergeFrames", "default", "list:default,1,2,4,8",
+    { "camera", "jpgMergeFrames", "default", "list:default,auto,1,2,4,8",
         "Frames merged into one photo, each part of a frame aligned on its own: less\n"
-        "grain, no texture lost, a little more time; 1 = no merge.\n"
-        "                                              values: default, 1, 2, 4, 8       app's default 1\n" },
+        "grain, no texture lost, a little more time; 1 = no merge. auto: 1 to 8, more as\n"
+        "the ISO rises and as the camera is noisy.\n"
+        "                                              values: default, auto, 1, 2, 4, 8       app's default auto\n" },
     { "camera", "jpgNoiseColourFilter", "default", "list:default,0,1,2,3,4,5",
         "Colour noise filter: 0 off, 1..5 = 1, 2, 3, 5, 8 times the measured noise\n"
         "(4 and 5 deliberately too much).             values: default, 0..5             app's default 2\n" },

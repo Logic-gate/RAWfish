@@ -59,10 +59,10 @@ while less than 300 MB are left where the photos go (a DNG takes about
 | Part | What it is |
 |---|---|
 | **FOCAL** | the camera, shown by its 35 mm-equivalent focal length; tap to switch camera (the new one starts without zoom, in automatic focus) |
-| **TYPE** | **jpg**, RAWfish-ir's JPEG, made from the camera's image before its noise reduction and sharpening; **jpg+dng**, the same with a DNG (the RAW) of the same exposure, in the DNG folder, under the same name and with the same description; the choice is kept. A bracket then gives the camera's JPEG series, then the same series as DNGs. A Σ is a DNG alone. Greyed where there is only jpg (a tap says why): a camera without RAW, the Rolapoid. Simple mode has no TYPE: jpg. On a phone that cannot take both at once, the second choice is **DNG** alone. |
+| **TYPE** | **jpg**, RAWfish-ir's JPEG, made from the camera's image before its noise reduction and sharpening; **jpg+dng**, the same with a DNG (the RAW) of the same exposure, in the DNG folder, under the same name and with the same description; the choice is kept. A bracket then gives the camera's JPEG series, then the same series as DNGs. A Σ is a DNG alone. Greyed where there is only jpg (a tap says why): a camera without RAW, the Rolapoid. With HDR on, greyed too: **HDR + JPG**, the HDR photo and its DNG. Simple mode has no TYPE: jpg. On a phone that cannot take both at once, the second choice is **DNG** alone. |
 
 | **FOCUS** | auto, or the distance held; a touch on a distance gives the focus back to auto (see "Focus") |
-| histogram | the tones of **what the viewfinder shows** (zoomed or in the loupe: that area), per colour, with clipping bars at each end. In **jpg** it is measured on the processed image; in **raw** on the sensor data itself, so it sits further left and narrower (no tone curve lifting the shadows), and its left bar is bigger: it counts photosites at or below black, where noise puts about half of the truly dark ones -- shadows with no information, as the DNG will hold them. With a reference circle, the circle's own tones are drawn as bright outlines over it. With HDR on, it still shows the viewfinder, not the photo to come; its right bar is faint and "HDR" is written beside it, since the photo keeps up to 3 stops over that white. It does not move while the HDR frames are taken |
+| histogram | the tones of **what the viewfinder shows** (zoomed or in the loupe: that area), per colour, with clipping bars at each end. In **jpg** it is measured on the processed image; in **raw** on the sensor data itself, so it sits further left and narrower (no tone curve lifting the shadows), and its left bar is bigger: it counts photosites at or below black, where noise puts about half of the truly dark ones -- shadows with no information, as the DNG will hold them. With a reference circle, the circle's own tones are drawn as bright outlines over it. With HDR on, it still shows the viewfinder, not the photo to come; its right bar is faint, since the photo keeps up to 3 stops over that white. It does not move while the HDR frames are taken |
 | **EV** wheel | brightness correction, in the camera's steps |
 | shutter | takes the picture. While a photo is being made (the dots round the TYPE button), one more press waits and is taken next; the others are ignored, without vibration |
 | **+ / −** (three of each, coloured) | left: warmth, by steps of 2 % of the red/blue ratio (orange + warmer, blue − cooler); middle: digital zoom, white (the JPEG is cropped; a DNG stays full frame): a tap steps by 0.25, a quick double tap (within 0.15 s) goes to the max / back to x1, and **holding** zooms progressively -- slowly at first, faster the longer you hold, at the same pace whatever the magnification (x1 to x2 takes as long as x2 to x4); changing camera puts it back to x1; right: tint, by steps of 1 % of green (magenta +, green −). **Holding** a warmth or tint button makes its value run, slowly at first, then faster, as far as red/blue x7 or /7 and green x4 or /4. Both start from zero on top of the camera's own white (Settings, "White balance per camera"); the steps are `wbWarmthButtonStep` and `wbTintButtonStep` in `rawfish-ir.conf`. A tap shows for a moment what it added |
@@ -249,7 +249,7 @@ anywhere on the menu (on a button too: nothing is picked then), to close.
 | Column | What it sets |
 |---|---|
 | Mode | the first column: **simple** (jpg, automatic focus and exposure, a brightness slider instead of the wheels, the cameras named standard / wide / tele / selfie) or **advanced** |
-| HDR | for a scene with both bright light and deep shadow (a window and the room behind it, a backlight): one press takes **six RAW frames**, five short ones that keep the bright parts and a longer one for the dark parts, aligns them and merges them into one photo. **Hold still** while "HDR: don't move, sailor!" is shown. What moves is taken from one frame alone, so that it is not doubled. In **jpg**, RAWfish-ir's own JPG is taken first, as without HDR, with its columns and filters, and the merged frames are written as a **DNG** of the same name; in **DNG**, that DNG alone. It is darker in itself, a developer opens it at the viewfinder's brightness, and **Develop**, in the gallery, makes another JPG of it (see "The gallery"). On a phone that cannot take our JPG and the RAW together (the XA2), the JPG is made from the merged frames. One size, the RAW's; no flash, no bracket, not with a Σ shutter. In simple mode too; greyed on a camera without RAW (the JP2's 18 mm), which makes no DNG either; off again at each start of the app. (`hdrShowInMenu=0` in `[menu]` hides the column) |
+| HDR | for a scene with both bright light and deep shadow (a window and the room behind it, a backlight): one press takes **six RAW frames**, five short ones that keep the bright parts and a longer one for the dark parts, aligns them and merges them into one photo. **Hold still** while "HDR: don't move, sailor!" is shown. What moves is taken from one frame alone, so that it is not doubled. The photo is a **JPG** developed from the merged frames, with the values Develop starts from (`[develop]` in `rawfish-ir.conf`), the menu's noise columns, sharpening and filters; the Frames column is greyed, HDR always takes its own six frames. In advanced mode the merged frames are kept too, as a **DNG** of the same name, whatever TYPE was on; simple mode gives the JPG alone. The DNG is darker in itself, a developer opens it at the viewfinder's brightness, and **Develop**, in the gallery, makes another JPG of it (see "The gallery"). One size, the RAW's; no flash, no bracket, not with a Σ shutter. In simple mode too; greyed on a camera without RAW (the JP2's 18 mm), which makes no DNG either; off again at each start of the app. (`hdrShowInMenu=0` in `[menu]` hides the column) |
 | Flash | off, auto (when dark), on, torch (continuous light); shown only if the camera has a flash. The flash makes everything automatic: with "auto" or "on" the exposure and the focus go automatic ("Toggling to full auto." if something was manual), the ISO, speed and FOCUS controls are greyed (a touch on them, or a tap or hold in the viewfinder, says "Flash is activated: full auto."), and the camera measures with a pre-flash first, so the shot takes half a second to a second longer. What was manual comes back when the flash goes off; the EV compensation stays available. The torch changes nothing. No flash in a burst, a bracket (shown "off", greyed) or a Σ. Our JPG is one frame with the flash. |
 | Timer | off, 3 s, 10 s |
 | Grid | rule-of-thirds lines |
@@ -259,7 +259,7 @@ anywhere on the menu (on a button too: nothing is picked then), to close.
 | Quality | JPEG quality: 20, 40, 60, 80, 90, 95 (default) or 100 |
 | White bal. | automatic or a preset (daylight, cloudy, tungsten...) |
 | Bracket | (not with a Σ shutter: there it shows "off", greyed, and the chosen bracket comes back when the shutter leaves Σ; in jpg the photos are the camera's own JPEG, as a line in the viewfinder says when the bracket is chosen) off; **x3**, **x5**, **x7**: three, five or seven shots as fast as the sensor allows, same exposure and focus (in JPEG a real burst, a few hundredths of a second apart; in raw one after the other) -- to merge afterwards (noise, or a stack in another program); or three shots at −N, 0, +N stops. With "JPG +DNG" (Settings: a DNG with each JPG) a bracket gives the camera's JPEG series first, then the same series again as DNGs: two series one after the other, not each shot as both |
-| JPG processing: Frames, Colour NR, Moiré, Luma NR, Sharpen | columns framed together, named under them: RAWfish-ir's processing of the **jpg**, shown when Settings > Camera menu > "JPG processing in the camera menu" is on (else set in `rawfish-ir.conf`). **Each camera keeps its own**: a choice made on one camera does not change the others, and each camera starts from its own defaults (the green rings; a choice of the default is "default" in `rawfish-ir.conf`, in the camera's section `[camera_N]`). The frames merged into one photo (1: no merge; 2, 4, 8: less grain, each part of a frame aligned on its own, for hand-held shots); then the colour noise filter, the false-colour filter, the luminance noise filter (Luma NR: after the merge, the grain left averaged away where it is no larger than 1, 1.5 or 2.2 times the noise, edges kept; off by default) and the sharpening; the default of each has a green ring. The defaults come from the camera's device profile, else the app's: on the JP2's 26 mm and every camera of the Xperia 10 III, 2 frames, colour NR 3, Luma NR 2, sharpen 2; on the JP2's 18 mm, 4 frames, colour NR 2, Luma NR 2, sharpen 3; elsewhere (the JP2's front camera, the Xperia XA2, whose merge is slow), the app's: one frame, colour NR 2, Luma NR off, sharpen 3. The more frames and the larger the size, the longer the photo takes: on the JP2's 26 mm at 8192x6144 (50 Mpx), from the release to the file, about 4 s for 2 frames, 9 s for 4 and 14 s for 8 (27 Nov 2026). Greyed together outside our jpg (raw, Σ, a bracket) |
+| JPG processing: Frames, Colour NR, Moiré, Luma NR, Sharpen | columns framed together, named under them: RAWfish-ir's processing of the **jpg**, shown when Settings > Camera menu > "JPG processing in the camera menu" is on (else set in `rawfish-ir.conf`). **Each camera keeps its own**: a choice made on one camera does not change the others, and each camera starts from its own defaults (the green rings; a choice of the default is "default" in `rawfish-ir.conf`, in the camera's section `[camera_N]`). The frames merged into one photo (1: no merge; 2, 4, 8: less grain, each part of a frame aligned on its own, for hand-held shots; **auto**, the default: 1 up to ISO 250, 2 up to 600, 4 up to 1250, 8 over that, for a camera as noisy as the JP2's 26 mm; its 18 mm, noisier, takes 2 up to 120, 4 up to 250, 8 over that); then the colour noise filter, the false-colour filter, the luminance noise filter (Luma NR: after the merge, the grain left averaged away where it is no larger than 1, 1.5 or 2.2 times the noise, edges kept; off by default) and the sharpening; the default of each has a green ring. The defaults come from the camera's device profile, else the app's: on the JP2's 26 mm and every camera of the Xperia 10 III, colour NR 3, Luma NR 2, sharpen 2; on the JP2's 18 mm, colour NR 2, Luma NR 2, sharpen 3; elsewhere, the app's: colour NR 2, Luma NR off, sharpen 3. The more frames and the larger the size, the longer the photo takes: on the JP2's 26 mm at 8192x6144 (50 Mpx), from the release to the file, about 4 s for 2 frames, 9 s for 4 and 14 s for 8 (27 Nov 2026). Greyed together outside our jpg (raw, Σ, a bracket); with HDR on, Frames alone is greyed |
 | Level | the level's zero: "factory" (the sensor's) or "zeroed" (recorded by holding "level" with the phone upright) |
 | Focus cal. | the focus calibration assistant (when enabled in Settings) |
 
@@ -283,24 +283,34 @@ goes on), details, and the cross back to the camera. A **DNG** is shown through 
 preview made from its own data, with a banner saying so: deleting it deletes
 the DNG.
 
-**Develop**, under the "3 / 27", is there when the photo has its DNG (taken in
-"JPG +DNG" or "DNG", or in HDR: then it is the HDR one): the photo is developed again from it, with sliders
-under it, to make a JPG of it. It opens about as RAWfish-ir's own JPG would be, or,
-on a JPG that comes from Develop, with the values that one was saved with.
-Six tabs: Global, for the whole photo, and Blacks, Shadows, Mids, Highlights and
-Whites, each with its own luminosity, contrast, warmth, tint and saturation; a dot
-marks the tabs where something was moved. Two fingers or a double tap zoom.
-**Reset** goes back to the values it opened with. **Compare** goes from the sliders'
-picture to the one it opened with, then to the photo's JPG when it has one. **Save**
-makes a new JPG beside the photo, `NAME_dev.jpg`, then `NAME_dev-2.jpg`; the photo's
-JPG and its DNG are never changed. The noise and sharpening columns of the menu
-apply to it; the filters chosen for the next photos do not; the lens fix does when
-the camera open is the one that took it.
+What each capture is stands over it, under the "3 / 27": **YUV JPG** (RAWfish-ir's own),
+**HDR JPG** (with HDR on), **DNG**, **HDR DNG**, **JPG from
+DNG** or **JPG from HDR DNG** (made by Develop), or JPG (the camera's, or another).
 
-Each Save adds a line to `develop-looks.txt`, beside `rawfish-ir.conf`: the values of
-all the sliders. Nothing reads it. To start from your own values, write them, a mean
-of those lines for instance, in the section `[develop]` of `rawfish-ir.conf`; it is
-read each time Develop opens.
+**Develop**, just under it, is there on a DNG, HDR or not: it is developed again, with
+sliders under it, to make a JPG of it. It opens with the look of the HDR photos, which is also near RAWfish-ir's own JPG.
+Two fingers or a double tap zoom. What each slider does is darktable's way of doing
+it (`docs/DEVELOP.md`).
+
+| Tab | Sliders |
+|---|---|
+| **Global** | Exposure, Contrast (less of it also shows more of a bright sky), Temperature, Tint, Saturation, Local contrast (details made stronger, not edges), Sharpness, Haze removal |
+| **Blacks**, **Shadows**, **Mids**, **Highlights**, **Whites** | Luminosity, Contrast, Temperature, Tint, Saturation, Sharpness, for the pixels of that brightness alone |
+
+A dot marks the tabs where something was moved. Sharpness always starts from 0: the
+menu's Sharpen column is not used here.
+
+**Reset** goes back to the values it opened with. **Compare** goes from the sliders' picture
+to the one it opened with, then to the photo's JPG when it has one. **Save** makes a new
+JPG beside the photo, `NAME_dev.jpg`, then `NAME_dev-2.jpg`; the photo's JPG and its DNG are
+never changed. The menu's noise columns apply to it; the filters chosen for the next
+photos do not; the lens fix does as the menu has it, when the camera open is the one that
+took it.
+
+Each Save adds a line to `develop-values.txt`, beside `rawfish-ir.conf`: the values of all
+the sliders. Nothing reads it. To start from your own values, write them, a mean of those
+lines for instance, in the section `[develop]` of `rawfish-ir.conf`; it is read each time
+Develop opens, and at each HDR photo, which takes them too.
 
 ## Two words
 

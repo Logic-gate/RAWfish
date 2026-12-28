@@ -17,8 +17,9 @@
  * at once (see rebuild: Silica animates programmatic moves of a RightToLeft
  * PagedView the wrong way, so none is animated).
  *
- * "Develop" opens a photo in the editor (HdrTuner.qml) when its DNG is there; what
- * it saves is one more JPG, NAME_dev.jpg, listed just after the photo.
+ * What each capture is (YUV JPG, HDR DNG...) is written over it. "Develop" opens a DNG
+ * in the editor (HdrTuner.qml); what it saves is one more JPG, NAME_dev.jpg, listed
+ * just after the photo.
  *
  * DNGs are shown through their NAME_vf.jpg preview (nothing on the phone
  * decodes DNG); deleting a DNG deletes its preview too.
@@ -82,22 +83,28 @@ Item {
         return new Date(+r[1], +r[2] - 1, +r[3], +r[4], +r[5], +r[6], r[7] ? +r[7] : 0).getTime()
                + (r[8] ? +r[8] / 100 : 0) + (r[9] ? 0.001 * Math.min(9, r[10] ? +r[10] : 1) : 0)
     }
-    // The photo shown, its DNG and its JPG ("" when there is none): the files of
-    // one shot have the same date and time at the end of their names. Its JPG is
-    // the one shown, or, a DNG shown, the one saved with it.
+    // The files of one shot have the same date and time at the end of their names.
+    // For a DNG shown: it, and the JPG saved with it ("" when there is none).
     function shotOf(n) { var r = /(\d{8}_\d{6}(?:_\d{3}(?:-\d+)?)?)(_dev(?:-\d+)?)?\.[A-Za-z]+$/.exec(n); return r ? { at: r[1], dev: !!r[2] } : null }
     function filesOf(i) {
-        var c = i >= 0 && i < captures.count ? captures.get(i) : null, s = c ? shotOf(c.fileName) : null, out = { dng: "", jpg: "" }
-        if (!s) return out
-        if (c.isDng) out.dng = c.filePath; else out.jpg = c.filePath
+        var c = i >= 0 && i < captures.count ? captures.get(i) : null, out = { dng: "", jpg: "" }
+        if (!c || !c.isDng) return out
+        out.dng = c.filePath
+        var s = shotOf(c.fileName)
         // its neighbours in the list, which is in the order of the times
-        for (var d = -1; d <= 1; d += 2) for (var k = i + d; k >= 0 && k < captures.count; k += d) {
+        if (s) for (var d = -1; d <= 1; d += 2) for (var k = i + d; k >= 0 && k < captures.count; k += d) {
             var o = captures.get(k), t = shotOf(o.fileName)
             if (!t || t.at !== s.at) break
-            if (o.isDng && !c.isDng) out.dng = o.filePath
-            else if (!o.isDng && c.isDng && !t.dev) out.jpg = o.filePath
+            if (!o.isDng && !t.dev) out.jpg = o.filePath
         }
         return out
+    }
+    // What a file is, in two words, from what its description says (photoKind).
+    function kindOf(name, path, isDng) {
+        var k = viewfinder ? viewfinder.photoKind(path) : "", s = shotOf(name)
+        if (isDng) return k === "hdr" ? qsTr("HDR DNG") : qsTr("DNG")
+        if (s && s.dev) return k === "hdr" ? qsTr("JPG from HDR DNG") : qsTr("JPG from DNG")
+        return k === "yuv" ? qsTr("YUV JPG") : k === "hdr" ? qsTr("HDR JPG") : qsTr("JPG")
     }
     readonly property var files: filesOf(slides.currentIndex, captures.count)
     // The file saved by the editor, shown as soon as it is in the list.
@@ -199,6 +206,7 @@ Item {
             readonly property bool isDng: model.isDng
             readonly property string shown: isDng ? gallery.previewFor(name) : model.fileURL
             readonly property string path: model.filePath
+            readonly property Item banner: dngBanner
             // Pinch zooms (the viewer's own); the overlay hides while zoomed,
             // as in Jolla Camera; a tap toggles it, or zooms out first.
             ImageViewer {
@@ -261,6 +269,20 @@ Item {
                 visible: isDng && shown === ""
                 onClicked: overlay.active = !overlay.active
             }
+            // What it is, at a glance: with or without the overlay, not while zoomed.
+            Rectangle {
+                z: 1
+                visible: !viewer.zoomed && !dngBanner.visible      // (a DNG's is in its banner)
+                anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: gallery.kindTop }
+                width: kind.width + 2 * Theme.paddingMedium; height: kind.height + Theme.paddingSmall
+                radius: Theme.paddingSmall; color: "#a0000000"
+                Label {
+                    id: kind
+                    anchors.centerIn: parent
+                    text: gallery.kindOf(name, path, isDng)
+                    color: "white"; font { pixelSize: Theme.fontSizeSmall; bold: true }
+                }
+            }
             Column {
                 anchors.centerIn: parent
                 visible: isDng && shown === ""
@@ -298,7 +320,7 @@ Item {
                     Label {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("DNG quick preview")
+                        text: qsTr("%1 quick preview").arg(kind.text)
                         color: Theme.highlightColor
                         font { pixelSize: Theme.fontSizeMedium; bold: true }
                     }
@@ -333,20 +355,24 @@ Item {
         color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
         style: Text.Outline; styleColor: "black"
     }
-    // The photo developed again, with sliders: when its DNG is there and the
-    // engine, which does it, runs.
-    Rectangle {
+    // Under the count, what the capture is; under it, Develop.
+    readonly property real kindTop: where.y + where.height + Theme.paddingSmall
+    // Develop's place: under them, or under the DNG's banner where it would lie on it.
+    readonly property real developTop: {
+        var y = kindTop + where.height + 3 * Theme.paddingMedium, item = slides.currentItem, b = item ? item.banner : null
+        return b && b.visible && y + Theme.itemSizeExtraSmall > b.y && y < b.y + b.height ? b.y + b.height + Theme.paddingMedium : y
+    }
+    // A DNG developed into a JPG, with sliders: when the engine, which does it, runs.
+    Rectangle {                                  // the photo darkened behind the button, to read it on any
         z: 1
         visible: overlay.active && gallery.files.dng !== "" && !!gallery.editor && !!gallery.viewfinder && gallery.viewfinder.running
-        anchors { top: where.bottom; horizontalCenter: parent.horizontalCenter; topMargin: Theme.paddingMedium }
-        width: develop.width + 2 * Theme.paddingLarge; height: Theme.itemSizeExtraSmall
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: gallery.developTop }
+        width: develop.width; height: develop.height
         radius: Theme.paddingSmall
-        color: developArea.pressed ? Theme.highlightColor : "#a0000000"
-        border { width: 1; color: "#60ffffff" }
-        Label { id: develop; anchors.centerIn: parent; text: qsTr("Develop"); color: "white"; font.pixelSize: Theme.fontSizeSmall }
-        MouseArea {
-            id: developArea
-            anchors { fill: parent; margins: -Theme.paddingMedium }
+        color: "#80000000"
+        Button {
+            id: develop
+            text: qsTr("Develop")
             onClicked: gallery.editor.edit(gallery.files.dng, gallery.files.jpg)
         }
     }

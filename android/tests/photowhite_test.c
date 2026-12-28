@@ -1,10 +1,12 @@
 /* Host test of android/photowhite.h: the dose against the curve it stands
- * for (hdrr_tone), the gains asked, and telling whether a photo took them.
+ * for (cam_tone), the gains asked, and telling whether a photo took them.
  * gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I android \
  *     android/tests/photowhite_test.c -lpthread -lm */
 #include "photowhite.h"
-#include "hdrrender.h"
+#include "tests/camera_curve.h"
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static int fails;
 #define CHECK(c, msg) do { if (c) printf("ok    %s\n", msg); else { printf("FAIL  %s\n", msg); ++fails; } } while (0)
@@ -18,7 +20,7 @@ int main(void)
     int i, j, c, ok;
 
     for (j = 0; j < 2; ++j) for (i = 1; i < 255; ++i) {        /* the real thing: the light undone, multiplied, the curve again */
-        const double v = i / 255.0, t = hdrr_tone(ks[j] * hdrr_untone(v));
+        const double v = i / 255.0, t = cam_tone(ks[j] * cam_untone(v));
         e = fmax(e, fabs(v * pow(ks[j], tone_dose((float)v)) - t) * 255);
         eo = fmax(eo, fabs(v * pow(ks[j], 1 / 2.2) - t) * 255);
     }
@@ -47,7 +49,7 @@ int main(void)
         memset(ph, 0, sizeof ph);
         for (c = 0; c < 3; ++c) for (i = 0; i < 64; ++i) {
             const double v = (4 * i + 1.5) / 255;
-            int b = (int)(hdrr_tone(hdrr_untone(v) * pow(k[c], part[j]) * 0.7) * 255 / 4);
+            int b = (int)(cam_tone(cam_untone(v) * pow(k[c], part[j]) * 0.7) * 255 / 4);
             ph[c][b > 63 ? 63 : b] += vf[c][i];
         }
         i = pw_share((const long (*)[64])vf, (const long (*)[64])ph, k, &sh);

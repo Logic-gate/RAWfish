@@ -337,7 +337,7 @@ Item {
     // RAW is a DNG of the sensor's size: the JPEG's format, size and
     // quality do not apply (greyed, a tap says why). An HDR photo has the
     // RAW's size too, but its JPG keeps the format and the quality.
-    readonly property bool dngType: imageType === "raw"
+    readonly property bool dngType: imageType === "raw" && !hdrOn
     readonly property bool rawSize: dngType || hdrOn
     // The same-exposure series: "0x3" 3 frames, "0x5" 5, "0x7" 7; the
     // bracket's fields for the shutter's "sh" line (sailfish/controller.c,
@@ -354,8 +354,8 @@ Item {
     property bool menuHintSeen: false            // the menu opened once
     property bool galleryHintSeen: false         // the gallery reached once
     property bool filtersHintSeen: false         // the filters' panel opened once
-    // The HDR column (on / off), for either type: a JPG or a DNG from several
-    // RAW frames merged (android/hdrmerge.h, hdrrender.h). rawfish-ir.conf's
+    // The HDR column (on / off): several RAW frames merged into one photo
+    // (android/hdrmerge.h, hdrrender.h). rawfish-ir.conf's
     // hdrShowInMenu=0 hides it. Not kept between starts. hdrOn: in
     // force, i.e. this camera has RAW and no Σ speed is chosen (a stack is
     // one long exposure).
@@ -381,14 +381,14 @@ Item {
     // writes "default" again. A camera's keys are written the first time it
     // is seen (jpgEnsureKeys), so that the file shows every setting.
     readonly property var jpgSettings: [
-        { name: "frames",     key: "jpgMergeFrames",       values: ["1", "2", "4", "8"] },
+        { name: "frames",     key: "jpgMergeFrames",       values: ["auto", "1", "2", "4", "8"] },
         { name: "colour",     key: "jpgNoiseColourFilter", values: ["0", "1", "2", "3", "4", "5"] },
         { name: "moire",      key: "jpgMoireFilter",       values: ["0", "1", "2", "3", "4"] },
         { name: "luma",       key: "jpgLumaNoiseFilter",   values: ["0", "1", "2", "3"] },
         { name: "sharpen",    key: "jpgSharpen",           values: ["0", "1", "2", "3", "4", "5"] }
     ]
     // The app's own defaults, in that order (the engine's JPG_DEFAULT_BUILTIN).
-    readonly property var jpgBuiltin: ["1", "2", "0", "0", "3"]
+    readonly property var jpgBuiltin: ["auto", "2", "0", "0", "3"]
     // This camera's choices: name -> value; a setting absent is at its default.
     property var jpgChosen: ({})
     function jpgIndex(name) {
@@ -448,7 +448,7 @@ Item {
     onCurrentCameraChanged: { jpgLoad(); lensFixLoad() }
     Connections { target: viewfinder; onCapsChanged: menu.jpgEnsureKeys() }
     // The settings in force on this camera (read by the page's shoot command).
-    readonly property int yuvFrames: Number(jpgValue("frames"))         // frames merged: 1 (no merge), 2, 4 or 8
+    readonly property string yuvFrames: jpgValue("frames")              // frames merged: "auto" (by the ISO, ctl_auto_frames), 1 (no merge), 2, 4 or 8
     // The shoot command's merge field; a flash fires on one frame: one frame then.
     function yuvMergeFields(oneFrame) { return " frames=" + (oneFrame ? 1 : yuvFrames) }
     readonly property int yuvColour: Number(jpgValue("colour"))         // colour filter: 0 off, 1..5 (1, 2, 3, 5, 8 x the noise)
@@ -1005,7 +1005,7 @@ Item {
                 dimmed: !menu.rawHere || menu.stackSelected
                 dimmedHint: !menu.rawHere ? qsTr("This camera can't make DNGs: no HDR") : qsTr("Σ: one long exposure, no HDR")
                 caption: qsTr("HDR"); values: [false, true]; current: menu.hdrOn
-                labelFor: function(v) { return v ? qsTr("HDR on: a JPG, and six RAW frames merged into a DNG") : qsTr("HDR off") }
+                labelFor: function(v) { return v ? qsTr("HDR on: six RAW frames merged into one photo") : qsTr("HDR off") }
                 shortFor: function(v) { return v ? qsTr("on") : qsTr("off") }
                 onPicked: menu.hdrChosen = value }
             // Flash: off / auto / on (fires with the photo; automatic exposure
@@ -1127,10 +1127,15 @@ Item {
                     id: jpgRow
                     spacing: Theme.paddingMedium
                 MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
-                    defaultValue: Number(menu.jpgDefault("frames"))
-                    dimmed: menu.yuvColumnsOff; dimmedHint: menu.yuvColumnsHint
-                    caption: qsTr("Frames"); values: [1, 2, 4, 8]; current: menu.yuvFrames
-                    labelFor: function(v) { return v === 1 ? qsTr("One frame") : qsTr("%1 frames merged (less grain)").arg(v) }
+                    defaultValue: menu.jpgDefault("frames")
+                    // HDR: greyed too, the engine takes and merges its own six RAW frames
+                    // (hdrmerge.h); the choice is kept for when HDR is off. The other
+                    // columns of the group do apply to the HDR photo's JPG.
+                    dimmed: menu.yuvColumnsOff || menu.hdrOn
+                    dimmedHint: menu.hdrOn ? qsTr("HDR: always its own six frames") : menu.yuvColumnsHint
+                    caption: qsTr("Frames"); values: ["auto", "1", "2", "4", "8"]; current: menu.yuvFrames
+                    labelFor: function(v) { return v === "auto" ? qsTr("Frames merged: 1 to 8, more as the ISO rises") : v === "1" ? qsTr("One frame") : qsTr("%1 frames merged (less grain)").arg(v) }
+                    shortFor: function(v) { return v === "auto" ? qsTr("auto") : v }
                     onPicked: menu.jpgPick("frames", value) }
                 MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
                     defaultValue: Number(menu.jpgDefault("colour"))

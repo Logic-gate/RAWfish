@@ -76,6 +76,9 @@ int ctl_command(const char *line);
 void ctl_hold_written(const char *path);
 void ctl_release_written(const char *path);
 
+/* This camera's noise, for the number of frames taken by itself (ctl_auto_frames). */
+void ctl_set_frame_noise(int percent);
+
 /* Detaches from the engine, stops the thread, closes the pipe. Safe to call
  * when not started. */
 void ctl_stop(void);

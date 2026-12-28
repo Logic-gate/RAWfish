@@ -359,10 +359,16 @@ run_test /tmp/indraw-shading-build-test
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-dngpair-test "$root/sailfish/tests/dngpair_test.c" "$root/android/dngwrite.c" -lm
 run_test /tmp/indraw-dngpair-test
 
-# The five tones of the HDR photo's look: the curve always rises, each by itself.
+# Develop's formulas (android/devtone.h, devfinish.h): against darktable's own
+# results, the zones; its threads also under the thread checker.
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-    -o /tmp/indraw-hdrtones-test "$root/android/tests/hdrtones_test.c" -lm
-run_test /tmp/indraw-hdrtones-test
+    -I "$root/android" -o /tmp/indraw-devtone-test "$root/android/tests/devtone_test.c" -lpthread -lm
+run_test /tmp/indraw-devtone-test
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=thread \
+    -I "$root/android" -o /tmp/indraw-devtone-tsan "$root/android/tests/devtone_test.c" -lpthread -lm
+out=$(/tmp/indraw-devtone-tsan 2>&1) || { printf '%s\n' "$out"; echo "FAILED: devtone under TSan" >&2; exit 1; }
+if printf '%s\n' "$out" | grep -q "ThreadSanitizer"; then printf '%s\n' "$out"; echo "FAILED: devtone: a data race (TSan)" >&2; exit 1; fi
+echo "devtone: no data race (TSan)"
 
 # A DNG of ours read back, to be developed again: also cut and changed ones.
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \

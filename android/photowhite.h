@@ -28,7 +28,7 @@
  * curve between the two: sRGB's gamma (1 near black, 0.45 in the light
  * tones), then from 70 % on a shoulder as the cameras', which brings it
  * down to 0 at white: what is clipped stays white. The curve is the one our
- * DNG previews use (android/hdrrender.h, hdrr_tone), set against the JP2's
+ * DNG previews use (tests/camera_curve.h), set against the JP2's
  * own JPEG; a camera adapts its own to each scene, so this is close, not
  * exact. Against that curve: under 1 level of error for a gain of 1.14
  * (warmth 30), where the single exponent 1/2.2 was up to 15 off. The
