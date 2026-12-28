@@ -517,6 +517,13 @@ signals:
     void hdrStarted(int n);
     void hdrProgress(int frame, int n);
     void hdrCaptured();
+    /* A photo of the gallery developed again (HdrTuner.qml). Its picture, as a JPEG at
+     * path ("" when it could not be made), small or full; kind: "now" the sliders', "start" the
+     * one with the values it was opened with; dark: the share of it that is dark, %. */
+    void hdrPreview(const QString &kind, bool full, const QString &path, int ms, int dark);
+    /* It is opened ("hdrload", patch 0769), or why not; hdr: made by the HDR; look: the
+     * values it starts from, in the order of the "hdrlook" command. */
+    void hdrLoaded(bool ok, bool hdr, const QVariantList &look, const QString &why);
     void stackingChanged();
     void processingChanged();
     void shotWaitingChanged();

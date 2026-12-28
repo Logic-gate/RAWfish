@@ -60,7 +60,7 @@ static const char *const k_conf_head =
         "  with the app closed.\n"
         "\n"
         "The sections (in this file in a reading order): [menu] the camera menu,\n"
-        "[hdr] the HDR photo's look, [shooting] how a photo is taken, [jpeg] the\n"
+        "[develop] a photo developed again, [shooting] how a photo is taken, [jpeg] the\n"
         "JPEGs' processing, [viewfinder], [white_balance], [lens_shading], [filters]\n"
         "the filters and adjustments of our JPG, [kept] the values kept for a manual\n"
         "start, [advanced] tests and diagnostics, [internal] the app's own\n"
@@ -82,8 +82,8 @@ static const char *const k_conf_head =
 static const conf_section_t k_conf_sections[] = {
     { "menu",
         "--- The camera menu --------------------------------------------\n" },
-    { "hdr",
-        "--- The HDR photo's look: read at each HDR photo, so the app can stay open ---\n" },
+    { "develop",
+        "--- Develop, in the gallery: read each time, so the app can stay open --------\n" },
     { "shooting",
         "--- How a photo is taken -------------------------------------------------\n" },
     { "jpeg",
@@ -151,12 +151,6 @@ static const conf_former_t k_conf_former[] = {
     { "captureSize4_3", "captureSize43", CONF_AS_IS },
     { "captureSize16_9", "captureSize169", CONF_AS_IS },
     { "hdrShowInMenu", "hdrMenu", CONF_AS_IS },
-    { "hdrLightenShadows", "hdrShadows", CONF_AS_IS },
-    { "hdrDarkenHighlights", "hdrHighlights", CONF_AS_IS },
-    { "hdrKeepTexture", "hdrRelief", CONF_AS_IS },
-    { "hdrColourStrength", "hdrColour", CONF_AS_IS },
-    { "hdrWarmer", "hdrWarmth", CONF_AS_IS },
-    { "hdrMoreMagenta", "hdrTint", CONF_AS_IS },
     { "focusWaitMaxMs", "focusScanWait", CONF_AS_IS },
     { "vibrateShutterMs", "hapticShutter", CONF_AS_IS },
     { "vibrateTypeChangeMs", "hapticType", CONF_AS_IS },
@@ -225,27 +219,47 @@ static const conf_key_t k_conf_keys[] = {
     { "menu", "hdrShowInMenu", "1", "list:0,1",
         "The camera menu's HDR column, on the cameras with RAW; 0 hides it.\n"
         "Read at the start of the app.                 values: 0, 1            default 1\n" },
-    /* [hdr] */
-    { "hdr", "hdrLightenShadows", "50", "range:0..100",
-        "How far the dark parts are lightened; 0: not, a dark room stays dark. The more\n"
-        "contrast in the scene, the more it does.      range 0..100            default 50\n" },
-    { "hdr", "hdrDarkenHighlights", "100", "range:0..100",
-        "How far the light parts (a window, the sky) are darkened; 0: as on an\n"
-        "ordinary photo.                               range 0..100            default 100\n" },
-    { "hdr", "hdrKeepTexture", "50", "range:0..100",
-        "0: each pixel by its own light alone, the picture is even but flat. More:\n"
-        "small contrasts (folds, bark, a skirting board) are kept; near 100, soft\n"
-        "light or dark edges can show around things.   range 0..100            default 50\n" },
-    { "hdr", "hdrContrast", "15", "range:0..100",
-        "Contrast: darker darks, lighter lights.       range 0..100            default 15\n" },
-    { "hdr", "hdrColourStrength", "30", "range:0..100",
-        "Colours: 30 as the camera's, 0 paler, 100 much stronger.\n"
-        "                                              range 0..100            default 30\n" },
-    { "hdr", "hdrWarmer", "0", "range:-50..50",
-        "Warmer (+) or colder (-) than your other photos, on every camera; the DNG's\n"
-        "white too. In % of red against blue.          range -50..50           default 0\n" },
-    { "hdr", "hdrMoreMagenta", "0", "range:-50..50",
-        "More magenta (+) or greener (-), likewise.    range -50..50           default 0\n" },
+    /* [develop] */
+    { "develop", "developExposure", "0.6", "range:-3..3",
+        "The values Develop starts from, in the gallery, as its sliders say them. By\n"
+        "default, as near to RAWfish-ir's own JPG as one setting can be. The exposure,\n"
+        "in stops (EV).                                range -3..3             default 0.6\n" },
+    { "develop", "developContrast", "-5", "range:-15..85",
+        "Contrast; 0: as the camera's.                 range -15..85           default -5\n" },
+    { "develop", "developWarmth", "0", "range:-50..50",
+        "Warmer (+) or colder (-).                     range -50..50           default 0\n" },
+    { "develop", "developTint", "0", "range:-50..50",
+        "More magenta (+) or greener (-).              range -50..50           default 0\n" },
+    { "develop", "developSaturation", "10", "range:-30..70",
+        "Colours; 0: as the camera's.                  range -30..70           default 10\n" },
+    { "develop", "developDarkerHighlights", "0", "range:0..100",
+        "How far the light parts (a window, the sky) are darkened.\n"
+        "                                              range 0..100            default 0\n" },
+    { "develop", "developTexture", "50", "range:0..100",
+        "With the one above: small contrasts (folds, bark) kept; near 100, soft light\n"
+        "or dark edges can show around things.         range 0..100            default 50\n" },
+    { "develop", "developLocalContrast", "0", "range:0..100",
+        "Contrast inside each surface (bark, a floor), not between two of them.\n"
+        "                                              range 0..100            default 0\n" },
+    { "develop", "developHazeRemoval", "0", "range:0..100",
+        "Haze removal.                                 range 0..100            default 0\n" },
+    { "develop", "developLighterBlacks", "0", "range:0..100",
+        "The darkest tones lightened.                  range 0..100            default 0\n" },
+    { "develop", "developLighterShadows", "0", "range:0..200",
+        "The dark parts lightened, the blacks kept, only where they cover about a third\n"
+        "of the photo or more.                         range 0..200            default 0\n" },
+    { "develop", "developBlacks", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
+        "One tone alone, by each pixel's own brightness: five numbers, its luminosity,\n"
+        "contrast, warmth, tint and saturation (-100..100; the warmth and the tint\n"
+        "-50..50). The blacks.                         e.g. 0 20 0 0 -10       default 0 0 0 0 0\n" },
+    { "develop", "developShadows", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
+        "The same for the shadows.                                             default 0 0 0 0 0\n" },
+    { "develop", "developMids", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
+        "The same for the mids.                                                default 0 0 0 0 0\n" },
+    { "develop", "developHighlights", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
+        "The same for the highlights.                                          default 0 0 0 0 0\n" },
+    { "develop", "developWhites", "0 0 0 0 0", "re:^-?[0-9]{1,3}( -?[0-9]{1,3}){4}$",
+        "The same for the whites.                                              default 0 0 0 0 0\n" },
     /* [shooting] */
     { "shooting", "focusWaitMaxMs", "1000", "range:0..3000",
         "Continuous autofocus caught searching at the release (after a reframing):\n"

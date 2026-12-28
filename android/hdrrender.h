@@ -13,7 +13,8 @@
  *   6. the tone curve, gamma, the camera's darker shadows (below), and the
  *      user's adjustments (adjust.h: haze removal, contrast, vibrance,
  *      saturation), so before anything is rounded to 8 bits, and before the
- *      sharpening and the filters.
+ *      sharpening and the filters; last, the five tones' own settings
+ *      (hdrtones.h).
  *
  * Tone mapping: one curve for the whole picture says how much a light is to be
  * lightened or darkened (hdrr_tones), so two places equally lit are always
@@ -37,6 +38,7 @@
 #include "adjust.h"
 #include "demosaic.h"
 #include "hdrmerge.h"            /* hdr_parallel, hdr_now_ms */
+#include "hdrtones.h"            /* the five tones                           */
 
 #define HDRR_TILE 128            /* the picture is developed in tiles this wide and high */
 #define HDRR_STEP 1.3            /* stops between two of the exposures blended */
@@ -49,8 +51,12 @@ typedef struct {
     int relief;                  /* 0: each pixel by its own light alone; more: small contrasts kept as they are */
     int contrast;                /* an S curve on the brightness: 0 none      */
     int colour;                  /* the colours' strength: 0 half of it, 30 as the camera's JPEG, 50 as developed, 100 half as much again */
+    int open;                    /* the dark tones lifted by one curve, the blacks kept, where dark parts cover a third of the picture: 0 none, up to 200 */
+    int local;                   /* contrast inside each surface, its mean kept: 0 none */
+    int blacks;                  /* the darkest tones given back what the camera's darker shadows take: 0 none, 100 all */
+    int tones[HDRT_TONES][HDRT_VALUES];   /* the blacks', shadows', mids', highlights' and whites' own settings (hdrtones.h): 0 none */
 } hdrr_look_t;
-#define HDRR_LOOK_DEFAULT { 50, 100, 50, 15, 30 }
+#define HDRR_LOOK_DEFAULT { 50, 100, 50, 15, 30, 0, 0, 0, { { 0 } } }
 
 typedef struct {
     const uint16_t *px;          /* the mosaic, w x h, no padding            */
@@ -72,6 +78,7 @@ typedef struct {
     double range_stops;          /* how far the brightest 0.1 % is above the viewfinder's white */
     double lift, cut;            /* the tone mapping's largest lightening and darkening, stops */
     float haze_t;                /* the light the haze let through (1: none)  */
+    float dark;                  /* the share of the picture that is dark, before the shadows are lifted */
     double ms_maps, ms_render;
 } hdrr_report_t;
 
@@ -141,10 +148,15 @@ static inline float hdrr_uncam(const float *t, float v)
     while (hi - lo > 1) { const int m = (lo + hi) / 2; if (t[m] <= v) lo = m; else hi = m; }
     return (lo + (v - t[lo]) / (t[hi] - t[lo])) / HDRR_CAM;
 }
-static inline void hdrr_curve_make(hdrr_curve_t *c)
+static inline void hdrr_curve_make(hdrr_curve_t *c, int blacks)
 {
     int i;
-    for (i = 0; i <= HDRR_CAM; ++i) c->cam[i] = (float)hdrr_camera((double)i / HDRR_CAM);
+    /* look.blacks: the dark tones (under about 0.15 of the scale, less and less up
+     * to 0.6) brought back towards what they were before the camera's darker shadows */
+    for (i = 0; i <= HDRR_CAM; ++i) {
+        const double v = (double)i / HDRR_CAM, t = v < 0.15 ? 0 : v > 0.6 ? 1 : (v - 0.15) / 0.45, y = hdrr_camera(v);
+        c->cam[i] = (float)(y + (v > y ? v - y : 0) * (1 - t * t * (3 - 2 * t)) * blacks / 100.0);
+    }
     c->cam[HDRR_CAM + 1] = c->cam[HDRR_CAM];
     for (i = 0; i <= HDRR_N + 1; ++i) { const double r = (double)i / HDRR_N; c->t[i] = (float)hdrr_tone(HDRR_TOP * r * r); }
 }
@@ -281,6 +293,125 @@ static inline float hdrr_read(const haze_map_t *m, float u, float v, float g)
 #undef HDRR_B
 }
 
+/* ---- the shadows opened, the surfaces' own contrast ------------------------
+ * Both work on the developed picture (0..1, gamma included), as an editor would.
+ *
+ * look.open: one curve for the whole picture, nothing at black, most at a dark
+ * grey (2/7 of the scale), next to nothing from the middle on: the shadows rise
+ * and the blacks stay. Its strength follows the share of the picture that is dark:
+ * nothing under about a third, all of it from 62 %. 50: up to 30 levels of 255.
+ * Over 100 the curve is applied a second time: once, stronger, it would come down again.
+ *
+ * look.local: each pixel is compared with the mean of the surface it belongs to
+ * (guided filter, as the relief's), and the difference made larger. The mean
+ * itself is put back, so that two surfaces do not grow apart, and an edge
+ * (a large difference) is left as it is. Not in the blacks nor in the whites, where
+ * it would show as a rim; next to nothing on differences as small as the noise. */
+#define HDRR_OPEN_MOST 0.2353f                     /* at 100: 60 levels */
+#define HDRR_DARK 0.3137f                          /* darker than this, 80 levels: a dark part */
+#define HDRR_LOCAL_MOST 2.0f                       /* at 100: differences three times as large */
+#define HDRR_LOCAL_EPS 0.07f                       /* a surface's contrast, squared logarithms */
+typedef struct { haze_map_t base, soft, mean; float k; } hdrr_local_t;
+
+static inline float hdrr_step(float a, float b, float x)
+{
+    const float t = adjust_clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+static inline float hdrr_open(float y, float s)
+{
+    float r;
+    if (s > HDRR_OPEN_MOST) { y = hdrr_open(y, HDRR_OPEN_MOST); s -= HDRR_OPEN_MOST; }
+    r = 1.0f - y;
+    return y + s * 65.88f * y * y * r * r * r * r * r;       /* 65.88: the bump's own height brought to 1 */
+}
+static inline float hdrr_ln(float y) { return logf(fmaxf(y, 1.0f / 255.0f)); }
+/* A colour, of luminance Y, through the curve. All of it multiplied by one factor, a
+ * dark brown kept the strong colour of a shadow and came out orange; each channel
+ * through the curve by itself, a wall got green and pink patches. So the hue is kept,
+ * and the colour is weaker as it is lifted more (by the factor's square root). */
+static inline float hdrr_open_colour(float o[3], float Y, float s)
+{
+    const float to = hdrr_open(Y, s), k = to / fmaxf(Y, 1e-4f), c = sqrtf(k);
+    int m;
+    for (m = 0; m < 3; ++m) o[m] = adjust_clamp(to + (o[m] - Y) * c, 0, 1);
+    return hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
+}
+/* What to add to the logarithm l of a pixel, before the mean is put back. */
+static inline float hdrr_local_raw(const hdrr_local_t *c, float u, float v, float l, float *base)
+{
+    const float b = hdrr_read(&c->base, u, v, l), d = l - b, hi = expf(fmaxf(b, hdrr_read(&c->soft, u, v, l)));
+    *base = b;
+    return d * c->k * expf(-(d * d) / (0.38f * 0.38f)) * (d * d / (d * d + 0.0004f))
+             * hdrr_step(18 / 255.0f, 50 / 255.0f, expf(b)) * (1.0f - hdrr_step(185 / 255.0f, 235 / 255.0f, hi));
+}
+static inline float hdrr_local(const hdrr_local_t *c, float u, float v, float l)
+{
+    float b;
+    const float d = hdrr_local_raw(c, u, v, l, &b);
+    return expf(d - hdrr_read(&c->mean, u, v, b));
+}
+/* The guided mean of p steered by I (w x h, radius r), as a line per place: m. */
+static inline int hdrr_guide(const float *I, const float *p, int w, int h, int r, float eps, haze_map_t *m)
+{
+    const size_t n = (size_t)w * h;
+    float *t = malloc(4 * n * sizeof(float)), *mi = t, *mp = t + n, *ii = t + 2 * n, *ip = t + 3 * n;
+    size_t i;
+    int rc = -1;
+    m->w = w; m->h = h;
+    m->a = malloc(n * sizeof(float)); m->b = malloc(n * sizeof(float));
+    if (!t || !m->a || !m->b) goto out;
+    for (i = 0; i < n; ++i) { mi[i] = I[i]; mp[i] = p[i]; ii[i] = I[i] * I[i]; ip[i] = I[i] * p[i]; }
+    if (haze_box(mi, w, h, r) || haze_box(mp, w, h, r) || haze_box(ii, w, h, r) || haze_box(ip, w, h, r)) goto out;
+    for (i = 0; i < n; ++i) {
+        m->a[i] = (ip[i] - mi[i] * mp[i]) / (fmaxf(ii[i] - mi[i] * mi[i], 0.0f) + eps);
+        m->b[i] = mp[i] - m->a[i] * mi[i];
+    }
+    rc = haze_box(m->a, w, h, r) || haze_box(m->b, w, h, r) ? -1 : 0;
+out:
+    free(t);
+    return rc;
+}
+static inline void hdrr_local_free(hdrr_local_t *c) { haze_free(&c->base); haze_free(&c->soft); haze_free(&c->mean); }
+/* The maps, from the small copy's developed luminance Y. */
+static inline int hdrr_local_build(const float *Y, int w, int h, int local, hdrr_local_t *c)
+{
+    const size_t n = (size_t)w * h;
+    const int r = w / 24 > 2 ? w / 24 : 2;
+    float *l = malloc(2 * n * sizeof(float)), *d = l + n, b;
+    size_t p;
+    int rc = -1;
+    memset(c, 0, sizeof *c);
+    if (!l) return -1;
+    c->k = HDRR_LOCAL_MOST * local / 100.0f;
+    for (p = 0; p < n; ++p) l[p] = hdrr_ln(Y[p]);
+    if (hdrr_guide(l, l, w, h, r, HDRR_LOCAL_EPS, &c->base)) goto out;
+    c->soft.w = w; c->soft.h = h;
+    c->soft.a = calloc(n, sizeof(float)); c->soft.b = malloc(n * sizeof(float));
+    if (!c->soft.a || !c->soft.b) goto out;
+    memcpy(c->soft.b, l, n * sizeof(float));
+    if (haze_box(c->soft.b, w, h, 2)) goto out;
+    for (p = 0; p < n; ++p)
+        d[p] = hdrr_local_raw(c, ((int)(p % (size_t)w) + 0.5f) / w, ((int)(p / (size_t)w) + 0.5f) / h, l[p], &b);
+    rc = hdrr_guide(l, d, w, h, r, HDRR_LOCAL_EPS, &c->mean);
+out:
+    free(l);
+    return rc;
+}
+/* The share of the small copy that is dark, its small details aside. */
+static inline int hdrr_dark_share(const float *Y, int w, int h, float *share)
+{
+    const size_t n = (size_t)w * h;
+    haze_map_t m;
+    size_t p, dark = 0;
+    memset(&m, 0, sizeof m);
+    if (hdrr_guide(Y, Y, w, h, w / 32 > 2 ? w / 32 : 2, 0.0009f, &m)) { haze_free(&m); return -1; }
+    for (p = 0; p < n; ++p) dark += m.a[p] * Y[p] + m.b[p] < HDRR_DARK;
+    haze_free(&m);
+    *share = (float)((double)dark / (double)n);
+    return 0;
+}
+
 /* ---- the picture ------------------------------------------------------------ */
 
 typedef struct {
@@ -288,11 +419,22 @@ typedef struct {
     const hdrr_curve_t *cv;
     const haze_map_t *tone, *haze;   /* haze NULL: none */
     const float *tones;              /* hdrr_tones */
+    const hdrr_local_t *local;       /* NULL: none */
+    float open;                      /* hdrr_open's strength */
+    const hdrt_t *five;              /* the five tones; NULL: none */
     uint8_t *y, *u, *v;
     float k;                         /* 2 ^ stops */
     int fail;
 } hdrr_ctx_t;
 
+/* The colour o, of luminance Y, brought to the luminance to; the new one returned. */
+static inline float hdrr_scale(float o[3], float Y, float to)
+{
+    const float k = to / fmaxf(Y, 1e-4f);
+    int m;
+    for (m = 0; m < 3; ++m) o[m] = adjust_clamp(o[m] * k, 0, 1);
+    return hdrr_601[0] * o[0] + hdrr_601[1] * o[1] + hdrr_601[2] * o[2];
+}
 static inline uint8_t hdrr_byte(float v) { return (uint8_t)(v <= 0 ? 0 : v >= 1 ? 255 : (int)(v * 255.0f + 0.5f)); }
 
 /* The picture's rows of tiles [r0, r1). */
@@ -333,12 +475,12 @@ static inline void hdrr_rows(void *p, int r0, int r1)
         dm_tile(mos, W, H, col, rgb, work);
         /* 3 to 6. */
         for (y = 0; y < th; y += 2) for (x = 0; x < tw; x += 2) {
-            float su = 0, sv = 0;
+            float su = 0, sv = 0, four[4][3], Ys[4], l = 0, k = 1;
             for (i = 0; i < 4; ++i) {
                 const int xx = x + (i & 1), yy = y + (i >> 1);
                 const size_t q = (size_t)(yy + M) * W + xx + M;
                 const float u = (tx + xx + 0.5f) / in->cw, v = (ty + yy + 0.5f) / in->ch;
-                float b[3] = { dm_decode(rgb[3 * q]), dm_decode(rgb[3 * q + 1]), dm_decode(rgb[3 * q + 2]) }, o[3], L, g, Y;
+                float b[3] = { dm_decode(rgb[3 * q]), dm_decode(rgb[3 * q + 1]), dm_decode(rgb[3 * q + 2]) }, *o = four[i], L, g;
                 const uint8_t *cl = clip + q;
                 const int f = cl[-W - 1] | cl[-W] | cl[-W + 1] | cl[-1] | cl[0] | cl[1] | cl[W - 1] | cl[W] | cl[W + 1];
                 int m;
@@ -346,7 +488,18 @@ static inline void hdrr_rows(void *p, int r0, int r1)
                 L = hdrr_lum(o);
                 g = exp2f(hdrr_tones_read(c->tones, hdrr_read(c->tone, u, v, hdrr_log(L))));
                 for (m = 0; m < 3; ++m) o[m] = hdrr_curve(c->cv, o[m] * g);
-                Y = hdrr_finish(c->cv, &in->look, o);
+                Ys[i] = hdrr_finish(c->cv, &in->look, o);
+                if (c->open > 0) Ys[i] = hdrr_open_colour(o, Ys[i], c->open);
+                l += 0.25f * Ys[i];
+            }
+            /* the surfaces' own contrast: one factor for the four pixels, half as noisy */
+            if (c->local) k = hdrr_local(c->local, (tx + x + 1.0f) / in->cw, (ty + y + 1.0f) / in->ch, hdrr_ln(l));
+            for (i = 0; i < 4; ++i) {
+                const int xx = x + (i & 1), yy = y + (i >> 1);
+                const float u = (tx + xx + 0.5f) / in->cw, v = (ty + yy + 0.5f) / in->ch;
+                float *o = four[i], Y = Ys[i];
+                int m;
+                if (c->local) Y = hdrr_scale(o, Y, Y * k);
                 if (c->haze) {
                     const float t = 1.0f / haze_t(c->haze, u, v, Y);
                     for (m = 0; m < 3; ++m) o[m] = adjust_clamp((o[m] - c->haze->air[m]) * t + c->haze->air[m], 0, 1);
@@ -361,6 +514,7 @@ static inline void hdrr_rows(void *p, int r0, int r1)
                     const float s = adjust_chroma(o, Y, vib, sat);
                     for (m = 0; m < 3; ++m) o[m] = Y + (o[m] - Y) * s;
                 }
+                if (c->five) Y = hdrt_apply(c->five, hdrr_601, o, Y);
                 c->y[(size_t)(ty + yy) * in->cw + tx + xx] = hdrr_byte(Y);
                 su += 0.564334f * (o[2] - Y); sv += 0.713267f * (o[0] - Y);
             }
@@ -383,8 +537,10 @@ static inline int hdrr_cmp(const void *a, const void *b)
 static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8_t *v, hdrr_report_t *rep)
 {
     haze_map_t tone, haze;
+    hdrr_local_t local;
     hdrr_curve_t *cv;
     hdrr_ctx_t cx;
+    hdrt_t five;
     float *rgb = NULL, *Y, *F, *l, *ll, tones[HDRR_TONES + 1], eps;
     double t0 = hdr_now_ms();
     int nt = in ? in->threads : 0, s, w, h, X, Z, i, j, col[4], rc = -2, rg;
@@ -393,13 +549,16 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
         in->cx < 0 || in->cy < 0 || in->cx + in->cw > in->w || in->cy + in->ch > in->h || (in->w & 1) || (in->h & 1) ||
         (in->shade && (in->sr < 2 || in->sc < 2)) || in->look.shadows < 0 || in->look.shadows > 100 ||
         in->look.highlights < 0 || in->look.highlights > 100 || in->look.relief < 0 || in->look.relief > 100 ||
-        in->look.contrast < 0 || in->look.contrast > 100 || in->look.colour < 0 || in->look.colour > 100)
+        in->look.contrast < 0 || in->look.contrast > 100 || in->look.colour < 0 || in->look.colour > 100 ||
+        in->look.open < 0 || in->look.open > 200 || in->look.blacks < 0 || in->look.blacks > 100 || in->look.local < 0 || in->look.local > 100)
         return -1;
     for (i = 0; i < 4; ++i) if (!(in->black[i] < in->white)) return -1;
+    for (i = 0; i < HDRT_TONES; ++i) for (j = 0; j < HDRT_VALUES; ++j) if (in->look.tones[i][j] < -100 || in->look.tones[i][j] > 100) return -1;
     if (nt <= 0) { const long np = sysconf(_SC_NPROCESSORS_ONLN); nt = np > 0 ? (int)np : 4; }
     memset(rep, 0, sizeof *rep); rep->haze_t = 1;
-    memset(&tone, 0, sizeof tone); memset(&haze, 0, sizeof haze); memset(&cx, 0, sizeof cx);
+    memset(&tone, 0, sizeof tone); memset(&haze, 0, sizeof haze); memset(&local, 0, sizeof local); memset(&cx, 0, sizeof cx);
     cx.k = (float)exp2(in->stops);
+    if (hdrt_active(in->look.tones)) { hdrt_make(in->look.tones, &five); cx.five = &five; }
     hdrr_cfa(in->cfa, col);
 
     /* The small copy, about 512 wide: the means of its 2x2 squares. */
@@ -410,7 +569,7 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     tone.a = malloc(n * sizeof(float)); tone.b = malloc(n * sizeof(float)); tone.w = w; tone.h = h;
     if (!cv || !rgb || !tone.a || !tone.b) goto done;
     Y = rgb + 3 * n; F = Y + n; l = F + n; ll = l + n;
-    hdrr_curve_make(cv);
+    hdrr_curve_make(cv, in->look.blacks);
     for (Z = 0; Z < h; ++Z) for (X = 0; X < w; ++X) {
         double q[4] = { 0, 0, 0, 0 };
         float c[3] = { 0, 0, 0 };
@@ -451,17 +610,30 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
         tone.b[p] = (1.0f - tone.a[p]) * l[p];
     }
     if (eps > 0 && (haze_box(tone.a, w, h, rg) || haze_box(tone.b, w, h, rg))) goto done;
-    /* the haze's map, on the small copy as it comes out of the tone mapping */
-    if (in->adj.haze > 0) {
+    /* the other maps, on the small copy as it comes out of the tone mapping */
+    {
         for (Z = 0; Z < h; ++Z) for (X = 0; X < w; ++X) {
             float g;
             p = (size_t)Z * w + X;
             g = exp2f(hdrr_tones_read(tones, hdrr_read(&tone, (X + 0.5f) / w, (Z + 0.5f) / h, hdrr_log(Y[p]))));
             for (i = 0; i < 3; ++i) rgb[3 * p + i] = hdrr_curve(cv, rgb[3 * p + i] * g);
-            hdrr_finish(cv, &in->look, rgb + 3 * p);
+            Y[p] = hdrr_finish(cv, &in->look, rgb + 3 * p);
         }
-        if (haze_build(rgb, w, h, hdrr_601, in->adj.haze, &haze)) goto done;
-        rep->haze_t = haze.mean_t;
+        if (hdrr_dark_share(Y, w, h, &rep->dark)) goto done;
+        if (in->look.open) {
+            cx.open = HDRR_OPEN_MOST * in->look.open / 100.0f * hdrr_step(0.313f, 0.62f, rep->dark);
+            for (p = 0; p < n; ++p) Y[p] = hdrr_open_colour(rgb + 3 * p, Y[p], cx.open);
+        }
+        if (in->look.local) {
+            if (hdrr_local_build(Y, w, h, in->look.local, &local)) goto done;
+            cx.local = &local;
+            for (p = 0; p < n; ++p)
+                Y[p] = hdrr_scale(rgb + 3 * p, Y[p], Y[p] * hdrr_local(&local, ((int)(p % (size_t)w) + 0.5f) / w, ((int)(p / (size_t)w) + 0.5f) / h, hdrr_ln(Y[p])));
+        }
+        if (in->adj.haze > 0) {
+            if (haze_build(rgb, w, h, hdrr_601, in->adj.haze, &haze)) goto done;
+            rep->haze_t = haze.mean_t;
+        }
     }
     free(rgb); rgb = NULL;
     rep->ms_maps = hdr_now_ms() - t0;
@@ -472,7 +644,7 @@ static inline int hdrr_render(const hdrr_in_t *in, uint8_t *y, uint8_t *u, uint8
     rep->ms_render = hdr_now_ms() - t0;
     rc = cx.fail ? -2 : 0;
 done:
-    free(cv); free(rgb); haze_free(&tone); haze_free(&haze);
+    free(cv); free(rgb); haze_free(&tone); haze_free(&haze); hdrr_local_free(&local);
     return rc;
 }
 

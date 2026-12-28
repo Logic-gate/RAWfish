@@ -359,6 +359,16 @@ run_test /tmp/indraw-shading-build-test
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-dngpair-test "$root/sailfish/tests/dngpair_test.c" "$root/android/dngwrite.c" -lm
 run_test /tmp/indraw-dngpair-test
 
+# The five tones of the HDR photo's look: the curve always rises, each by itself.
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -o /tmp/indraw-hdrtones-test "$root/android/tests/hdrtones_test.c" -lm
+run_test /tmp/indraw-hdrtones-test
+
+# A DNG of ours read back, to be developed again: also cut and changed ones.
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I "$root/android" -o /tmp/indraw-dngread-test "$root/android/tests/dngread_test.c" "$root/android/dngwrite.c" "$root/android/exifwrite.c" -lm
+run_test /tmp/indraw-dngread-test
+
 # The preview's YUV -> RGB: pixel-exact with the per-pixel reference.
 gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-yuv-test "$root/android/tests/yuv_test.c"
 run_test /tmp/indraw-yuv-test

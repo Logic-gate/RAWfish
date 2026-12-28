@@ -26,6 +26,11 @@
         <translation>Pas encore de photos</translation>
     </message>
     <message>
+        <location line="+24"/>
+        <source>Develop</source>
+        <translation>Développer</translation>
+    </message>
+    <message>
         <location line="+28" />
         <source>Deleting</source>
         <translation>Suppression</translation>
@@ -52,6 +57,174 @@
         <location line="+6" />
         <source>restarting engine…</source>
         <translation>relance du moteur…</translation>
+    </message>
+</context>
+<context>
+    <name>HdrTuner</name>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Edited</source>
+        <translation>Modifiée</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>As opened</source>
+        <translation>À l&apos;ouverture</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>The photo&apos;s JPG</source>
+        <translation>Le JPG de la photo</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Exposure</source>
+        <translation>Exposition</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Contrast</source>
+        <translation>Contraste</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Warmth</source>
+        <translation>Chaleur</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Tint (green - magenta)</source>
+        <translation>Teinte (vert - magenta)</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Saturation</source>
+        <translation>Saturation</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Highlights darker</source>
+        <translation>Hautes lumières plus sombres</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Texture kept (with Highlights darker)</source>
+        <translation>Texture gardée (avec le précédent)</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Local contrast</source>
+        <translation>Contraste local</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Haze removal</source>
+        <translation>Suppression du voile</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Blacks lighter</source>
+        <translation>Noirs plus clairs</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Shadows lighter (if a third is dark)</source>
+        <translation>Ombres plus claires (si un tiers est sombre)</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Luminosity</source>
+        <translation>Luminosité</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Global</source>
+        <translation>Global</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Blacks</source>
+        <translation>Noirs</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Shadows</source>
+        <translation>Ombres</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Mids</source>
+        <translation>Moyens</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Highlights</source>
+        <translation>Hauts</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Whites</source>
+        <translation>Blancs</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Opening...</source>
+        <translation>Ouverture...</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Cannot open it: %1</source>
+        <translation>Ouverture impossible : %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>No picture</source>
+        <translation>Pas d&apos;image</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Saving...</source>
+        <translation>Enregistrement...</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>No answer</source>
+        <translation>Pas de réponse</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Saved</source>
+        <translation>Enregistrée</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Not saved</source>
+        <translation>Pas enregistrée</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>dark parts %1 %</source>
+        <translation>parties sombres %1 %</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Reset</source>
+        <translation>Rétablir</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Compare</source>
+        <translation>Comparer</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Close</source>
+        <translation>Fermer</translation>
     </message>
 </context>
 <context>
@@ -898,8 +1071,12 @@
         <translation>Σ : une seule pose longue, pas de HDR</translation>
     </message>
     <message>
-        <source>HDR on: six RAW frames merged</source>
-        <translation>HDR activé : six images RAW fusionnées</translation>
+        <source>This camera can&apos;t make DNGs: no HDR</source>
+        <translation>Cette caméra ne peut pas faire de DNG : pas de HDR</translation>
+    </message>
+    <message>
+        <source>HDR on: a JPG, and six RAW frames merged into a DNG</source>
+        <translation>HDR activé : un JPG, et six images RAW fusionnées en un DNG</translation>
     </message>
     <message>
         <source>HDR off</source>
@@ -912,10 +1089,6 @@
     <message>
         <source>Rolapoid: without the lens distortion fix</source>
         <translation>Rolapoid : sans correction de la distorsion</translation>
-    </message>
-    <message>
-        <source>HDR: its own frames, merged on the RAW</source>
-        <translation>HDR : ses propres images, fusionnées en RAW</translation>
     </message>
 </context>
 <context>

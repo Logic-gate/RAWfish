@@ -15,6 +15,25 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- An HDR photo is now our own JPG, as without HDR, with its Frames column and its filters, and
+  the merged RAW as a DNG of the same name (patch 0769); with the type DNG, the DNG alone.
+  On a phone whose streams are exclusive (the XA2) the JPG is made from the merged frames.
+  On a camera without RAW (the JP2's 18 mm) the HDR column is greyed and says why; it was
+  hidden.
+- **Develop** (patch 0769), new in the gallery, on any photo that has its DNG, HDR or not:
+  - the photo is developed again from its DNG, with sliders under it: exposure,
+    contrast, warmth, tint, saturation, highlights, local contrast, haze removal, and,
+    in five tabs, the blacks, shadows, mids, highlights and whites each by themselves;
+  - it opens about as our own JPG would be (measured on two of our JPGs and the DNGs
+    of the same shots), or with the values the JPG shown was saved with;
+  - **Compare**: the sliders' picture, the one it opened with, the photo's JPG if any;
+  - **Save** makes a new JPG, `NAME_dev.jpg`, with the photo's date; the JPG and the DNG are
+    not changed. Its values go in its description and in `develop-looks.txt`;
+  - rawfish-ir.conf: the section `[develop]`, the values it starts from, as the
+    sliders say them, replaces `[hdr]`, whose values are not carried over;
+  - command line: `hdrload`, `hdrpreview`, `yuv NAME hdr=again`; `hdrlook` takes up to 36
+    numbers.
+- Our JPG's description may be 1800 characters long: it was cut at 400 (patch 0769).
 - A shutter press made while a photo is being made waits for it, as before, but only
   one (patch 0755): the others are ignored, without vibration. They piled up and
   fired one after the other, with no way to stop them. The dots round TYPE now turn until

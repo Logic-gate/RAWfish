@@ -286,7 +286,7 @@ static int write_impl(const char *path, const uint8_t *jpeg, size_t len,
     entry_t ifd1[8];
     int n1 = 0;
     uint32_t num, den;
-    char tmp[64], desc[401], ucom[8 + 400], *xmp = NULL;
+    char tmp[64], desc[1801], ucom[8 + 1800], *xmp = NULL;   /* the text: 1800 characters (400 until patch 0769, which cut some) */
     size_t xmp_len = 0;
     hal_t hal;
     FILE *f;

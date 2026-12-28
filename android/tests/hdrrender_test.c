@@ -134,13 +134,21 @@ int main(void)
     CHECK(ok, "the tone curve always rises, and its inverse is its inverse");
     {
         static hdrr_curve_t cv;
-        hdrr_curve_make(&cv);
+        hdrr_curve_make(&cv, 0);
         for (ok = 1, a = 0; a < 16; a += 0.0007) if (fabs(hdrr_curve(&cv, (float)a) - hdrr_tone(a)) > 1e-3) ok = 0;
         CHECK(ok, "its table is the curve, to 0.001");
         for (ok = 1, b = -1, a = 0; a <= 1; a += 0.0007) {
             const float t = hdrr_cam_read(cv.cam, (float)a);
             if (t <= b || fabs(t - hdrr_camera(a)) > 1e-3 || fabs(hdrr_uncam(cv.cam, t) - a) > 1e-3) ok = 0;
             b = t;
+        }
+        {   /* look.blacks */
+            static hdrr_curve_t cb;
+            int up = 1;
+            hdrr_curve_make(&cb, 100);
+            for (b = -1, a = 0; a <= 1; a += 0.0007) { const float t = hdrr_cam_read(cb.cam, (float)a); if (t <= b || t < hdrr_cam_read(cv.cam, (float)a) - 1e-6) up = 0; b = t; }
+            CHECK(up && fabs(255 * hdrr_cam_read(cb.cam, 30 / 255.0f) - 30) < 1 && fabs(hdrr_cam_read(cb.cam, 0.7f) - hdrr_cam_read(cv.cam, 0.7f)) < 1e-4,
+                  "the blacks given back: always rising, 30 stays 30, the light tones as they were");
         }
         CHECK(ok && fabs(255 * hdrr_camera(50 / 255.0) - 15) < 3, "the camera's shadows: always rising, 50 comes out near 15, and back");
     }
@@ -253,6 +261,51 @@ int main(void)
         rc = hdrr_render(&in, Yb, Ub, Vb, &rb);
         bar = mean(Yb, W_, 256, 150, 264, 250); wall = mean(Yb, W_, 20, 150, 60, 250);
         CHECK(!rc && fabs(bar - wall) < 1, "relief 0: the very same");
+    }
+
+    {   /* look.open: the shadows rise, the blacks stay, and only where dark parts cover enough */
+        static uint8_t Yo[W_ * H_], Uo[W_ * H_ / 4], Vo[W_ * H_ / 4];
+        hdrr_report_t ro;
+        double g0, g1, k0, k1;
+        for (ok = 1, b = -1, a = 0; a <= 1; a += 0.001) { const double t = hdrr_open((float)a, 2 * HDRR_OPEN_MOST); if (t <= b) ok = 0; b = t; }
+        CHECK(ok && hdrr_open(5 / 255.0f, 2 * HDRR_OPEN_MOST) * 255 < 9 && hdrr_open(0.2857f, 2 * HDRR_OPEN_MOST) * 255 > 150, "twice over: still rising, further");
+        for (ok = 1, b = -1, a = 0; a <= 1; a += 0.001) { const double t = hdrr_open((float)a, HDRR_OPEN_MOST); if (t <= b || t < a - 1e-6) ok = 0; b = t; }
+        CHECK(ok && hdrr_open(5 / 255.0f, HDRR_OPEN_MOST) * 255 < 7 && hdrr_open(0.2857f, HDRR_OPEN_MOST) * 255 > 130, "the shadows' curve: always rising, 5 stays under 7, 73 comes out over 130");
+        for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) for (i = 0; i < 3; ++i) scene[(y * W_ + x) * 3 + i] = x < 380 ? (y < 60 ? 0.004f : 0.05f) : 0.5f;
+        shoot(&in, 0, 1.0, 0, 0);
+        in.look.shadows = in.look.highlights = in.look.relief = 0;
+        rc = hdrr_render(&in, Yo, Uo, Vo, &ro);
+        g0 = mean(Yo, W_, 40, 120, 340, 360); k0 = mean(Yo, W_, 40, 10, 340, 40);
+        in.look.open = 50;
+        rc |= hdrr_render(&in, Yo, Uo, Vo, &ro);
+        g1 = mean(Yo, W_, 40, 120, 340, 360); k1 = mean(Yo, W_, 40, 10, 340, 40);
+        snprintf(msg, sizeof msg, "a dark picture (%.0f %%): its shadows %.0f to %.0f, its blacks %.0f to %.0f", 100 * ro.dark, g0, g1, k0, k1);
+        CHECK(!rc && ro.dark > 0.7 && ro.dark < 0.8 && g1 > g0 + 10 && k1 < k0 + 2, msg);
+        for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) for (i = 0; i < 3; ++i) scene[(y * W_ + x) * 3 + i] = x < 120 ? 0.05f : 0.5f;
+        shoot(&in, 0, 1.0, 0, 0);
+        in.look.shadows = in.look.highlights = in.look.relief = 0; in.look.open = 100;
+        rc = hdrr_render(&in, Yo, Uo, Vo, &ro);
+        g1 = mean(Yo, W_, 20, 120, 90, 360);
+        CHECK(!rc && ro.dark < 0.3 && fabs(g1 - g0) < 1, "less than a third dark: left as it is");
+    }
+    {   /* look.local: a texture stronger, the two surfaces' means and the edge between them where they were */
+        static uint8_t Yo[W_ * H_], Yl[W_ * H_], Uo[W_ * H_ / 4], Vo[W_ * H_ / 4];
+        hdrr_report_t ro;
+        double t0, t1, m0, m1, n0, n1;
+        for (y = 0; y < H_; ++y) for (x = 0; x < W_; ++x) for (i = 0; i < 3; ++i)
+            scene[(y * W_ + x) * 3 + i] = (float)((x < 256 ? 0.08 : 0.4) * (1 + 0.1 * sin(x / 3.0) * sin(y / 3.0)));
+        shoot(&in, 0, 1.0, 0, 0);
+        in.look.shadows = in.look.highlights = in.look.relief = 0;
+        rc = hdrr_render(&in, Yo, Uo, Vo, &ro);
+        in.look.local = 50;
+        rc |= hdrr_render(&in, Yl, Uo, Vo, &ro);
+        m0 = mean(Yo, W_, 60, 60, 200, 320); m1 = mean(Yl, W_, 60, 60, 200, 320);
+        n0 = mean(Yo, W_, 310, 60, 450, 320); n1 = mean(Yl, W_, 310, 60, 450, 320);
+        for (t0 = t1 = 0, y = 60; y < 320; ++y) for (x = 60; x < 200; ++x) { t0 += fabs(Yo[y * W_ + x] - m0); t1 += fabs(Yl[y * W_ + x] - m1); }
+        snprintf(msg, sizeof msg, "the surfaces' own contrast: x %.2f; their means %.1f to %.1f, %.1f to %.1f", t1 / t0, m0, m1, n0, n1);
+        CHECK(!rc && t1 > 1.4 * t0 && fabs(m1 - m0) < 2 && fabs(n1 - n0) < 2, msg);
+        a = mean(Yl, W_, 262, 60, 270, 320); b = mean(Yo, W_, 262, 60, 270, 320);
+        CHECK(fabs(a - b) < 4, "and no rim along the edge between them");
     }
 
     /* Seams: a smooth ramp, the steps across the tiles' borders as elsewhere. */

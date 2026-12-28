@@ -93,6 +93,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "hdrmerge.h"            /* the HDR photo's alignment and merge            */
 #include "photowhite.h"          /* the user's white asked of the camera for our JPG */
 #include "hdrrender.h"           /* and its development into a JPG's frame         */
+#include "dngread.h"             /* a DNG of ours read back, to develop it again   */
 #include "mapsmooth.h"   /* a shading map without a grid */
 
 /* Our JPG's processing when the device profile gives no default (see
@@ -2558,13 +2559,18 @@ static void on_raw_image(void *ctx, AImageReader *reader)
 
 /* Still capture finished: copy what the camera really applied.
  * The result object is only valid during this callback. */
+/* The next photo is not announced to the interface ("captured", the white flash),
+ * until 0: the JPG taken just before an HDR photo's frames, which announce the
+ * end of both. */
+static volatile int g_captured_quiet;
+IR_API void indraw_captured_quiet(int on) { g_captured_quiet = on != 0; }
 /* Sends the "captured" event still owed for the photo in progress, if any:
  * called on its result and on its image, the first one sends it. */
 static void captured_now(void)
 {
     const char *ev;
     pthread_mutex_lock(&g.lock);
-    ev = g.captured_owed;
+    ev = g_captured_quiet ? NULL : g.captured_owed;
     g.captured_owed = NULL;
     pthread_mutex_unlock(&g.lock);
     if (ev) emit_event(ev);
@@ -3351,8 +3357,10 @@ static void meter_thread_stop(void)
 /* ------------------------------------------------------------------------- */
 
 /* Releases everything indraw_open created, in reverse order. Safe on partial state. */
+static void hdr_keep_drop(void);                         /* the HDR negative kept, below */
 static void close_all(void)
 {
+    hdr_keep_drop();
     meter_thread_stop();                                /* before the session goes */
     shading_free(&g.shade); free(g.shade_buf); g.shade_buf = NULL; g.shade_have = 0;
     if (g.session) {
@@ -6658,6 +6666,7 @@ static void hdr_exp_text(int64_t ns, char *b, size_t n)
 }
 
 static void photo_field(int w, int h, int32_t out[4]);
+static void zoom_crop(float z, int32_t ax, int32_t ay, int32_t aw, int32_t ah, int32_t crop[4]);
 
 /* The frame's lens and phone, for the Exif. */
 static void yuv_frame_maker(ir_yuv_t *f)
@@ -6676,31 +6685,50 @@ static void yuv_frame_maker(ir_yuv_t *f)
 
 /* The look of the HDR photo's JPG (hdrrender.h, hdrr_look_t), 0..100 each;
  * a value out of range is brought back to the nearest. Kept until changed. */
-static hdrr_look_t g_hdr_look = HDRR_LOOK_DEFAULT;
-IR_API void indraw_set_hdr_look(int shadows, int contrast, int colour, int highlights, int relief)
+static hdrr_look_t g_hdr_look = { 0, 100, 50, 15, 30, 50, 0, 0, { { 0 } } };
+static double g_hdr_ev;          /* the picture's own exposure, stops over the viewfinder's */
+/* shadows: hdrrender.h's look.open, the curve that keeps the blacks; its first way
+ * of opening the shadows (look.shadows) is not used any more (patch 0769). */
+IR_API void indraw_set_hdr_look(int shadows, int contrast, int colour, int highlights, int relief, int local, int blacks, int tenths)
 {
+    g_hdr_ev = (tenths < -30 ? -30 : tenths > 30 ? 30 : tenths) / 10.0;
 #define HDR_LOOK(v) ((v) < 0 ? 0 : (v) > 100 ? 100 : (v))
-    g_hdr_look.shadows = HDR_LOOK(shadows); g_hdr_look.contrast = HDR_LOOK(contrast); g_hdr_look.colour = HDR_LOOK(colour);
+    g_hdr_look.open = shadows < 0 ? 0 : shadows > 200 ? 200 : shadows; g_hdr_look.blacks = HDR_LOOK(blacks); g_hdr_look.local = HDR_LOOK(local); g_hdr_look.contrast = HDR_LOOK(contrast); g_hdr_look.colour = HDR_LOOK(colour);
     g_hdr_look.highlights = HDR_LOOK(highlights); g_hdr_look.relief = HDR_LOOK(relief);
 #undef HDR_LOOK
+}
+
+/* The look's five tones (hdrtones.h): the blacks' luminosity, contrast, warmth, tint
+ * and saturation, then the shadows', the mids', the highlights', the whites'. */
+IR_API void indraw_set_hdr_tones(const int v[HDRT_TONES * HDRT_VALUES])
+{
+    int i;
+    for (i = 0; i < HDRT_TONES * HDRT_VALUES; ++i) {
+        const int k = i % HDRT_VALUES, m = k == HDRT_WARMTH || k == HDRT_TINT ? 50 : 100;
+        g_hdr_look.tones[i / HDRT_VALUES][k] = v[i] < -m ? -m : v[i] > m ? m : v[i];
+    }
 }
 
 /* The HDR photo's JPG: the merged mosaic dp describes, `stops` under the
  * viewfinder, developed (hdrrender.h) into the frame f, which the CLI then
  * finishes and compresses as any photo of ours. The part shown is the
  * photo's: the zoom, and the shape of the format chosen (this session's photo
- * stream). Its size is that part's own in the RAW: nothing is enlarged. */
-static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj, ir_yuv_t *f, hdrr_report_t *rr)
+ * stream). Its size is that part's own in the RAW: nothing is enlarged.
+ * shade, sr x sc: dng_full_shading's map of this photo (NULL: none).
+ * v: a photo read back from its files, with its own zoom and shape (NULL: the
+ * one just taken); taken by another camera than the open one, its RAW is
+ * all that is known of it, and the frame has no field (no lens correction). */
+typedef struct { double zoom; int w, h, same_camera; } hdr_view_t;
+static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj, const float *shade, int sr, int sc, const hdr_view_t *v, ir_yuv_t *f, hdrr_report_t *rr)
 {
     const int w = dp->width, h = dp->height;
     hdrr_in_t in;
     ACameraMetadata_const_entry e;
     int32_t fld[4], ax, ay, aw, ah;
     double sx = 1, sy = 1, ox = 0, oy = 0;
-    float *shade;
     int k, rc;
     memset(&in, 0, sizeof in);
-    in.px = dp->pixels; in.w = w; in.h = h; in.white = dp->white; in.cfa = dp->cfa; in.stops = stops;
+    in.px = dp->pixels; in.w = w; in.h = h; in.white = dp->white; in.cfa = dp->cfa; in.stops = stops + g_hdr_ev;
     for (k = 0; k < 4; ++k) in.black[k] = dp->have_black4 ? dp->black4[k] : dp->black;
     if (!dng_colour(dp, &in.wb_r, &in.wb_b, in.m)) { memset(in.m, 0, sizeof in.m); in.m[0] = in.m[4] = in.m[8] = 1; }
     if (adj) in.adj = *adj;
@@ -6710,10 +6738,14 @@ static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj
      * array. A RAW of nearly its size holds it with its borders, the array
      * starting at its offset (the XA2: at 8, 8); another size is the array's
      * read by groups (binning): the same field, scaled. */
-    photo_field(g.yuv_w > 0 ? g.yuv_w : g.jpeg_w, g.yuv_w > 0 ? g.yuv_h : g.jpeg_h, fld);
-    if (fld[2] > 0 && fld[3] > 0 && active_array(&ax, &ay, &aw, &ah, NULL) == 0) {
+    ax = ay = 0; aw = w; ah = h;
+    if (!v) photo_field(g.yuv_w > 0 ? g.yuv_w : g.jpeg_w, g.yuv_w > 0 ? g.yuv_h : g.jpeg_h, fld);
+    if ((v && !v->same_camera) || active_array(&ax, &ay, &aw, &ah, NULL) == 0) {
+        if (v) { int32_t zc[4]; zoom_crop((float)v->zoom, ax, ay, aw, ah, zc); frame_field(zc, v->w, v->h, fld); }
+    } else memset(fld, 0, sizeof fld);
+    if (fld[2] > 0 && fld[3] > 0) {
         if (w >= aw && h >= ah && w <= aw * 1.05 && h <= ah * 1.05) {
-            if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE, &e) == ACAMERA_OK && e.count >= 4) {
+            if ((!v || v->same_camera) && ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE, &e) == ACAMERA_OK && e.count >= 4) {
                 ox = e.data.i32[0]; oy = e.data.i32[1];
                 if (ox + aw > w) ox = 0;
                 if (oy + ah > h) oy = 0;
@@ -6729,16 +6761,15 @@ static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj
             fld[2] = (int32_t)lround(in.cw / sx); fld[3] = (int32_t)lround(in.ch / sy);
         }
     } else memset(fld, 0, sizeof fld);
+    if (v && !v->same_camera) memset(fld, 0, sizeof fld);        /* not this camera's pixels */
     memset(f, 0, sizeof *f);
     f->w = in.cw; f->h = in.ch;
     f->y = malloc((size_t)f->w * f->h);
     f->u = malloc((size_t)(f->w / 2) * (f->h / 2));
     f->v = malloc((size_t)(f->w / 2) * (f->h / 2));
     if (!f->y || !f->u || !f->v) { indraw_yuv_free(f); return -2; }
-    shade = dng_full_shading(dp, &in.sr, &in.sc);
-    in.shade = shade;
+    in.shade = shade; in.sr = sr; in.sc = sc;
     rc = hdrr_render(&in, f->y, f->u, f->v, rr);
-    free(shade);
     if (rc) { indraw_yuv_free(f); return rc; }
     memcpy(f->field, fld, sizeof fld);
     f->orientation_deg = photo_orientation_deg();
@@ -6755,6 +6786,182 @@ static double result_white(const ACameraMetadata *res)
     if (!res || ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_NEUTRAL_COLOR_POINT, &e) != ACAMERA_OK || e.type != ACAMERA_TYPE_RATIONAL ||
         e.count != 3 || e.data.r[0].numerator <= 0 || e.data.r[2].denominator <= 0 || e.data.r[0].denominator <= 0) return 0;
     return ((double)e.data.r[2].numerator / e.data.r[2].denominator) / ((double)e.data.r[0].numerator / e.data.r[0].denominator);
+}
+
+/* ---- A photo developed again (patch 0769) -------------------------
+ *
+ * A DNG of the gallery, read back by indraw_hdr_load, stays in memory (25 MB on
+ * the JP2) and is developed again at each change of the look, without the camera.
+ * One at a time; it goes with indraw_hdr_drop and with the camera's close. A small
+ * copy, a mean of 3 x 3 photosites of each colour (1/9 of the pixels), makes the
+ * picture shown while the sliders move. */
+#define HDR_KEEP_BIN 3
+static struct {
+    int have;
+    uint16_t *px, *small;
+    int w, h, sw, sh;
+    dng_params_t dp;             /* its pixels, shading and texts are not used from here */
+    double stops, k[3];          /* k: the user's white already in dp's neutral */
+    float *shade; int sr, sc;
+    ir_yuv_t f;                  /* the first JPG's frame, without its planes: orientation, Exif */
+    int small_scale;             /* the small copy's values are this many times the mosaic's (10-bit ones: finer means) */
+    int frames;                  /* how many it was made of */
+    hdr_view_t view;             /* what its JPG showed of it */
+} g_keep;
+static void hdr_keep_drop(void)
+{
+    free(g_keep.px); free(g_keep.small); free(g_keep.shade);
+    g_keep.px = g_keep.small = NULL; g_keep.shade = NULL; g_keep.have = 0;
+}
+/* Called by the command thread, as the photos are. */
+IR_API void indraw_hdr_drop(void) { hdr_keep_drop(); }
+/* The photo's mosaic and its shading become ours (1), or are left to the caller (0). */
+static int hdr_keep_take(uint16_t *px, const dng_params_t *dp, double stops, float *shade, int sr, int sc, const ir_yuv_t *f)
+{
+    const int B = HDR_KEEP_BIN, w = dp->width, h = dp->height, sw = w / 2 / B * 2, sh = h / 2 / B * 2;
+    const uint32_t K = dp->white > 0 && dp->white < 65535 ? 65535u / (uint32_t)dp->white : 1;
+    int x, y, i, j;
+    hdr_keep_drop();
+    if (sw < 64 || sh < 64) return 0;
+    g_keep.small = malloc((size_t)sw * sh * sizeof(uint16_t));
+    if (!g_keep.small) return 0;
+    for (y = 0; y < sh; ++y) for (x = 0; x < sw; ++x) {      /* the same place of the 2x2 square, over B x B squares */
+        const uint16_t *q = px + (size_t)((y >> 1) * 2 * B + (y & 1)) * w + (x >> 1) * 2 * B + (x & 1);
+        uint32_t sum = 0;
+        for (j = 0; j < B; ++j) for (i = 0; i < B; ++i) sum += q[(size_t)(2 * j) * w + 2 * i];
+        sum = (sum * K + B * B / 2) / (B * B);
+        g_keep.small[(size_t)y * sw + x] = (uint16_t)(sum > 65535 ? 65535 : sum);
+    }
+    g_keep.small_scale = (int)K;
+    g_keep.px = px; g_keep.w = w; g_keep.h = h; g_keep.sw = sw; g_keep.sh = sh;
+    g_keep.dp = *dp; g_keep.stops = stops;
+    memset(&g_keep.dp.shading, 0, sizeof g_keep.dp.shading);
+    g_keep.dp.pixels = NULL; g_keep.dp.description = g_keep.dp.software = g_keep.dp.datetime = NULL;
+    pthread_mutex_lock(&g_neutral_lock);
+    memcpy(g_keep.k, g_neutral_k, sizeof g_keep.k);
+    pthread_mutex_unlock(&g_neutral_lock);
+    g_keep.shade = shade; g_keep.sr = sr; g_keep.sc = sc;
+    g_keep.f = *f; g_keep.f.y = g_keep.f.u = g_keep.f.v = NULL;
+    g_keep.have = 1;
+    return 1;
+}
+/* Develops it again, with the look (indraw_set_hdr_look), the white
+ * (indraw_neutral_scale) and the adjustments of now. small: the small copy.
+ * f: the frame, freed with indraw_yuv_free. */
+IR_API int indraw_hdr_again(int small, const adjust_t *adj, ir_yuv_t *f, char *out, size_t out_size)
+{
+    dng_params_t dp;
+    hdrr_report_t rr;
+    ir_yuv_t was;
+    double n[3];
+    int i, rc;
+    jw_t w;
+    if (!f || !out || !out_size) return IR_EARG;
+    memset(f, 0, sizeof *f);
+    if (!g_keep.have) return fail(out, out_size, IR_ESTATE, "hdr", "no photo loaded", 0);
+    if (!g.session) return fail(out, out_size, IR_ESTATE, "hdr", "camera not open", 0);
+    dp = g_keep.dp;
+    dp.pixels = small ? g_keep.small : g_keep.px;
+    dp.width = small ? g_keep.sw : g_keep.w; dp.height = small ? g_keep.sh : g_keep.h;
+    if (small) {
+        dp.white *= g_keep.small_scale; dp.black *= g_keep.small_scale;
+        for (i = 0; i < 4; ++i) dp.black4[i] *= g_keep.small_scale;
+    }
+    if (dp.have_neutral && dp.neutral_num[0] > 0 && dp.neutral_num[1] > 0 && dp.neutral_num[2] > 0) {
+        pthread_mutex_lock(&g_neutral_lock);
+        for (i = 0; i < 3; ++i) n[i] = (double)dp.neutral_num[i] / dp.neutral_den[i] * g_keep.k[i] / g_neutral_k[i];
+        pthread_mutex_unlock(&g_neutral_lock);
+        for (i = 0; i < 3; ++i) { dp.neutral_num[i] = (int32_t)lround(n[i] / n[1] * 1000000); dp.neutral_den[i] = 1000000; }
+    }
+    memset(&rr, 0, sizeof rr);
+    rc = hdr_develop(&dp, g_keep.stops, adj, g_keep.shade, g_keep.sr, g_keep.sc, &g_keep.view, f, &rr);
+    if (rc) return fail(out, out_size, rc == -2 ? IR_EFILE : IR_EARG, "hdr", rc == -2 ? "out of memory (development)" : "cannot develop this frame", rc);
+    was = g_keep.f;                              /* the phone may have turned since */
+    was.y = f->y; was.u = f->u; was.v = f->v; was.w = f->w; was.h = f->h;
+    memcpy(was.field, f->field, sizeof was.field);
+    *f = was;
+    jw_init(&w, out, out_size);
+    jw_add(&w, "{\"ok\":true,\"again\":\"%s\",\"size\":[%d,%d],\"frames\":%d,\"dark\":%.2f,\"range_stops\":%.2f,\"exposure_ns\":%lld,\"iso\":%d,\"camera\":\"%s\",\"ms_maps\":%.0f,\"ms_render\":%.0f}",
+           small ? "small" : "full", f->w, f->h, g_keep.frames, rr.dark, rr.range_stops, (long long)f->exposure_ns, f->iso, g.camera_id, rr.ms_maps, rr.ms_render);
+    return IR_OK;
+}
+
+/* A photo of the gallery, developed again as one just taken (patch 0769): its
+ * DNG read back (dngread.h) into the same place, with its own exposure, white,
+ * shading, orientation and Exif. jpg: the one saved with it, for its zoom, its
+ * shape and the exposure it says; NULL: the whole of the RAW. The DNG's white has
+ * the user's in it: indraw_hdr_white says which. Called by the command thread.
+ * The reply: hdr (merged by us), same_camera (as the open one: its lens fix
+ * applies), date (Exif's), the description, the JPG's when it has one, and the DNG's. */
+IR_API int indraw_hdr_load(const char *path, const char *jpg, char *out, size_t out_size)
+{
+    dng_file_t d;
+    dng_text_t t;
+    ir_yuv_t f, now;
+    float *shade = NULL;
+    int rc, sr = 0, sc = 0, have_jpg, merged, same;
+    const char *q;
+    jw_t w;
+    if (!path || !out || !out_size) return IR_EARG;
+    hdr_keep_drop();
+    if (!g.session) return fail(out, out_size, IR_ESTATE, "hdr", "camera not open", 0);
+    if ((rc = dng_read(path, &d))) return fail(out, out_size, IR_EFILE, "hdr", rc > 0 ? strerror(rc) : "not a DNG of ours", rc);
+    have_jpg = jpg && jpg[0] && jpg_text(jpg, &t) == 0;
+    memset(&f, 0, sizeof f); memset(&now, 0, sizeof now);
+    yuv_frame_maker(&now);
+    same = d.p.focal_mm > 0 && fabs(d.p.focal_mm - now.focal_mm) < 0.02 && !strcmp(d.model, now.model);
+    merged = !strncmp(d.description, "RAWfish-ir HDR", 14);
+    if (d.p.shading.have) {
+        sr = d.p.shading.rows; sc = d.p.shading.cols;
+        shade = malloc(sizeof(float) * 4 * (size_t)(sr * sc));
+        if (shade) {
+            float *fine;
+            memcpy(shade, d.gains, sizeof(float) * 4 * (size_t)(sr * sc));
+            dng_gains_full(shade, sr * sc, g.shade_strength / 100.0);
+            fine = mapsmooth(shade, &sr, &sc);           /* NULL: fine enough already */
+            if (fine) { free(shade); shade = fine; }
+        }
+    }
+    f.orientation_deg = d.p.orientation == 6 ? 90 : d.p.orientation == 3 ? 180 : d.p.orientation == 8 ? 270 : 0;
+    f.exposure_ns = d.p.exposure_ns; f.iso = d.p.iso;
+    if (have_jpg && t.exposure_ns > 0 && t.iso > 0) { f.exposure_ns = t.exposure_ns; f.iso = t.iso; }
+    else if (d.p.have_baseline_exposure) f.exposure_ns = (int64_t)(f.exposure_ns * exp2(d.p.baseline_exposure));
+    f.focal_mm = (float)d.p.focal_mm; f.f_number = (float)d.p.aperture;
+    f.focal_eq_mm = have_jpg && t.focal_eq > 0 ? t.focal_eq : same ? now.focal_eq_mm : 0;
+    f.wb_manual = d.p.wb_manual;
+    if (have_jpg && t.zoom > 1.01) f.digital_zoom = (float)t.zoom;
+    snprintf(f.make, sizeof f.make, "%s", d.make); snprintf(f.model, sizeof f.model, "%s", d.model);
+    if (!hdr_keep_take(d.px, &d.p, d.p.have_baseline_exposure ? d.p.baseline_exposure : 0, shade, sr, sc, &f)) {
+        free(shade); dng_file_free(&d);
+        return fail(out, out_size, IR_EFILE, "hdr", "out of memory", 0);
+    }
+    d.px = NULL;                                 /* kept, as the shading is */
+    g_keep.dp.make = g_keep.dp.model = NULL;
+    g_keep.view.zoom = have_jpg ? t.zoom : 1; g_keep.view.same_camera = same;
+    if (have_jpg && strstr(t.description, "; Rolapoid ")) t.w = t.h = 0;      /* its card's shape, not the photo's */
+    g_keep.view.w = have_jpg && t.w ? t.w : d.p.width; g_keep.view.h = have_jpg && t.h ? t.h : d.p.height;
+    /* "RAWfish-ir HDR: 5 frames of ... and one of ...", or its JPG's "...: 6 frames ..." */
+    g_keep.frames = 1;
+    if (merged && (q = strstr(d.description, ": "))) g_keep.frames = atoi(q + 2) + (strstr(d.description, " and one of ") != NULL);
+    if (g_keep.frames < 1 || g_keep.frames > 99) g_keep.frames = 1;
+    jw_init(&w, out, out_size);
+    jw_add(&w, "{\"ok\":true,\"loaded\":[%d,%d],\"hdr\":%s,\"same_camera\":%s,\"stops\":%.2f,\"zoom\":%.2f,\"date\":", g_keep.w, g_keep.h, merged ? "true" : "false",
+           same ? "true" : "false", g_keep.stops, g_keep.view.zoom);
+    jw_str(&w, d.datetime);
+    jw_add(&w, ",\"description\":");
+    jw_str(&w, have_jpg && t.description[0] ? t.description : d.description);
+    jw_add(&w, ",\"dng_description\":");
+    jw_str(&w, d.description);
+    jw_add(&w, "}");
+    dng_file_free(&d);
+    return IR_OK;
+}
+/* The white in force (indraw_neutral_scale) is the one the photo loaded has in it. */
+IR_API void indraw_hdr_white(void)
+{
+    pthread_mutex_lock(&g_neutral_lock);
+    memcpy(g_keep.k, g_neutral_k, sizeof g_keep.k);
+    pthread_mutex_unlock(&g_neutral_lock);
 }
 
 /* path: the DNG to write; f: the frame of the JPG to make, with the user's
@@ -6926,18 +7133,22 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
      * one the picture has the brightness of (the frames' own ones are in
      * the reply, and in the DNG). */
     if (f) {
-        if ((rc = hdr_develop(&dp, baseline, adj, f, &rr))) {
+        int fr, fc;
+        float *shade = dng_full_shading(&dp, &fr, &fc);
+        if ((rc = hdr_develop(&dp, baseline, adj, shade, fr, fc, NULL, f, &rr))) {
+            free(shade);
             rc = fail(out, out_size, rc == -2 ? IR_EFILE : IR_EARG, "hdr", rc == -2 ? "out of memory (development)" : "cannot develop this frame", rc);
             goto done;
         }
         f->exposure_ns = exposure_ns; f->iso = iso;
+        free(shade);
     }
     jw_init(&w_, out, out_size);
     jw_add(&w_, "{\"ok\":true,");
     if (path && !f) { jw_add(&w_, "\"path\":"); jw_str(&w_, path); jw_add(&w_, ","); }
     else if (path) { jw_add(&w_, "\"dng\":{\"path\":"); jw_str(&w_, path); jw_add(&w_, ",\"state\":\"ok\"},"); }   /* "path" will be the JPG's */
-    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"shadows\":%d,\"contrast\":%d,\"colour\":%d,\"highlights\":%d,\"relief\":%d,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
-                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, g_hdr_look.shadows, g_hdr_look.contrast, g_hdr_look.colour, g_hdr_look.highlights, g_hdr_look.relief, rr.ms_maps, rr.ms_render);
+    if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"lift\":%.2f,\"cut\":%.2f,\"haze_t\":%.2f,\"shadows\":%d,\"contrast\":%d,\"colour\":%d,\"highlights\":%d,\"relief\":%d,\"local\":%d,\"dark\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
+                  rr.range_stops, rr.lift, rr.cut, rr.haze_t, g_hdr_look.open, g_hdr_look.contrast, g_hdr_look.colour, g_hdr_look.highlights, g_hdr_look.relief, g_hdr_look.local, rr.dark, rr.ms_maps, rr.ms_render);
     jw_add(&w_, "\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
                 "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
                 "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",
@@ -8085,14 +8296,15 @@ static int active_array(int32_t *ax, int32_t *ay, int32_t *aw, int32_t *ah, floa
  *   HAL's maximum; beyond that the app magnifies the display.
  * The preview crop is the frame the viewfinder shows, so taps are given in
  * its coordinates (indraw_tap maps them back to the array). */
-static void photo_crop(int32_t ax, int32_t ay, int32_t aw, int32_t ah, int32_t crop[4])
+static void zoom_crop(float z, int32_t ax, int32_t ay, int32_t aw, int32_t ah, int32_t crop[4])
 {
-    float z = g.zoom >= 1.0f ? g.zoom : 1.0f;
+    if (!(z >= 1.0f)) z = 1.0f;
     crop[2] = (int32_t)(aw / z) & ~1;
     crop[3] = (int32_t)(ah / z) & ~1;
     crop[0] = ax + ((aw - crop[2]) / 2 & ~1);
     crop[1] = ay + ((ah - crop[3]) / 2 & ~1);
 }
+static void photo_crop(int32_t ax, int32_t ay, int32_t aw, int32_t ah, int32_t crop[4]) { zoom_crop(g.zoom, ax, ay, aw, ah, crop); }
 /* What a photo of w x h shows of the active array (pixels x, y, w, h): its
  * shape's part of the photo crop (viewfield.h). Zeros when unknown. */
 static void photo_field(int w, int h, int32_t out[4])

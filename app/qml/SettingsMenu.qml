@@ -361,14 +361,6 @@ Item {
     // one long exposure).
     property bool hdrShowInMenu: true
     property bool hdrChosen: false
-    // Its look, from rawfish-ir.conf's [hdr] only: the engine's command, sent
-    // before each HDR photo (rawfish-ir.qml, shoot). Read from the file each
-    // time: edited while the app is open, it counts from the next photo on.
-    function hdrLookCommand() {
-        return "hdrlook " + num("hdrLightenShadows", 50, 0, 100) + " " + num("hdrContrast", 15, 0, 100) + " " + num("hdrColourStrength", 30, 0, 100)
-               + " " + num("hdrDarkenHighlights", 100, 0, 100) + " " + num("hdrKeepTexture", 50, 0, 100)
-               + " " + num("hdrWarmer", 0, -50, 50) + " " + num("hdrMoreMagenta", 0, -50, 50)
-    }
     property bool rawHere: true                    // this camera gives RAW (from the page)
     readonly property bool hdrOn: hdrShowInMenu && hdrChosen && rawHere && !stackSelected
     onHdrOnChanged: {
@@ -489,9 +481,6 @@ Item {
     readonly property bool yuvColumnsOff: imageType !== "jpg" || effBracket !== "off"
     readonly property string yuvColumnsHint: imageType !== "jpg" ? qsTr("JPG only: RAWfish-ir's processing")
                                                                   : qsTr("bracket: the camera's own JPEG, not RAWfish-ir's processing")
-    // The merge's column (Frames): an HDR photo has its own.
-    readonly property bool mergeColumnsOff: yuvColumnsOff || hdrOn
-    readonly property string mergeColumnsHint: yuvColumnsOff ? yuvColumnsHint : qsTr("HDR: its own frames, merged on the RAW")
     property int peakingStrength: 100              // % of how readily it shows on the device's own threshold
     property int zebraStrength: 100
     property string imageType: "jpg"               // from the deck, for the size rules
@@ -1012,10 +1001,11 @@ Item {
                 shortFor: function(v) { return v ? qsTr("adv") : qsTr("simp") }
                 onPicked: { menu.advanced = value; menu.save("lastModeAdvanced", value ? 1 : 0) } }
             // HDR (hdrShowInMenu above), in simple mode too.
-            MenuColumn { visible: menu.hdrShowInMenu && menu.rawHere; colW: band.colW; maxRows: band.maxRows; header: header
-                dimmed: menu.stackSelected; dimmedHint: qsTr("Σ: one long exposure, no HDR")
+            MenuColumn { visible: menu.hdrShowInMenu; colW: band.colW; maxRows: band.maxRows; header: header
+                dimmed: !menu.rawHere || menu.stackSelected
+                dimmedHint: !menu.rawHere ? qsTr("This camera can't make DNGs: no HDR") : qsTr("Σ: one long exposure, no HDR")
                 caption: qsTr("HDR"); values: [false, true]; current: menu.hdrOn
-                labelFor: function(v) { return v ? qsTr("HDR on: six RAW frames merged") : qsTr("HDR off") }
+                labelFor: function(v) { return v ? qsTr("HDR on: a JPG, and six RAW frames merged into a DNG") : qsTr("HDR off") }
                 shortFor: function(v) { return v ? qsTr("on") : qsTr("off") }
                 onPicked: menu.hdrChosen = value }
             // Flash: off / auto / on (fires with the photo; automatic exposure
@@ -1138,7 +1128,7 @@ Item {
                     spacing: Theme.paddingMedium
                 MenuColumn { colW: band.colW; maxRows: band.maxRows; header: header
                     defaultValue: Number(menu.jpgDefault("frames"))
-                    dimmed: menu.mergeColumnsOff; dimmedHint: menu.mergeColumnsHint
+                    dimmed: menu.yuvColumnsOff; dimmedHint: menu.yuvColumnsHint
                     caption: qsTr("Frames"); values: [1, 2, 4, 8]; current: menu.yuvFrames
                     labelFor: function(v) { return v === 1 ? qsTr("One frame") : qsTr("%1 frames merged (less grain)").arg(v) }
                     onPicked: menu.jpgPick("frames", value) }

@@ -38,6 +38,7 @@
 #include "lensfix.h"   /* the lens distortion correction of the photos */
 #include "adjust.h"    /* haze removal, contrast, vibrance, saturation (patch 0671) */
 #include "rolapoid_photo.h"  /* the photo as an old instant one, in its card (patch 0695) */
+#include "../android/dngread.h"    /* the values a photo's description says   */
 #include "dngpair.h"   /* the DNG saved with a JPG takes its name and description */
 #include "looks.h"     /* the filters' effects in one pass: bleach bypass, vignette, ... */
 #include "colourfix.h" /* the colour shading fix of our JPG (the device profile's jpg_colour_fix) */
@@ -202,7 +203,7 @@ static int log_detailed(void) { return __atomic_load_n(&g_log_detail, __ATOMIC_R
  * controller's: only its capture lines are kept. */
 static int log_class(const char *prefix, const char *line)
 {
-    static const char *const capture[] = { "jpeg", "raw", "stack", "burst", "yuv", "hdr", "noiseprofile", NULL };
+    static const char *const capture[] = { "jpeg", "raw", "stack", "burst", "yuv", "hdr", "hdrpreview", "noiseprofile", NULL };
     static const char *const chatty[] = { "xp", "fc", "vw", "exposure", "ev", "meter", "tap", "focus",
                                           "zoom", "loupe", "viewwin", "orient", "aestate", "aelock",
                                           "afwait", "preview-frame", NULL };
@@ -1538,12 +1539,23 @@ static void usage(void)
             "                                 first compressed by us; save=yuv keeps every frame as NAME-fK.yuv + .json)\n"
             "                                [dng=1]   (the same exposure as a DNG too: the JPG's name and description)\n"
             "                                [plain=1]   (a Rolapoid: the photo without it too, NAME_original_...jpg, q 100)\n"
-            "                                [hdr=1 [dng=1]]   (the HDR photo as our JPG: its own RAW frames, merged and\n"
-            "                                 developed; without n= or ev=; dng=1: the merged DNG too)\n"
+            "                                [hdr=1]   (this JPG, and just after it an HDR photo as a DNG of the same name)\n"
+            "                                [hdr=again]   (the DNG of hdrload developed, with the hdrlook of now)\n"
             "         hdr NAME [exp=SEC iso=N]   (the HDR photo as one DNG: six RAW frames, aligned and merged, measured\n"
             "                                 from this exposure, else from the RAW meter's; needs raw=)\n"
-            "         hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT]]   (the next HDR photos' look: 0..100\n"
-            "                     each, 50 15 30 100 50 by default; warmth and tint -50..50, added to the camera's, 0 0)\n"
+            "         hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT [LOCAL HAZE [EXPOSURE BLACKS [TONES]]]]]\n"
+            "                     (the look of the photo of hdrload, and of an HDR JPG made from the RAW:\n"
+            "                     0..100 each, 50 15 30 100 50 by default; warmth and tint -50..50, added to the\n"
+            "                     camera's, 0 0; LOCAL the contrast inside each surface, HAZE the haze removal, 0 0;\n"
+            "                     SHADOWS up to 200; EXPOSURE -30..30, tenths of a stop, BLACKS the blacks lightened, 0 0;\n"
+            "                     TONES: 25 numbers -100..100, the luminosity, contrast, warmth, tint (-50..50) and\n"
+            "                     saturation of the blacks, then of the shadows, mids, highlights and whites)\n"
+            "         hdrload DNG[<tab>JPG]   (a photo of ours, HDR or not, to be developed again: hdrpreview,\n"
+            "                     hdrlook and yuv NAME hdr=again work on it, until hdrload off, which frees its\n"
+            "                     25 MB; the new JPG is named after it, NAME_dev.jpg; JPG: the one saved with it,\n"
+            "                     for its zoom and shape)\n"
+            "         hdrpreview [start] [full]   (it is developed, small or full, with the hdrlook of now, or the one\n"
+            "                     it was opened with: a JPEG in the app's cache)\n"
             "         stack NAME film=T [sub=T] [iso=N]\n"
             "         noiseprofile FILE.json [sub=T]   (darktable noise profile)\n"
             "         focus MODE|hold|rawD [nowait]   (set preview focus live; hold = the lens where it is; rawD = the HAL lens value D)\n"
@@ -1947,6 +1959,25 @@ static void white_send(int less, int less_tint);  /* below, with the colour fix 
  * less of the same warmth, and hdr_tint_less less of the magenta tint. */
 static int g_hdr_warmth_less, g_hdr_tint_less;
 static int g_hdr_user_warmth, g_hdr_user_tint;     /* the user's own, more or less (hdrlook) */
+/* A photo of the gallery developed again (hdrload, patch 0769): the name its new
+ * JPG gets (its own, "_dev" added), its date, whether we merged it, and
+ * whether the camera open now took it; start: the look it was opened with. */
+#define HDR_LOOK_N 36                            /* hdrlook's numbers: 11 for the whole photo, 5 for each of its 5 tones */
+static struct { int on, hdr, same_camera, start[HDR_LOOK_N]; char base[256], date[24]; } g_dev;
+static int g_hdr_said[HDR_LOOK_N] = { 50, 15, 30, 100, 50, 0, 0, 0, 0, 0, 0 };   /* the last ones, for the photo's description */
+static const char *const g_hdr_tone[5] = { "blacks", "shadows", "mids", "highlights", "whites" };
+/* Gives them to the engine (but the warmth, the tint and the haze, sent apart). */
+static int hdr_look_send(void *bridge, const int v[HDR_LOOK_N])
+{
+    typedef void (*look_fn)(int, int, int, int, int, int, int, int);
+    typedef void (*tones_fn)(const int *);
+    look_fn look = (look_fn)a_dlsym(bridge, "indraw_set_hdr_look");
+    tones_fn tones = (tones_fn)a_dlsym(bridge, "indraw_set_hdr_tones");
+    if (!look || !tones) return -1;
+    look(v[0], v[1], v[2], v[3], v[4], v[7], v[10], v[9]);
+    tones(v + 11);
+    return 0;
+}
 static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
 {
     int failed;
@@ -1968,32 +1999,38 @@ static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
         } else { emit("{\"ok\":false,\"error\":\"hdr: unknown option\"}"); return 1; }
     }
     if (!hdr) { emit("{\"ok\":false,\"error\":\"hdr: bridge has no indraw_hdr\"}"); return 1; }
-    white_send(g_hdr_warmth_less - g_hdr_user_warmth, g_hdr_tint_less - g_hdr_user_tint);
+    white_send(g_hdr_warmth_less, g_hdr_tint_less);     /* hdrlook's own are for the development */
     failed = hdr(file, dt, exposure_ns, iso, out, OUT_SIZE);
     white_send(0, 0);
     emit(out);
     return failed ? 1 : 0;
 }
 
-/* "hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT]]": the
- * look of the next HDR photos (android/hdrrender.h), the first five 0..100;
- * warmth and tint, -50..50, are added to the camera's white. Sent by the app
- * before each one, from rawfish-ir.conf. */
+/* "hdrlook SHADOWS CONTRAST COLOUR [HIGHLIGHTS RELIEF [WARMTH TINT [LOCAL HAZE
+ * [EXPOSURE BLACKS [TONES]]]]]":
+ * the look of the DNG developed again (hdrload) and of `yuv NAME hdr=1`
+ * (android/hdrrender.h), 0..100 each but
+ * warmth and tint, -50..50, which are added to the camera's white. HAZE is the
+ * haze removal of these photos alone (the filters' own, when it is stronger,
+ * is used instead for `yuv NAME hdr=1`). SHADOWS goes up to 200; EXPOSURE, -30..30, is in tenths of a
+ * stop. TONES: 25 numbers, the luminosity, contrast, warmth, tint and saturation of the
+ * blacks, then of the shadows, mids, highlights and whites (android/hdrtones.h),
+ * -100..100, the warmths and the tints -50..50. */
 static int cmd_hdrlook(void *bridge, char **save)
 {
-    typedef void (*look_fn)(int, int, int, int, int);
-    look_fn fn = (look_fn)a_dlsym(bridge, "indraw_set_hdr_look");
-    int v[7] = { 50, 15, 30, 100, 50, 0, 0 }, i;
+    int v[HDR_LOOK_N] = { 50, 15, 30, 100, 50, 0, 0, 0, 0, 0, 0 }, i;
     char *tok;
     for (i = 0; (tok = strtok_r(NULL, " \t\r\n", save)); ++i) {
         char *end = NULL;
         const long x = strtol(tok, &end, 10);
-        if (i >= 7 || *end || x < (i < 5 ? 0 : -50) || x > (i < 5 ? 100 : 50)) { i = 0; break; }
+        static const int lo[11] = { 0, 0, 0, 0, 0, -50, -50, 0, 0, -30, 0 }, hi[11] = { 200, 100, 100, 100, 100, 50, 50, 100, 100, 30, 100 };
+        const int t = i < 11 ? 0 : (i - 11) % 5 == 2 || (i - 11) % 5 == 3 ? 50 : 100;     /* a tone's: a warmth or a tint, or not */
+        if (i >= HDR_LOOK_N || *end || x < (t ? -t : lo[i]) || x > (t ? t : hi[i])) { i = 0; break; }
         v[i] = (int)x;
     }
-    if (i != 3 && i != 5 && i != 7) { emit("{\"ok\":false,\"error\":\"hdrlook: 3, 5 or 7 numbers, 0..100 (warmth and tint -50..50)\"}"); return 1; }
-    if (!fn) { emit("{\"ok\":false,\"error\":\"hdrlook: not in this engine\"}"); return 1; }
-    fn(v[0], v[1], v[2], v[3], v[4]);
+    if (i != 3 && i != 5 && i != 7 && i != 9 && i != 11 && i != HDR_LOOK_N) { emit("{\"ok\":false,\"error\":\"hdrlook: 3, 5, 7, 9, 11 or 36 numbers, 0..100 (shadows to 200, warmth and tint -50..50, exposure -30..30, tones -100..100)\"}"); return 1; }
+    if (hdr_look_send(bridge, v)) { emit("{\"ok\":false,\"error\":\"hdrlook: not in this engine\"}"); return 1; }
+    memcpy(g_hdr_said, v, sizeof g_hdr_said);
     g_hdr_user_warmth = v[5]; g_hdr_user_tint = v[6];
     emit("{\"ok\":true,\"hdrlook\":\"set\"}");
     return 0;
@@ -2655,6 +2692,15 @@ static int g_fx_bleach, g_fx_vignette, g_fx_grain, g_fx_soft;
 /* The adjustments (adjust.h; patch 0671): set by the same command, but
  * applied early, on the merged frame, not with the effects above. */
 static adjust_t g_adjust;
+/* The adjustments of an HDR photo: the filters', with its own haze removal. A photo
+ * of the gallery has none of the filters chosen now, for other photos. */
+static adjust_t hdr_adjust(int dev)
+{
+    adjust_t a = g_adjust;
+    if (dev) memset(&a, 0, sizeof a);
+    if (g_hdr_said[8] > a.haze) a.haze = g_hdr_said[8];
+    return a;
+}
 static int g_fx_super8;                       /* the Super 8 effect (patch 0584), 0..100 */
 static int g_fx_super8_on;                    /* the film on even at 0: its gate (super8on=1, patch 0590) */
 static int g_fx_rolapoid;                     /* the Rolapoid effect (patch 0695), 0..100 */
@@ -2816,6 +2862,196 @@ moment_bad:
     return 0;
 }
 
+/* "hdrload off": the photo opened is dropped, and the pictures shown of it. */
+static int hdr_unload(void *bridge)
+{
+    typedef void (*drop_fn)(void);
+    static const char *const kind[2] = { "now", "start" };
+    drop_fn drop = (drop_fn)a_dlsym(bridge, "indraw_hdr_drop");
+    const char *home = getenv("HOME");
+    char path[600];
+    int i;
+    if (!drop) { emit("{\"ok\":false,\"error\":\"hdrload: not in this engine\"}"); return 1; }
+    drop();
+    g_dev.on = 0;
+    for (i = 0; i < 8 && home; ++i) {
+        snprintf(path, sizeof path, "%s/.cache/com.rawfish/rawfish-ir/hdrpreview-%s-%d.jpg", home, kind[i / 4], i % 4);
+        unlink(path);
+    }
+    emit("{\"ok\":true,\"hdrload\":\"off\"}");
+    return 0;
+}
+/* The pictures the sliders show (HdrTuner.qml), as JPEGs in
+ * the app's cache, and the event "hdrpreview kind=K full=0|1 path=P ms=T dark=D"
+ * (P empty: it failed; the sliders wait for it). No lens fix, no noise filter, no
+ * sharpening, no filter: the tones and the colours. Several names in turn, so that a
+ * picture still being read is not written over. */
+static int hdr_show(void *bridge, const char *kind, int full, const ir_yuv_t *f, double t0, double dark)
+{
+    static unsigned turns[2];                    /* one count per kind: a new name each time */
+    unsigned *turn = &turns[kind[0] == 's'];
+    indraw_emit_fn em = (indraw_emit_fn)a_dlsym(bridge, "indraw_emit");
+    const char *home = getenv("HOME");
+    char path[600] = "", ev[760];
+    uint8_t *jpg = NULL;
+    unsigned long len = 0;
+    exif_info_t ex;
+    int rc = -1;
+    if (f) {
+        snprintf(path, sizeof path, "%s/.cache/com.rawfish/rawfish-ir/hdrpreview-%s-%u.jpg", home ? home : "", kind, ++*turn % 4);
+        rc = yuv_encode_jpeg(f, 92, &jpg, &len);
+        memset(&ex, 0, sizeof ex);
+        ex.orientation = f->orientation_deg == 90 ? 6 : f->orientation_deg == 180 ? 3 : f->orientation_deg == 270 ? 8 : 1;
+        if (!rc) rc = exif_write_jpeg(path, jpg, len, &ex);
+        free(jpg);
+    }
+    if (em) {
+        snprintf(ev, sizeof ev, "hdrpreview kind=%s full=%d path=%s ms=%.0f dark=%.0f\n", kind, full, rc ? "" : path, mono_ms() - t0, dark);
+        em(ev);
+    }
+    return rc;
+}
+/* "hdrpreview [start] [full]": the photo of hdrload developed with the look of now,
+ * small or whole; start: with the one it was opened with, to compare. */
+static int cmd_hdrpreview(void *bridge, char **save, char *out)
+{
+    typedef int (*again_fn)(int, const adjust_t *, ir_yuv_t *, char *, size_t);
+    typedef void (*yuvfree_fn)(ir_yuv_t *);
+    again_fn fn = (again_fn)a_dlsym(bridge, "indraw_hdr_again");
+    yuvfree_fn yfree = (yuvfree_fn)a_dlsym(bridge, "indraw_yuv_free");
+    const double t0 = mono_ms();
+    adjust_t adj;
+    const char *tok, *d;
+    const int *v = g_hdr_said;
+    ir_yuv_t f;
+    int rc, start = 0, full = 0;
+    while ((tok = strtok_r(NULL, " \t\r\n", save))) {
+        if (!strcmp(tok, "start")) start = 1;
+        else if (!strcmp(tok, "full")) full = 1;
+        else { emit("{\"ok\":false,\"error\":\"hdrpreview: start, full\"}"); return 1; }
+    }
+    if (!fn || !yfree) { emit("{\"ok\":false,\"error\":\"hdrpreview: not in this engine\"}"); return 1; }
+    if (start) { v = g_dev.start; hdr_look_send(bridge, v); }
+    memset(&adj, 0, sizeof adj);
+    adj.haze = v[8];
+    white_send(g_hdr_warmth_less - v[5], g_hdr_tint_less - v[6]);
+    rc = fn(!full, &adj, &f, out, OUT_SIZE);
+    white_send(0, 0);
+    if (start) hdr_look_send(bridge, g_hdr_said);
+    emit(out);
+    d = rc ? NULL : strstr(out, "\"dark\":");
+    rc = hdr_show(bridge, start ? "start" : "now", full, rc ? NULL : &f, t0, d ? 100 * atof(d + 7) : 0) || rc;
+    if (f.y) yfree(&f);
+    return rc ? 1 : 0;
+}
+/* "hdrload DNG[<tab>JPG]": a photo of the gallery opened to be developed again:
+ * "hdrlook", "hdrpreview" and "yuv NAME hdr=again" then work on it, until "hdrload
+ * off". The event "hdrloaded ok=1 hdr=0|1 look=..." gives the sliders' values it
+ * starts from, in hdrlook's order: those its JPG says it was developed with; else
+ * those of the last hdrlook, which the app sends before, from rawfish-ir.conf. */
+static int cmd_hdrload(void *bridge, char **save, char *out)
+{
+    typedef int (*load_fn)(const char *, const char *, char *, size_t);
+    typedef void (*white_fn)(void);
+    static const char *const names[11] = { "shadows", "(contrast", "colour", "highlights", "texture", "warmth", "tint", "local contrast", "haze", "exposure", "blacks" };
+    load_fn load = (load_fn)a_dlsym(bridge, "indraw_hdr_load");
+    white_fn white = (white_fn)a_dlsym(bridge, "indraw_hdr_white");
+    indraw_emit_fn em = (indraw_emit_fn)a_dlsym(bridge, "indraw_emit");
+    const char *dng = strtok_r(NULL, "\t\r\n", save), *jpg = dng ? strtok_r(NULL, "\t\r\n", save) : NULL, *from, *desc, *own, *q;
+    char ev[400], *dot;
+    double x;
+    int *v = g_dev.start, i, k, w0 = 0, t0 = 0;
+    if (dng && !strcmp(dng, "off")) return hdr_unload(bridge);
+    g_dev.on = 0;
+    if (!load || !white) { emit("{\"ok\":false,\"error\":\"hdrload: not in this engine\"}"); return 1; }
+    if (!dng || dng[0] != '/' || strlen(dng) < 5 || strcmp(dng + strlen(dng) - 4, ".dng")) { emit("{\"ok\":false,\"error\":\"hdrload: the path of a .dng, or off\"}"); return 1; }
+    k = load(dng, jpg, out, OUT_SIZE);
+    emit(out);
+    if (k) {
+        q = strstr(out, "\"error\":\"");
+        k = snprintf(ev, sizeof ev, "hdrloaded ok=0 why=%.200s", q ? q + 9 : "?");
+        for (i = 21; ev[i] && ev[i] != '"'; ++i) if (ev[i] == ' ') ev[i] = '_';
+        ev[i] = '\0';
+        snprintf(ev + strlen(ev), sizeof ev - strlen(ev), "\n");
+        if (em) em(ev);
+        return 1;
+    }
+    g_dev.on = 1;
+    g_dev.hdr = strstr(out, "\"hdr\":true") != NULL;
+    g_dev.same_camera = strstr(out, "\"same_camera\":true") != NULL;
+    q = strstr(out, "\"date\":\"");
+    snprintf(g_dev.date, sizeof g_dev.date, "%.19s", q ? q + 8 : "");
+    if (strlen(g_dev.date) != 19 || g_dev.date[4] != ':') g_dev.date[0] = '\0';
+    /* the new JPG's name: this one's, without the "_dev" or "_dev-2" of an earlier one */
+    from = jpg ? jpg : dng;
+    q = strrchr(from, '/');
+    snprintf(g_dev.base, sizeof g_dev.base, "%s", q ? q + 1 : from);
+    if ((dot = strrchr(g_dev.base, '.'))) *dot = '\0';
+    for (dot = strstr(g_dev.base, "_dev"); dot; dot = strstr(dot + 4, "_dev"))
+        if (!dot[4] || (dot[4] == '-' && dot[5] && strspn(dot + 5, "0123456789") == strlen(dot + 5))) { *dot = '\0'; break; }
+    /* the look */
+    desc = strstr(out, "\"description\":\""); own = strstr(out, "\"dng_description\":\"");
+    if (own && look_value(own, "highlights", &x)) { if (look_value(own, "warmth", &x)) w0 = (int)x; if (look_value(own, "tint", &x)) t0 = (int)x; }
+    memcpy(v, g_hdr_said, sizeof g_dev.start);
+    if (desc && own) {
+        char *end = strstr(out, ",\"dng_description\"");      /* the JPG's words alone */
+        *end = '\0';
+        if (look_value(desc, "highlights", &x)) {
+            for (i = 0; i < 11; ++i) {
+                x = 0;                           /* one it did not have yet: not used then */
+                if (look_value(desc, names[i], &x) || i > 2) v[i] = (int)lround(i == 9 ? 10 * x : x);
+            }
+            for (i = 0; i < 5; ++i) tone_values(desc, g_hdr_tone[i], v + 11 + 5 * i);
+        }
+        *end = ',';
+    }
+    /* The white the DNG holds: what the photo was given then (0 when it does not
+     * say: only the JPGs of `yuv NAME hdr=1` have more). The warmth the HDR
+     * photos do without (g_hdr_warmth_less) is in an HDR one already; another photo of
+     * this camera is to lose it here, one of another camera is left as it is. */
+    if (g_dev.hdr || !g_dev.same_camera) white_send(g_hdr_warmth_less - w0, g_hdr_tint_less - t0);
+    white();
+    white_send(0, 0);
+    k = snprintf(ev, sizeof ev, "hdrloaded ok=1 hdr=%d look=", g_dev.hdr);
+    for (i = 0; i < HDR_LOOK_N; ++i) k += snprintf(ev + k, sizeof ev - (size_t)k, "%s%d", i ? "," : "", v[i]);
+    snprintf(ev + k, sizeof ev - (size_t)k, "\n");
+    if (em) em(ev);
+    return 0;
+}
+/* The values each JPG developed again was saved with (its sliders), one line each in
+ * develop-looks.txt, beside rolapoid.conf, with what the photo was: for the user
+ * to find his own starting values, by a mean of them, and write them in
+ * rawfish-ir.conf's [develop]. Nothing reads it. */
+static void hdr_look_saved(const char *rep, const char *file)
+{
+    static const char head[] = "# The values of each photo saved with Develop. Nothing reads this file: delete it, or lines of it, as you like.\n"
+                               "# exposure(EV) contrast warmth tint saturation highlights texture local haze blacks shadows (as the sliders say them),\n"
+                               "# then for the blacks, shadows, mids, highlights, whites: luminosity contrast warmth tint saturation\n"
+                               "# | HDR or photo, dark %, range (EV), shutter (s), ISO, file\n";
+    const char *d = strstr(rep, "\"dark\":"), *r = strstr(rep, "\"range_stops\":"), *t = strstr(rep, "\"exposure_ns\":"),
+               *s = strstr(rep, "\"iso\":"), *base = strrchr(file, '/');
+    const int *v = g_hdr_said;
+    char path[1200], *dot;
+    int i;
+    FILE *f;
+    if (rolapoid_path(path, sizeof path, 0) || !(dot = strrchr(path, '/'))) return;
+    snprintf(dot + 1, sizeof path - (size_t)(dot + 1 - path), "develop-looks.txt");
+    f = fopen(path, "a+");
+    if (!f) { log_line("# develop-looks.txt: ", strerror(errno)); return; }
+    fseek(f, 0, SEEK_END);
+    if (ftell(f) == 0) fputs(head, f);
+    fprintf(f, "%.1f %d %d %d %d %d %d %d %d %d %d ", v[9] / 10.0, v[1] - 15, v[5], v[6], v[2] - 30, v[3], v[4], v[7], v[8], v[10], v[0]);
+    for (i = 11; i < HDR_LOOK_N; ++i) fprintf(f, "%s%d ", i % 5 == 1 ? " " : "", v[i]);
+    fprintf(f, "| %s %.0f %.1f %.6f %d %s\n", g_dev.hdr ? "HDR" : "photo", d ? 100 * atof(d + 7) : 0, r ? atof(r + 14) : 0,
+            t ? atof(t + 14) / 1e9 : 0, s ? atoi(s + 6) : 0, base ? base + 1 : file);
+    fclose(f);
+}
+static void captured_quiet(void *bridge, int on)
+{
+    typedef void (*quiet_fn)(int);
+    quiet_fn fn = (quiet_fn)a_dlsym(bridge, "indraw_captured_quiet");
+    if (fn) fn(on);
+}
 static int cmd_yuv(void *bridge, char **save, char *out)
 {
     typedef int (*yuv_fn)(int, float, int64_t, int, int, ir_yuv_t *, char *, size_t);
@@ -2829,7 +3065,9 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     char file[1200];
     static char cap[OUT_SIZE];
     int quality = 95, iso = 0, focus_mode = F_KEEP, rc, n = 1, nev = 0, do_save = 0, k, saved = 0, denoise = 0, sharpen = 0, colour = -1, median = 0, want_dng = 0, plain = 0;
-    int hdr = 0;                               /* hdr=1: the frame is the merged HDR photo (android/hdrrender.h) */
+    int hdr = 0;                               /* hdr=1: an HDR photo's DNG with the JPG; 2, hdr=again: a frame developed from a DNG (android/hdrrender.h) */
+    typedef int (*hdragain_fn)(int, const adjust_t *, ir_yuv_t *, char *, size_t);
+    adjust_t hadj;                             /* the HDR photo's adjustments */
     int luma = g_luma_default;                 /* our luminance filter, 0..3 (luma=; else the device profile's) */
     float luma_sigma_seen = 0.0f;              /* the noise it measured after the merge (0: not run) */
     double luma_ms = 0.0;
@@ -2882,6 +3120,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         }
         else if (!strcmp(tok, "save=yuv")) do_save = 1;
         else if (!strcmp(tok, "hdr=1")) hdr = 1;
+        else if (!strcmp(tok, "hdr=again")) hdr = 2;      /* the photo of hdrload, developed again */
         else if (!strcmp(tok, "dng=1")) want_dng = 1;     /* a DNG of the same instant, same name */
         else if (!strcmp(tok, "dng=0")) want_dng = 0;
         else if (!strcmp(tok, "plain=1")) plain = 1;      /* a Rolapoid: the photo without it too */
@@ -2895,22 +3134,29 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     }
     if (quality < 1 || quality > 100) { emit("{\"ok\":false,\"error\":\"yuv: bad quality\"}"); return 1; }
     if (nev > 0) { if (nev != n) { emit("{\"ok\":false,\"error\":\"yuv: ev= needs one value per frame (n=)\"}"); return 1; } }
-    if (hdr && (n != 1 || nev)) { emit("{\"ok\":false,\"error\":\"yuv: hdr=1 takes its own frames (no n=, no ev=)\"}"); return 1; }
-    if (hdr) {
-        /* The HDR photo: the engine takes its RAW frames, merges and develops
-         * them into one frame like the camera's, with the adjustments in it;
-         * the rest of this function finishes it as any other. dng=1: the
-         * merged DNG too, under the same name. */
-        hdryuv_fn hf = (hdryuv_fn)a_dlsym(bridge, "indraw_hdr_yuv");
-        char hdt[24];
-        if (!hf) { emit("{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr_yuv\"}"); return 1; }
-        exif_from_ts(&now, hdt, sizeof hdt);
-        if (want_dng && build_output_path(prefix, "dng", &now, dngfile, sizeof dngfile)) { emit("{\"ok\":false,\"error\":\"yuv: cannot build output path\"}"); return 1; }
-        white_send(g_hdr_warmth_less - g_hdr_user_warmth, g_hdr_tint_less - g_hdr_user_tint);
-        k = hf(want_dng ? dngfile : NULL, hdt, exposure_ns, iso, &g_adjust, &f, out, OUT_SIZE);
-        white_send(0, 0);
-        if (k) { emit(out); return 1; }
-        adjusted = adjust_active(&g_adjust);
+    if (hdr == 2 && want_dng) { emit("{\"ok\":false,\"error\":\"yuv: hdr=again has its DNG already (no dng=1)\"}"); return 1; }
+    if (hdr == 2 && !g_dev.on) { emit("{\"ok\":false,\"error\":\"yuv: hdr=again needs hdrload first\"}"); return 1; }
+    const int dev = hdr == 2;       /* a photo of the gallery developed again (hdrload) */
+    if (dev) {                  /* the gallery's: beside it, under its name */
+        char *base = strrchr(file, '/');
+        const size_t room = sizeof file - (size_t)((base ? base + 1 : file) - file);
+        base = base ? base + 1 : file;
+        snprintf(base, room, "%s_dev.jpg", g_dev.base);
+        for (k = 2; k < 1000 && access(file, F_OK) == 0; ++k) snprintf(base, room, "%s_dev-%d.jpg", g_dev.base, k);
+    }
+    if ((hdr == 2 && n != 1) || (hdr && nev)) { emit("{\"ok\":false,\"error\":\"yuv: hdr=again takes no n=, hdr=1 and hdr=again no ev=\"}"); return 1; }
+    /* hdr=1: our JPG as without it, and just after, the HDR photo's RAW frames merged into
+     * a DNG of the same name. No JPG possible beside the RAW (a phone whose streams are
+     * exclusive): it is developed from the merged frames, as Develop would. */
+    const int pair = hdr == 1;
+    static char hrep[OUT_SIZE];
+    int hdr_failed = 0;
+    if (pair) {
+        indraw_emit_fn em = (indraw_emit_fn)a_dlsym(bridge, "indraw_emit");
+        if (build_output_path(prefix, "dng", &now, dngfile, sizeof dngfile)) { emit("{\"ok\":false,\"error\":\"yuv: cannot build output path\"}"); return 1; }
+        if (em) em("hdr_start n=6\n");          /* "don't move", from now on */
+        want_dng = hdr = 0;
+        captured_quiet(bridge, 1);               /* the white flash: once, after the last RAW frame */
     }
     if (want_dng && !hdr) {
         /* JPG + DNG from one exposure: the burst path (one frame is a burst of
@@ -2931,8 +3177,38 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             failed = yf(focus_mode, focus_diopters, exposure_ns, iso, timeout_for(exposure_ns), &f, out, OUT_SIZE);
         else
             failed = yb(n, nev ? ev : NULL, exposure_ns, iso, timeout_for(exposure_ns), frames, ts, out, OUT_SIZE);
-        if (failed) { emit(out); return 1; }
-        if (!(n == 1 && nev == 0)) f = frames[0];   /* the JPEG is the first frame */
+        if (pair) captured_quiet(bridge, 0);
+        if (failed && pair) { log_line("# hdr: no JPG beside it, made from the RAW: ", out); hdr = 1; n = 1; }
+        else if (failed) { emit(out); return 1; }
+        if (!hdr && !(n == 1 && nev == 0)) f = frames[0];   /* the JPEG is the first frame */
+    }
+    if (pair && !hdr) {
+        indraw_hdr_fn hd = (indraw_hdr_fn)a_dlsym(bridge, "indraw_hdr");
+        char hdt[24];
+        exif_from_ts(&now, hdt, sizeof hdt);
+        white_send(g_hdr_warmth_less, g_hdr_tint_less);
+        hdr_failed = hd ? hd(dngfile, hdt, exposure_ns, iso, hrep, sizeof hrep) : 1;
+        white_send(0, 0);
+        if (!hd) snprintf(hrep, sizeof hrep, "{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr\"}");
+        log_line("# hdr: ", hrep);
+    }
+    if (hdr) {
+        /* A frame developed from the merged RAW, with the adjustments in it; the
+         * rest of this function finishes it as any other. */
+        hdryuv_fn hf = (hdryuv_fn)a_dlsym(bridge, "indraw_hdr_yuv");
+        char hdt[24];
+        if (!hf) { emit("{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr_yuv\"}"); return 1; }
+        exif_from_ts(&now, hdt, sizeof hdt);
+        hadj = hdr_adjust(dev);
+        white_send(g_hdr_warmth_less - g_hdr_user_warmth, g_hdr_tint_less - g_hdr_user_tint);
+        if (hdr == 2) {                          /* hdr=again: with the look of now */
+            hdragain_fn ha = (hdragain_fn)a_dlsym(bridge, "indraw_hdr_again");
+            k = ha ? ha(0, &hadj, &f, out, OUT_SIZE) : -1;
+            if (!ha) snprintf(out, OUT_SIZE, "{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr_again\"}");
+        } else k = hf(dngfile, hdt, exposure_ns, iso, &hadj, &f, out, OUT_SIZE);
+        white_send(0, 0);
+        if (k) { emit(out); return 1; }
+        adjusted = !dev && adjust_active(&g_adjust);
     }
     if (do_save) {
         for (k = 0; k < (n == 1 && nev == 0 ? 1 : n); ++k)
@@ -3013,7 +3289,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
      * sharpening: the resampling softens a little, the sharpening then works
      * on the final geometry (the noise it must exceed was measured above,
      * on the frame as the sensor gave it). */
-    if (lensfix_active()) {
+    if (lensfix_active() && !(dev && !g_dev.same_camera)) {
         double fld[4] = { f.field[0], f.field[1], f.field[2], f.field[3] }, tl = mono_ms();
         int lr = lensfix_yuv(&g_ldm, f.field[2] > 0 ? fld : NULL, denoise ? &dn : &f, &lfx);
         if (lr == 0) lensfixed = 1;
@@ -3027,8 +3303,9 @@ static int cmd_yuv(void *bridge, char **save, char *out)
     }
     /* The filters' effects, last, on the frame as it will be compressed
      * (after the sharpening, so that the look is the photo's final colour),
-     * in one pass (looks.h; patch 0581): our JPG only. */
-    {
+     * in one pass (looks.h; patch 0581): our JPG only. Not on a photo of the
+     * gallery: the filters chosen now are for the photos to come. */
+    if (!dev) {
         looks_t lk;
         memset(&lk, 0, sizeof lk);
         lk.bleach = g_fx_bleach; lk.vignette = g_fx_vignette;
@@ -3067,7 +3344,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
      * middle of the frame, its colours, its card. Its settings are read again
      * for each photo (rolapoid.conf), and one of the user's own cards taken, else
      * one of those shipped (docs/FILTERS.md). */
-    if (FX_ROLAPOID) {
+    if (FX_ROLAPOID && !dev) {
         char path[1200], cards[1200], bad[200] = "", say[640];
         rolapoid_set_t rs;
         double tr = mono_ms();
@@ -3098,7 +3375,9 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         memset(&ex, 0, sizeof ex);
         localtime_r(&now.tv_sec, &tm);
         strftime(dt, sizeof dt, "%Y:%m:%d %H:%M:%S", &tm);
-        char sw[240], desc[1100], et[24], evs[64] = "", fxd[520] = "";
+        if (dev && g_dev.date[0]) snprintf(dt, sizeof dt, "%s", g_dev.date);
+        const int merged = hdr && !(dev && !g_dev.hdr);      /* an HDR photo; a plain one of the gallery is not */
+        char sw[240], desc[1500], et[24], evs[64] = "", fxd[920] = "";
         int nm = (n == 1 && nev == 0) ? 1 : n;          /* the frames merged */
         if (hdr) { const char *q = strstr(cap, "\"frames\":"); nm = q ? atoi(q + 9) : 1; }   /* the engine's */
         ex.make = f.make[0] ? f.make : NULL;
@@ -3108,7 +3387,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
          * viewer's Exif panel: frames merged, colour filter, false-colour
          * median and sharpening levels. */
         snprintf(sw, sizeof sw, "RAWfish-ir " IR_VERSION " (%s: frames %d%s, colour %d, moire %d, luma %d, sharpen %d%s%s%s)",
-                 hdr ? "JPG from RAW, HDR" : "JPG from YUV", nm, nm > 1 && !hdr ? " tiles" : "",
+                 merged ? "JPG from RAW, HDR" : hdr ? "JPG from RAW" : "JPG from YUV", nm, nm > 1 && !hdr ? " tiles" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
                  colourfixed ? ", colour shading fixed" : "", lensfixed ? ", lens corrected" : "", fx_applied || rolapoided ? ", filter" : "");
         /* the filter, by its name and strength, and its effects
@@ -3128,6 +3407,15 @@ static int cmd_yuv(void *bridge, char **save, char *out)
             if (g_adjust.vibrance) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; vibrance %+d", g_adjust.vibrance);
             if (g_adjust.saturation) snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; saturation %+d", g_adjust.saturation);
         }
+        if (hdr)                                 /* the look, to find again what pleased (patch 0769) */
+            snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd),
+                     "; %slook: exposure %+.1f, highlights %d, shadows %d, blacks %d, texture %d, warmth %+d, haze %d, local contrast %d (contrast %d, colour %d, tint %+d)",
+                     merged ? "HDR " : "", g_hdr_said[9] / 10.0, g_hdr_said[3], g_hdr_said[0], g_hdr_said[10], g_hdr_said[4], g_hdr_said[5], g_hdr_said[8], g_hdr_said[7], g_hdr_said[1], g_hdr_said[2], g_hdr_said[6]);
+        for (k = 0; hdr && k < 5; ++k) {         /* the tones that have settings of their own (read back by tone_values) */
+            const int *t = g_hdr_said + 11 + 5 * k;
+            if (t[0] || t[1] || t[2] || t[3] || t[4])
+                snprintf(fxd + strlen(fxd), sizeof fxd - strlen(fxd), "; %s: luminosity %+d contrast %+d warmth %+d tint %+d saturation %+d", g_hdr_tone[k], t[0], t[1], t[2], t[3], t[4]);
+        }
         ex.software = sw;
         /* The description: the same in words, with the exposure of each frame
          * (ImageDescription, UserComment and XMP: what desktop viewers show;
@@ -3139,8 +3427,8 @@ static int cmd_yuv(void *bridge, char **save, char *out)
                 el += (size_t)snprintf(evs + el, sizeof evs - el, "%s%+g", k ? "," : " at EV ", ev[k]);
         }
         snprintf(desc, sizeof desc, "RAWfish-ir %s: %d frame%s %s %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s%s",
-                 hdr ? "HDR JPG from RAW" : "JPG from YUV", nm, nm > 1 ? "s" : "",
-                 hdr ? "merged and brought to the viewfinder's" : "of", et, f.iso, evs,
+                 merged ? "HDR JPG from RAW" : hdr ? "JPG from RAW" : "JPG from YUV", nm, nm > 1 ? "s" : "",
+                 merged ? "merged and brought to the viewfinder's" : "of", et, f.iso, evs,
                  nm > 1 && !hdr ? ", merged by tiles" : "",
                  nm > 1 && nev > 0 ? " (the first frame's exposure)" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
@@ -3163,7 +3451,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
          * (_<HHMMSS>[_<mmm>].jpg), the pattern the app's gallery and cover
          * look for (put at the end, in 0446, the photos were on the disk and
          * in no gallery) */
-        if (g_log_detail) {
+        if (g_log_detail && !dev) {
             char tag[320], es[24], ltag[170] = "", *dot = strrchr(file, '.');
             if (f.exposure_ns >= 1000000000LL) snprintf(es, sizeof es, "%.3gs", f.exposure_ns / 1e9);
             else if (f.exposure_ns > 0) snprintf(es, sizeof es, "1-%ds", (int)(1e9 / (double)f.exposure_ns + 0.5));
@@ -3206,7 +3494,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         if (pjpg) {
             const char *pfx = name_prefix(prefix);
             const size_t pl = strlen(pfx);
-            char other[1200], pdesc[1200], *base;
+            char other[1200], pdesc[1600], *base;
             snprintf(other, sizeof other, "%s", file);
             base = strrchr(other, '/'); base = base ? base + 1 : other;
             if (!strncmp(base, pfx, pl) && strlen(other) + 11 < sizeof other) {
@@ -3228,7 +3516,7 @@ static int cmd_yuv(void *bridge, char **save, char *out)
          * failed: it stays as the engine wrote it. */
         if (!rc && dngfile[0] && access(dngfile, F_OK) == 0) {
             char to[1200];
-            int de = dng_describe(dngfile, desc);
+            int de = pair && !hdr ? 0 : dng_describe(dngfile, desc);     /* (the HDR one has its own) */
             if (de) log_line("# dng: its description could not be written: ", de > 0 ? strerror(de) : "no place for it in the file");
             if (dng_pair_name(dngfile, file, to, sizeof to) == 0 && strcmp(to, dngfile)) {
                 if ((de = dng_rename(dngfile, to, 1500))) log_line("# dng: not named as its JPG: ", strerror(de));
@@ -3297,11 +3585,13 @@ static int cmd_yuv(void *bridge, char **save, char *out)
         snprintf(out + strlen(out), OUT_SIZE - strlen(out), "}");
     }
     emit(out);
+    if (dev) hdr_look_saved(cap, file);
     {   /* the interface's gallery: the file is on disk (as the engine says for its own JPEGs) */
         indraw_emit_fn em = (indraw_emit_fn)a_dlsym(bridge, "indraw_emit");
         char ev[1300];
         if (em && snprintf(ev, sizeof ev, "written kind=jpeg path=%s\n", file) < (int)sizeof ev) em(ev);
     }
+    if (hdr_failed) { emit(hrep); return 1; }    /* the JPG is saved, its HDR DNG is not: said */
     return 0;
 }
 
@@ -4329,6 +4619,8 @@ int main(int argc, char **argv)
             else if (!strcmp(cmd, "colourfix")) failures += cmd_colourfix(&save, out);
             else if (!strcmp(cmd, "fx")) failures += cmd_fx(&save, out);
             else if (!strcmp(cmd, "hdrlook")) failures += cmd_hdrlook(bridge, &save);
+            else if (!strcmp(cmd, "hdrload")) failures += cmd_hdrload(bridge, &save, out);
+            else if (!strcmp(cmd, "hdrpreview")) failures += cmd_hdrpreview(bridge, &save, out);
             else emit("{\"ok\":false,\"error\":\"unknown command\"}");
             ctl_unlock();
         }

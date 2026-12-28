@@ -27,6 +27,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+24"/>
+        <source>Develop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+28"/>
         <source>Deleting</source>
         <translation type="unfinished"></translation>
@@ -52,6 +57,174 @@
     <message>
         <location line="+6"/>
         <source>restarting engine…</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>HdrTuner</name>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Edited</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>As opened</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>The photo&apos;s JPG</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Exposure</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Contrast</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Warmth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Tint (green - magenta)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Saturation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Highlights darker</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Texture kept (with Highlights darker)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Local contrast</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Haze removal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Blacks lighter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Shadows lighter (if a third is dark)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Luminosity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Global</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Blacks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Shadows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Mids</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Highlights</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Whites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Opening...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Cannot open it: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>No picture</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Saving...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>No answer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Not saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>dark parts %1 %</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Reset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Compare</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/HdrTuner.qml"/>
+        <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -899,7 +1072,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>HDR on: six RAW frames merged</source>
+        <source>This camera can&apos;t make DNGs: no HDR</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>HDR on: a JPG, and six RAW frames merged into a DNG</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -912,10 +1089,6 @@
     </message>
     <message>
         <source>Rolapoid: without the lens distortion fix</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>HDR: its own frames, merged on the RAW</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

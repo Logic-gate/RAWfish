@@ -17,6 +17,9 @@
  * at once (see rebuild: Silica animates programmatic moves of a RightToLeft
  * PagedView the wrong way, so none is animated).
  *
+ * "Develop" opens a photo in the editor (HdrTuner.qml) when its DNG is there; what
+ * it saves is one more JPG, NAME_dev.jpg, listed just after the photo.
+ *
  * DNGs are shown through their NAME_vf.jpg preview (nothing on the phone
  * decodes DNG); deleting a DNG deletes its preview too.
  */
@@ -30,6 +33,7 @@ Item {
     id: gallery
     property var viewfinder                 // the camera's IndrawPreview: folders, deleteFile()
     property var cameraPage                 // returnToCaptureMode()
+    property var editor                     // HdrTuner: a photo developed again from its DNG
     readonly property string folder: viewfinder ? "file://" + viewfinder.jpgDir : ""
     readonly property string dngFolder: viewfinder ? "file://" + viewfinder.dngDir : ""
     // A zoomed picture pans: the switcher must not take the drag then.
@@ -66,16 +70,42 @@ Item {
     // The capture's time: the one in its name (NAME_YYYYMMDD_HHMMSS.EXT, to
     // the second, or NAME_YYYYMMDD_HHMMSS_mmm.EXT, to the millisecond, when
     // a shot in the same second came first: the plain name is the earlier
-    // one; no NAME: the date first), else the file's. Sorting by
+    // one; no NAME: the date first), else the file's. A JPG developed again
+    // ("_dev", "_dev-2" at the end) comes just after its photo. Sorting by
     // the file's time put a bracket out of order: its three JPEGs are
     // written by another thread, and their times did not follow the shots
     // (log of 14 Nov, 16:42:46).
     function nameTime(n) {
-        var r = /(?:^|_)(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:_(\d{3})(?:-(\d+))?)?\.[A-Za-z]+$/.exec(n)
+        var r = /(?:^|_)(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:_(\d{3})(?:-(\d+))?)?(_dev(?:-(\d+))?)?\.[A-Za-z]+$/.exec(n)
         if (!r) return -1
         // a counter (-N, the same millisecond taken) adds a fraction: kept in order
         return new Date(+r[1], +r[2] - 1, +r[3], +r[4], +r[5], +r[6], r[7] ? +r[7] : 0).getTime()
-               + (r[8] ? +r[8] / 100 : 0)
+               + (r[8] ? +r[8] / 100 : 0) + (r[9] ? 0.001 * Math.min(9, r[10] ? +r[10] : 1) : 0)
+    }
+    // The photo shown, its DNG and its JPG ("" when there is none): the files of
+    // one shot have the same date and time at the end of their names. Its JPG is
+    // the one shown, or, a DNG shown, the one saved with it.
+    function shotOf(n) { var r = /(\d{8}_\d{6}(?:_\d{3}(?:-\d+)?)?)(_dev(?:-\d+)?)?\.[A-Za-z]+$/.exec(n); return r ? { at: r[1], dev: !!r[2] } : null }
+    function filesOf(i) {
+        var c = i >= 0 && i < captures.count ? captures.get(i) : null, s = c ? shotOf(c.fileName) : null, out = { dng: "", jpg: "" }
+        if (!s) return out
+        if (c.isDng) out.dng = c.filePath; else out.jpg = c.filePath
+        // its neighbours in the list, which is in the order of the times
+        for (var d = -1; d <= 1; d += 2) for (var k = i + d; k >= 0 && k < captures.count; k += d) {
+            var o = captures.get(k), t = shotOf(o.fileName)
+            if (!t || t.at !== s.at) break
+            if (o.isDng && !c.isDng) out.dng = o.filePath
+            else if (!o.isDng && c.isDng && !t.dev) out.jpg = o.filePath
+        }
+        return out
+    }
+    readonly property var files: filesOf(slides.currentIndex, captures.count)
+    // The file saved by the editor, shown as soon as it is in the list.
+    property string toShow: ""
+    function showFile(path) {
+        toShow = path
+        for (var i = 0; i < captures.count; ++i)
+            if (captures.get(i).filePath === path) { toShow = ""; slides.moveTo(i, PagedView.Immediate); return }
     }
     function entry(model, i, dng) {
         var m = model.get(i, "fileModified"), n = model.get(i, "fileName")
@@ -136,6 +166,7 @@ Item {
         while (captures.count > list.length) captures.remove(captures.count - 1)
         if (captures.count > 0 && (wasEmpty || (atNewest && captures.get(0).filePath !== newest)))
             toNewest()                                           // first fill, or a new capture while on the newest
+        if (toShow !== "") showFile(toShow)
     }
     // The DNG previews live in the hidden ".previews" subfolder of the DNG
     // folder (the system indexer skips it: they never appear as photos).
@@ -293,6 +324,7 @@ Item {
     // Where we are, counted from the newest (1 = the newest, next to the
     // camera); shown with the overlay.
     Label {
+        id: where
         z: 1
         visible: overlay.active && captures.count > 0
         // below the screen's cutout (the notch), not in it
@@ -300,6 +332,23 @@ Item {
         text: (slides.currentIndex + 1) + " / " + captures.count
         color: Theme.highlightColor; font.pixelSize: Theme.fontSizeSmall
         style: Text.Outline; styleColor: "black"
+    }
+    // The photo developed again, with sliders: when its DNG is there and the
+    // engine, which does it, runs.
+    Rectangle {
+        z: 1
+        visible: overlay.active && gallery.files.dng !== "" && !!gallery.editor && !!gallery.viewfinder && gallery.viewfinder.running
+        anchors { top: where.bottom; horizontalCenter: parent.horizontalCenter; topMargin: Theme.paddingMedium }
+        width: develop.width + 2 * Theme.paddingLarge; height: Theme.itemSizeExtraSmall
+        radius: Theme.paddingSmall
+        color: developArea.pressed ? Theme.highlightColor : "#a0000000"
+        border { width: 1; color: "#60ffffff" }
+        Label { id: develop; anchors.centerIn: parent; text: qsTr("Develop"); color: "white"; font.pixelSize: Theme.fontSizeSmall }
+        MouseArea {
+            id: developArea
+            anchors { fill: parent; margins: -Theme.paddingMedium }
+            onClicked: gallery.editor.edit(gallery.files.dng, gallery.files.jpg)
+        }
     }
     GalleryOverlay {
         id: overlay

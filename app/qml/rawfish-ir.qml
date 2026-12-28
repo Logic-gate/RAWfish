@@ -265,7 +265,7 @@ ApplicationWindow {
             // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
             // between starts: the app always opens in jpg. (snap, a light photo
             // for utility shots, went in 0.3.13.) HDR is not a type but a
-            // switch of the menu, for either (settingsMenu.hdrOn).
+            // switch of the menu (settingsMenu.hdrOn): a JPG and its HDR DNG.
             property string imageType: "jpg"
             // JPG is RAWfish-ir's own processing where the session holds the YUV
             // stream; elsewhere (exclusive streams, or a session that refused it)
@@ -1458,8 +1458,8 @@ ApplicationWindow {
                 viewfinder.sendCommand("# type: " + imageType)   // logged: a type that changes by itself is a bug to see
                 applyAidThresholds()
             }
-            // Exclusive streams: the session follows the type; an HDR photo,
-            // JPG or DNG, is made from RAW frames.
+            // Exclusive streams: the session follows the type; an HDR photo
+            // is made from RAW frames.
             readonly property bool rawSessionWanted: imageType === "raw" || settingsMenu.hdrOn
             onRawSessionWantedChanged: viewfinder.rawSession = rawSessionWanted
 
@@ -1492,7 +1492,7 @@ ApplicationWindow {
             function capture() {
                 // A press still waits for its photo (the one before is being
                 // made): this one is ignored, no vibration (patch 0755).
-                if (viewfinder.shotWaiting) return
+                if (viewfinder.shotWaiting || hdrTuner.open) return
                 if (settingsMenu.timerSec > 0 && page.countdown === 0) {
                     page.countdown = settingsMenu.timerSec
                     selfTimer.restart()
@@ -1505,7 +1505,7 @@ ApplicationWindow {
             // the manual distance, a stack for a Σ speed, a burst or three
             // shots for a bracket -- from the settings sent here.
             function shoot() {
-                if (viewfinder.shotWaiting) return      // (at the end of the timer's countdown too)
+                if (viewfinder.shotWaiting || hdrTuner.open) return      // (at the end of the timer's countdown too)
                 // The release: a short vibration as the capture starts (at the
                 // press, or at the end of the timer's countdown); the white flash
                 // comes later, when the photo is taken and the phone may move.
@@ -1515,12 +1515,14 @@ ApplicationWindow {
                 // as a bracket is chosen (see sessionStreams). Since 0.2.0 the
                 // bracket was sent with type=yuv, which ignores it: one photo came
                 // out instead of three.
-                // HDR (hdr=1): the engine takes RAW frames and merges them
-                // (android/hdrmerge.h); a DNG in raw, else our own JPEG developed
-                // from them (hdrrender.h), wherever the camera has RAW.
+                // HDR (hdr=1): in jpg, our JPEG as without it, then the engine takes
+                // RAW frames and merges them (android/hdrmerge.h) into a DNG of the
+                // same name, for the gallery's Develop (HdrTuner.qml); in raw, the DNG.
                 var isRaw = (page.imageType === "raw"), hdr = settingsMenu.hdrOn
                 var isYuv = (page.imageType === "jpg" && (page.ownJpeg || hdr) && settingsMenu.effBracket === "off")
-                if (hdr) viewfinder.sendCommand(settingsMenu.hdrLookCommand())
+                // no JPEG of ours beside the RAW (exclusive streams): made from the
+                // merged frames, with Develop's starting values
+                if (hdr && isYuv && !page.ownJpeg) viewfinder.sendCommand(hdrTuner.lookCommand(hdrTuner.configured()))
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
                                        + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" : "")
                                        + " q=" + settingsMenu.effQuality
@@ -1531,11 +1533,11 @@ ApplicationWindow {
                                        // A flash fires on one frame: with "on" or "auto" our JPG is
                                        // one frame, whatever the Frames column says (a merge of
                                        // flashed and unflashed frames would be a mess).
-                                       + (isYuv ? settingsMenu.yuvMergeFields(settingsMenu.flashAuto || hdr)
+                                       + (isYuv ? settingsMenu.yuvMergeFields(settingsMenu.flashAuto)
                                                 + " colour=" + settingsMenu.yuvColour
                                                   + " median=" + settingsMenu.yuvMedian + settingsMenu.yuvLumaField()
                                                   + " sharpen=" + settingsMenu.yuvSharpen
-                                                  + (page.dngWithJpg ? " dng=1" : "")
+                                                  + (page.dngWithJpg && !hdr ? " dng=1" : "")
                                                   + (settingsMenu.rolapoidOn && settingsMenu.rolapoidKeepOriginal ? " plain=1" : "") : ""))
             }
 
@@ -1563,7 +1565,7 @@ ApplicationWindow {
                 // ~0.5 cm first (swipeArea then keeps it), a flat one becomes
                 // the strip's, which then follows the finger to the gallery.
                 dragThreshold: Math.round(10 * page.deckMm)
-                interactive: !page.loupeOpen && !page.stacking && !settingsMenu.open && !filtersPanel.open
+                interactive: !page.loupeOpen && !page.stacking && !settingsMenu.open && !filtersPanel.open && !hdrTuner.open
                              && !(galleryLoader.item && galleryLoader.item.positionLocked)
                 // Leaving the camera for the gallery: the gallery is put on the
                 // newest capture before it shows (Jolla's _positionViewAtBeginning).
@@ -1588,7 +1590,7 @@ ApplicationWindow {
                             id: galleryLoader
                             anchors.fill: parent
                             asynchronous: true
-                            Component.onCompleted: setSource("GalleryView.qml", { viewfinder: viewfinder, cameraPage: page })
+                            Component.onCompleted: setSource("GalleryView.qml", { viewfinder: viewfinder, cameraPage: page, editor: hdrTuner })
                         }
                     }
                     Item {
@@ -3232,6 +3234,17 @@ ApplicationWindow {
                     }                                   // cameraContent
                 }                                       // VisualItemModel
             }                                           // switcher
+            // A photo developed again from its DNG, with sliders (HdrTuner.qml): one of
+            // the gallery, by its Develop button. Over everything until closed.
+            HdrTuner {
+                id: hdrTuner
+                anchors.fill: parent
+                z: 900
+                menu: settingsMenu
+                viewfinder: viewfinder
+                portrait: page.portrait
+                onClosed: if (saved !== "" && galleryLoader.item) galleryLoader.item.showFile(saved)
+            }
         }
     }
 }

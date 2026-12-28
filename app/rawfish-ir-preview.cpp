@@ -1502,6 +1502,14 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         shotTaken();
         emit hdrCaptured();
         if (m_shotPending) setProcessing(true);
+    } else if (name == "hdrpreview") {
+        emit hdrPreview(QString::fromLatin1(f.value("kind")), f.value("full").toInt() != 0, QString::fromUtf8(f.value("path")),
+                        f.value("ms").toInt(), f.value("dark").toInt());
+    } else if (name == "hdrloaded") {
+        QVariantList look;
+        for (const QByteArray &v : f.value("look").split(',')) look.append(v.toInt());
+        emit hdrLoaded(f.value("ok").toInt() != 0, f.value("hdr").toInt() != 0, look,
+                       QString::fromUtf8(f.value("why")).replace(QLatin1Char('_'), QLatin1Char(' ')));
     } else if (name == "stack_done") {
         emit stackDone(f.value("frames").toInt(), f.value("n").toInt(), f.value("aborted").toInt() != 0, f.value("ms").toInt());
         if (m_stacking) { m_stacking = false; emit stackingChanged(); }
