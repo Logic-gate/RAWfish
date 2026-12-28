@@ -849,7 +849,7 @@ ApplicationWindow {
                 // filtered; it answered ServiceUnknown), while ~/Pictures is
                 // writable. The outcome goes to the engine log ("# ..." lines).
                 var ok = viewfinder.saveScreenshot(path)
-                if (ok) flashAnim.restart()                 // after the grab, so the flash is not in it
+                if (ok) screenshotFlash.start()             // after the grab, so the flash is not in it
                 viewfinder.sendCommand("# screenshot " + (ok ? "ok " : "failed ") + path)
             }
             // Holding a key auto-repeats the step (fast travel along the scale).
@@ -3249,6 +3249,22 @@ ApplicationWindow {
                 viewfinder: viewfinder
                 portrait: page.portrait
                 onClosed: if (saved !== "" && galleryLoader.item) galleryLoader.item.showFile(saved)
+            }
+            // The screenshot's flash: the whole screen, over Develop, the gallery and
+            // the menus. The photo's (captureFlash) is on the viewfinder only: it
+            // stayed hidden under them. On, then off at once, as the photo's.
+            Rectangle {
+                id: screenshotFlashItem
+                anchors.fill: parent
+                z: 2000
+                color: "white"
+                opacity: 0
+                SequentialAnimation {
+                    id: screenshotFlash
+                    PropertyAction { target: screenshotFlashItem; property: "opacity"; value: 0.8 }
+                    PauseAnimation { duration: 60 }
+                    PropertyAction { target: screenshotFlashItem; property: "opacity"; value: 0 }
+                }
             }
         }
     }

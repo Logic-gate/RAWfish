@@ -15,6 +15,8 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- Screenshot (patch 0779): its flash covers the whole screen, so it shows in Develop and in the gallery too;
+  it was on the viewfinder only.
 - **Develop** (patch 0775): Haze removal acts on every photo. With a window or a sky at the sensor's
   limit it did nothing at all. It is now the one of the Filters panel, on the developed picture; so is
   the Filters' haze on the HDR photos.

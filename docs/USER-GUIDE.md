@@ -349,7 +349,8 @@ natural orientation is assumed.)
 ## Screenshot
 
 Press both volume keys at once: the screen is saved to
-`~/Pictures/Screenshots/`, with a flash.
+`~/Pictures/Screenshots/`. The whole screen flashes white once the file is written,
+in the gallery and in Develop too; no flash, no file.
 
 ## Settings (Settings app > Apps > RAWfish-ir)
 
