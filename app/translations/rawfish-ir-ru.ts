@@ -942,14 +942,6 @@
         <translation>HDR выключен</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR одной серией: шесть кадров RAW, снятых за один раз, объединяются в один снимок</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>серия</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>У HDR один размер: как у RAW</translation>
     </message>

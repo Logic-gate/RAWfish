@@ -217,7 +217,7 @@ static const conf_key_t k_conf_keys[] = {
         "Scene mode (Camera2 number; 0 off). Used only when the scenes are shown.\n"
         "                                              range 0..18             default 0\n" },
     { "menu", "hdrShowInMenu", "1", "list:0,1",
-        "The camera menu's HDR column, on the cameras with RAW; 0 hides it.\n"
+        "The camera menu's HDR column, in advanced mode; 0 hides it.\n"
         "Read at the start of the app.                 values: 0, 1            default 1\n" },
     /* [develop] */
     { "develop", "developExposure", "0.3", "range:-3..3",

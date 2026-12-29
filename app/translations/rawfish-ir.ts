@@ -1121,14 +1121,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation type="unfinished"></translation>
     </message>

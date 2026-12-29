@@ -255,7 +255,7 @@ ApplicationWindow {
             // raw | jpg (RAWfish-ir's JPEG, from the ISP's image). Not kept
             // between starts: the app always opens in jpg. (snap, a light photo
             // for utility shots, went in 0.3.13.) HDR is not a type but a
-            // switch of the menu (settingsMenu.hdrOn): our JPG and an HDR one, with its DNG in advanced mode.
+            // switch of the menu (settingsMenu.hdrOn): our JPG and an HDR one, with its DNG; in advanced mode only.
             property string imageType: "jpg"
             // What the shutter gives: in HDR a JPG, whatever TYPE is on.
             readonly property string shotType: settingsMenu.hdrOn ? "jpg" : imageType
@@ -1529,15 +1529,16 @@ ApplicationWindow {
                 // bracket was sent with type=yuv, which ignores it: one photo came
                 // out instead of three.
                 // HDR (hdr=1): our JPG as without it, then at once RAW frames, merged
-                // (android/hdrmerge.h) and developed into an HDR JPG; in advanced mode the
-                // merged RAW is kept too, as a DNG of the same name, for the gallery's Develop.
+                // (android/hdrmerge.h) and developed into an HDR JPG; the merged RAW is
+                // kept too, as a DNG of the same name, for the gallery's Develop. burst=1: the
+                // frames asked of the camera at once (one by one where it does not follow).
                 var isRaw = (page.shotType === "raw"), hdr = settingsMenu.hdrOn
                 var isYuv = (page.shotType === "jpg" && (page.ownJpeg || hdr) && settingsMenu.effBracket === "off")
                 // its look: the mean of Develop's Saves on HDR photos, rawfish-ir.conf's
                 // [develop] counting as three of them (sailfish/devvalues.h)
                 if (hdr && isYuv) viewfinder.sendCommand(hdrTuner.lookCommand(hdrTuner.configured(), true))
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
-                                       + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" + (settingsMenu.hdrBurst ? " burst=1" : "") : "")
+                                       + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1 burst=1" : "")
                                        + " q=" + settingsMenu.effQuality
                                        + settingsMenu.photoProcessingFields()
                                        + settingsMenu.bracketFields()
@@ -1550,7 +1551,7 @@ ApplicationWindow {
                                                 + " colour=" + settingsMenu.yuvColour
                                                   + " median=" + settingsMenu.yuvMedian + settingsMenu.yuvLumaField()
                                                   + " sharpen=" + settingsMenu.yuvSharpen
-                                                  + ((hdr ? settingsMenu.advanced : page.dngWithJpg) ? " dng=1" : "")
+                                                  + (hdr || page.dngWithJpg ? " dng=1" : "")
                                                   + (settingsMenu.rolapoidOn && settingsMenu.rolapoidKeepOriginal ? " plain=1" : "") : ""))
             }
 

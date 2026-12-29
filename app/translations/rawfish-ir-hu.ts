@@ -942,14 +942,6 @@
         <translation>HDR ki</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR egy sorozatban: hat egyszerre készített RAW képkocka egy fotóvá összevonva</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>sorozat</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>A HDR-nek egy mérete van: a RAW-é</translation>
     </message>

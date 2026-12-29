@@ -942,14 +942,6 @@
         <translation>HDR pois</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR yhtenä sarjana: kuusi kerralla otettua RAW-ruutua yhdistetään yhdeksi kuvaksi</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>sarja</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR:llä on yksi koko: RAW:n</translation>
     </message>

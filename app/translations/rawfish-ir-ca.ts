@@ -942,14 +942,6 @@
         <translation>HDR desactivat</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR en una ràfega: sis preses RAW fetes de cop, combinades en una foto</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>ràfega</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>L&apos;HDR té una sola mida: la del RAW</translation>
     </message>

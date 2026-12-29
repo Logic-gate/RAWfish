@@ -942,14 +942,6 @@
         <translation>HDR kapalı</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>Tek seri çekimde HDR: bir kerede çekilen altı RAW kare tek fotoğrafta birleştirilir</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>seri ç.</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR&apos;nin tek boyutu var: RAW&apos;unki</translation>
     </message>

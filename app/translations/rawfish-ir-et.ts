@@ -942,14 +942,6 @@
         <translation>HDR väljas</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR ühe sarivõttena: kuus korraga pildistatud RAW-kaadrit ühendatakse üheks fotoks</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>sari</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR-il on üks suurus: RAW oma</translation>
     </message>

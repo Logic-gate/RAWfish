@@ -942,14 +942,6 @@
         <translation>HDR desligado</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR em uma só rajada: seis quadros RAW tirados de uma vez, combinados em uma foto</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>rajada</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>O HDR tem um só tamanho: o do RAW</translation>
     </message>

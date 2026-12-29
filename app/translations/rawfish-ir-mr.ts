@@ -942,14 +942,6 @@
         <translation>HDR बंद</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>एका बर्स्टमध्ये HDR: सहा RAW फ्रेम एकाच वेळी घेऊन एका फोटोत एकत्र होतात</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>बर्स्ट</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR ला एकच आकार असतो: RAW चा</translation>
     </message>

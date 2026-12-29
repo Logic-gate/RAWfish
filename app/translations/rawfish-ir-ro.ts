@@ -942,14 +942,6 @@
         <translation>HDR oprit</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR într-o rafală: șase cadre RAW făcute dintr-odată, combinate într-o fotografie</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>rafală</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR are o singură dimensiune: cea a RAW-ului</translation>
     </message>

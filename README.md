@@ -32,7 +32,7 @@ Built on Android's Camera2 through libhybris.
 - Manual controls (focus, exposure, white balance, noise, sharpening...)
 - Histogram, spot measurement
 - Loupe for exposure and focus
-- HDR (beside the ordinary JPG, six RAW frames aligned, merged and developed into a second one, with the merged DNG in advanced mode), and any DNG of its own developed into a JPG in the gallery, with sliders
+- HDR (beside the ordinary JPG, six RAW frames aligned, merged and developed into a second one, with the merged DNG; in advanced mode), and any DNG of its own developed into a JPG in the gallery, with sliders
 - Bracketing (3x, 5x, 7x same EV, and 3x at: +/-1 stop, +/-2 stops, +/-3 stops)
 - User lens shading calibration tool: colour, luminance, focus adapted (DNG Exif)
 - User focus calibration tool (factory uncalibrated)

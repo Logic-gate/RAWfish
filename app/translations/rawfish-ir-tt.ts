@@ -942,14 +942,6 @@
         <translation>HDR сүнгән</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>Бер чиратта HDR: берьюлы төшерелгән алты RAW кадр бер фотога берләшә</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>чират</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR&apos;ның бер үлчәме бар: RAW&apos;ныкы</translation>
     </message>

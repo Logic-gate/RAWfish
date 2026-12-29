@@ -942,14 +942,6 @@
         <translation>HDR オフ</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR 連写: RAW 6 枚を一度に撮影し、1 枚の写真に合成</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>連写</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR のサイズは 1 つだけ: RAW と同じ</translation>
     </message>

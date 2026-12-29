@@ -942,14 +942,6 @@
         <translation>Tắt HDR</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR trong một loạt: sáu khung RAW chụp cùng một lượt, gộp thành một ảnh</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>loạt</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR chỉ có một cỡ: của RAW</translation>
     </message>

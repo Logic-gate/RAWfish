@@ -942,14 +942,6 @@
         <translation>HDR ανενεργό</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR σε μία ριπή: έξι καρέ RAW με μία λήψη, συνδυασμένα σε μία φωτογραφία</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>ριπή</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>Το HDR έχει ένα μέγεθος: του RAW</translation>
     </message>

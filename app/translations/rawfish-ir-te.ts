@@ -942,14 +942,6 @@
         <translation>HDR ఆఫ్</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>ఒకే బర్స్ట్‌లో HDR: ఆరు RAW ఫ్రేమ్‌లు ఒకేసారి తీసి, ఒక ఫోటోగా కలుస్తాయి</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>బర్స్ట్</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR కు ఒకే పరిమాణం: RAW ది</translation>
     </message>

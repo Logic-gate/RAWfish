@@ -354,26 +354,22 @@ Item {
     property bool menuHintSeen: false            // the menu opened once
     property bool galleryHintSeen: false         // the gallery reached once
     property bool filtersHintSeen: false         // the filters' panel opened once
-    // The HDR column (off / on / burst): beside our JPG, several RAW frames merged into one photo
+    // The HDR column (off / on), in advanced mode: beside our JPG, several RAW frames merged into one photo
     // (android/hdrmerge.h, hdrrender.h). rawfish-ir.conf's
     // hdrShowInMenu=0 hides it. Not kept between starts. hdrOn: in
     // force, i.e. this camera has RAW and no Σ speed is chosen (a stack is
     // one long exposure).
     property bool hdrShowInMenu: true
     property bool hdrChosen: false
-    // Its six RAW frames asked of the camera at once, not one by one: the same photo.
-    // A trial: some cameras may not follow, the engine then takes them one
-    // by one after all. Not kept between starts either.
-    property bool hdrBurst: false
     property bool rawHere: true                    // this camera gives RAW (from the page)
-    readonly property bool hdrOn: hdrShowInMenu && hdrChosen && rawHere && !stackSelected
+    readonly property bool hdrOn: advanced && hdrShowInMenu && hdrChosen && rawHere && !stackSelected
     // HDR with no ordinary JPG beside it: a phone that cannot give the YUV and the
     // RAW together (the XA2).
     property bool yuvHere: true                    // our own JPG can be made here (from the page)
     readonly property bool hdrAlone: hdrOn && !yuvHere
     onHdrOnChanged: {
         settleTimer.restart()                      // the size is the RAW's (settleSize)
-        if (viewfinder) viewfinder.sendCommand("# hdr: " + (hdrOn ? hdrBurst ? "burst" : "on" : "off"))
+        if (viewfinder) viewfinder.sendCommand("# hdr: " + (hdrOn ? "on" : "off"))
     }
     // JPG: RAWfish-ir's own processing of the ISP's image (rawfish-ir.conf only).
     // A Rolapoid's photo also saved without it, to compare (rawfish-ir.conf only).
@@ -938,13 +934,11 @@ Item {
     // the same list, and a list that does not change sends no signal.
     Connections { target: viewfinder; onCapsChanged: settleTimer.restart() }
 
-    // The band reopens where it was left, for as long as the app runs
-    // (patch 0575; until then it always opened on its left end, Mode first).
-    // Its columns may have changed meanwhile (another camera, the simple
-    // mode): the place is kept within the band's ends.
+    // The band always opens on its left end, Mode first (patch 0805; it reopened
+    // where it was left since 0.3.11).
     onVisibleChanged: if (visible) {
         band.cancelFlick()
-        band.contentX = Math.max(0, Math.min(band.contentX, band.contentWidth - band.width))
+        band.contentX = 0
     }
 
     // --- the overlay ---
@@ -1008,15 +1002,14 @@ Item {
                 labelFor: function(v) { return v ? qsTr("Advanced: wheels, raw, every control") : qsTr("Simple: JPEG, automatic") }
                 shortFor: function(v) { return v ? qsTr("adv") : qsTr("simp") }
                 onPicked: { menu.advanced = value; menu.save("lastModeAdvanced", value ? 1 : 0) } }
-            // HDR (hdrShowInMenu above), in simple mode too.
-            MenuColumn { visible: menu.hdrShowInMenu; colW: band.colW; maxRows: band.maxRows; header: header
+            // HDR (hdrShowInMenu above).
+            MenuColumn { visible: menu.advanced && menu.hdrShowInMenu; colW: band.colW; maxRows: band.maxRows; header: header
                 dimmed: !menu.rawHere || menu.stackSelected
                 dimmedHint: !menu.rawHere ? qsTr("This camera can't make DNGs: no HDR") : qsTr("Σ: one long exposure, no HDR")
-                caption: qsTr("HDR"); values: ["off", "on", "burst"]; current: !menu.hdrOn ? "off" : menu.hdrBurst ? "burst" : "on"
-                labelFor: function(v) { return v === "burst" ? qsTr("HDR in one burst: six RAW frames taken at once, merged into one photo")
-                                             : v === "on" ? qsTr("HDR on: six RAW frames merged into one photo") : qsTr("HDR off") }
-                shortFor: function(v) { return v === "burst" ? qsTr("burst") : v === "on" ? qsTr("on") : qsTr("off") }
-                onPicked: { menu.hdrBurst = value === "burst"; menu.hdrChosen = value !== "off" } }
+                caption: qsTr("HDR"); values: [false, true]; current: menu.hdrOn
+                labelFor: function(v) { return v ? qsTr("HDR on: six RAW frames merged into one photo") : qsTr("HDR off") }
+                shortFor: function(v) { return v ? qsTr("on") : qsTr("off") }
+                onPicked: menu.hdrChosen = value }
             // Flash: off / auto / on (fires with the photo; automatic exposure
             // meters with a pre-flash first, ~0.5-1 s more) / torch (continuous).
             // Right after Mode, in simple mode too.

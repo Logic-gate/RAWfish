@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **HDR** (patches 0785, 0805): on or off, the six RAW frames always asked of the camera in one burst, no more
+  one by one, so as to hold still for less time. A camera that does not give them is not asked again until it is reopened: they are then taken one by
+  one, as before. HDR is no longer in simple mode.
+- The menu always opens on its left end, Mode first, and no longer where it was left.
 - **Gallery** (patch 0803): the app no longer freezes after each photo when its folder holds thousands of them
   (12 s for a user who saved to `~/Pictures/Camera`). The folder is read in the background, by the names alone,
   at the start and when the gallery opens; a new, deleted or renamed photo changes one line of the list
@@ -50,9 +54,6 @@ repository). Newest first.
 - **39 languages** (patch 0787), the app, its Settings page and its launcher comment: those of Sailfish OS 5.2.
   Traditional Chinese shows English. English stays the default. Written by an AI, French apart: native readers'
   corrections are welcome (docs/TRANSLATING.md).
-- HDR (patch 0785): a third choice in the menu's HDR column, **burst**: the six RAW frames asked of the
-  camera at once and no more one by one, so as to hold still for less time. A trial, to be compared
-  with the first way, which stays as it was.
 - HDR (patch 0783): cleaner deep shadows, no longer too dark: on two scenes of the JP2, 30 to 40 % less
   noise there. The camera says its sensor has no read noise, so the merge took that noise for movement
   and left the good frames out; it is now measured on the photo itself. The rest of the photo is the same.

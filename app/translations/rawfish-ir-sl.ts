@@ -942,14 +942,6 @@
         <translation>HDR izklopljen</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR v enem nizu: šest posnetkov RAW, narejenih naenkrat in združenih v eno fotografijo</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>niz</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR ima eno velikost: velikost RAW</translation>
     </message>

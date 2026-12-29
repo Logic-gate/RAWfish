@@ -942,14 +942,6 @@
         <translation>HDR vypnuté</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR v jednej dávke: šesť snímok RAW urobených naraz, zlúčených do jednej fotografie</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>dávka</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR má jednu veľkosť: veľkosť RAW</translation>
     </message>

@@ -942,14 +942,6 @@
         <translation>HDR 关闭</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR 连拍：一次拍下六张 RAW，合成一张照片</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>连拍</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR 只有一种尺寸：RAW 的尺寸</translation>
     </message>

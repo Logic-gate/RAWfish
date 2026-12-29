@@ -942,14 +942,6 @@
         <translation>HDR av</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR i en serie: sex RAW-rutor tagna på en gång, sammanslagna till ett foto</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>serie</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR har en storlek: RAW-filens</translation>
     </message>

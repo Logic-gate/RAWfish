@@ -942,14 +942,6 @@
         <translation>HDR izslēgts</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR vienā sērijā: seši vienā reizē uzņemti RAW kadri apvienoti vienā fotoattēlā</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>sērija</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR ir viens izmērs: RAW izmērs</translation>
     </message>

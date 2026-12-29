@@ -942,14 +942,6 @@
         <translation>HDR spento</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>HDR in una raffica: sei scatti RAW presi in una volta, uniti in una foto</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>raffica</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR ha una sola dimensione: quella del RAW</translation>
     </message>

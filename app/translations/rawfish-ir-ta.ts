@@ -942,14 +942,6 @@
         <translation>HDR அணை</translation>
     </message>
     <message>
-        <source>HDR in one burst: six RAW frames taken at once, merged into one photo</source>
-        <translation>ஒரே பர்ஸ்ட்டில் HDR: ஆறு RAW ஃபிரேம்கள் ஒரே நேரத்தில் எடுக்கப்பட்டு ஒரே படமாக இணையும்</translation>
-    </message>
-    <message>
-        <source>burst</source>
-        <translation>பர்ஸ்ட்</translation>
-    </message>
-    <message>
         <source>HDR has one size: the RAW&apos;s</source>
         <translation>HDR க்கு ஒரே அளவு: RAW இனுடையது</translation>
     </message>

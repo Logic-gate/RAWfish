@@ -2765,6 +2765,10 @@ static void colour_temperature(const float gains[4], int *cct, double *duv)
     ct_estimate(g.ct_m1, g.ct_t1, g.ct_t2 > 0 ? g.ct_m2 : NULL, g.ct_t2, n, cct, duv);
 }
 
+/* 1: this camera was asked a burst and did not give it: not asked again until a camera is
+ * opened, for each try costs the wait for frames that do not come (5.5 s and more). */
+static int g_hdr_no_burst;
+
 /* The scene's brightness (scene_ev100) while the viewfinder's exposure is automatic,
  * else NAN; smoothed, for the AE's searches. Its own lock, a leaf: read around a DNG's
  * writing, where g.lock may be held or not. */
@@ -4120,6 +4124,7 @@ IR_API int indraw_open(const char *id, int jw, int jh, int pw, int ph, int rw, i
     g.last_scan_wait_ms = -1; g.af_scan_wait_ms = 1000;   /* the app sends rawfish-ir.conf's value at each start */
     g.awb_auto_results = 0;
     scene_ev_seen(NAN);
+    g_hdr_no_burst = 0;
     g.awb_here = 0; g.awb_hold = 0; g.photo_dim = 1; g.photo_white_ok = 0;
     g.vw_n = 0;
     g.af_tapped = 0; g.af_zoom_on = 0; g.scene_mode = 0;   /* a new session starts with no scene */
@@ -7233,9 +7238,10 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
 
     /* 4. The frames: in one burst, or one by one -- also when the burst did not give them. */
     t_frames = now_ms();
-    if (g_hdr_burst) {
+    if (g_hdr_burst && !g_hdr_no_burst) {
         nsh = hdr_take_series(n_planned, n_planned - have_long, t_s, iso_s, t_l, iso_l, w, h, t0, sh, out, out_size);
         in_burst = nsh == n_planned;
+        if (!in_burst && !g_abort && !g.device_error) g_hdr_no_burst = 1;
         if (in_burst) { long_taken = have_long; white_last = sh[nsh - 1].white_rb; }
     }
     for (i = nsh; i < n_planned; ++i) {
