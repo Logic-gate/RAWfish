@@ -15,6 +15,9 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- HDR (patch 0783): cleaner deep shadows, no longer too dark: on two scenes of the JP2, 30 to 40 % less
+  noise there. The camera says its sensor has no read noise, so the merge took that noise for movement
+  and left the good frames out; it is now measured on the photo itself. The rest of the photo is the same.
 - **Develop** (patch 0781): a zone's Luminosity no longer turns the tones round. Pushed far, Blacks made a
   black lighter than a shadow, Whites a white darker than a highlight; it now pushes the next zones'
   sliders, which come back with it until the finger is lifted. A photo opened with values further apart

@@ -38,7 +38,12 @@
  * S x + O with x the signal in [0, 1] (white = 1), per colour. A camera that
  * gives none: the model is measured on the difference between the reference
  * and the best-aligned short frame (hdr_fit_noise), and scaled to each
- * frame's ISO (S with the gain, O with its square).
+ * frame's ISO (S with the gain, O with its square). A camera that gives an O
+ * no sensor can have (0 on the Jolla Phone 2): its S is kept and O alone is
+ * measured (hdr_read_noise). With O = 0 the noise of the dark parts was taken
+ * for movement: there every other frame was left out, the long one first, and
+ * the deep shadows came from a single short frame, noisy and too dark (28 Dec
+ * 2026, two scenes with their frames kept; until patch 0783).
  *
  * Plain C, no camera needed: host test android/tests/hdrmerge_test.c.
  * Threads: the alignment and the merge run on up to 8 threads (pthreads).
@@ -88,6 +93,7 @@ typedef struct {
     float used_pct[HDR_MAX_FRAMES];  /* each frame's mean weight where it could be compared, % */
     float sharp[HDR_MAX_FRAMES];     /* the candidates' sharpness (0 for the others) */
     int noise_measured;         /* 1: no frame had a noise model; it was measured */
+    double read_noise;          /* the read noise measured, in the sensor's steps; 0: the camera's own was taken */
     double noise_s, noise_o;    /* the model used for the reference (green)  */
     double ms_align, ms_merge;
 } hdr_report_t;
@@ -401,6 +407,71 @@ static inline int hdr_fit_noise(const hdr_in_t *in, const hdr_frame_t *a, const 
     return 0;
 }
 
+/* The least variance a frame can have: that of rounding to whole steps. */
+static inline double hdr_rounding(const hdr_in_t *in, const hdr_frame_t *f)
+{
+    const double range = in->white - f->black[1];
+    return 1.0 / (12.0 * range * range);
+}
+/* The read noise's variance (O) alone, from two short frames of the same exposure, b
+ * aligned on a: half the variance of their difference in the darkest tenth, less the
+ * part that grows with the light, told by the middle third. By the mean square and not
+ * the median, which is 0 or 1 where the noise is under one step; what is far beyond the
+ * rest (an edge, something that moved) is left out, three rounds. 0: not enough dark
+ * pixels in common. */
+static inline double hdr_read_noise(const hdr_in_t *in, const hdr_frame_t *a, const hdr_frame_t *b, const hdr_field_t *fld)
+{
+    enum { NB = 4096 };
+    uint32_t hist[NB];
+    long n = 0, acc = 0;
+    double V[2] = { 0, 0 }, X[2] = { 0, 0 }, cut[2] = { 1, 1 }, s, o;
+    int pass, i, x, y, q[3] = { 0, 0, 0 };
+    memset(hist, 0, sizeof hist);
+    for (pass = 0; pass < 5; ++pass) {           /* the light's shares, then the variance, trimmed */
+        double sd[2] = { 0, 0 }, sx[2] = { 0, 0 };
+        long c[2] = { 0, 0 };
+        for (y = 2; y < in->h - 2; y += 3)
+            for (x = 2; x < in->w - 2; x += 3) {
+                const int ph = ((y & 1) << 1) | (x & 1);
+                const int t = (y / 2 / hdr_tile[0]) * fld->tw + (x / 2 / hdr_tile[0]);
+                const int bx = x + 2 * fld->dx[t], by = y + 2 * fld->dy[t];
+                double va, vb, m, d;
+                int k;
+                if (bx < 0 || by < 0 || bx >= in->w || by >= in->h) continue;
+                va = (a->px[(size_t)y * in->w + x] - a->black[ph]) / (in->white - a->black[ph]);
+                vb = (b->px[(size_t)by * in->w + bx] - b->black[ph]) / (in->white - b->black[ph]);
+                if (va >= 0.95 || vb >= 0.95) continue;
+                m = (va + vb) / 2;
+                i = m > 0 ? (int)(m * NB) : 0;
+                if (!pass) { ++hist[i]; ++n; continue; }
+                k = i <= q[0] ? 0 : i >= q[1] && i <= q[2] ? 1 : -1;
+                if (k < 0) continue;
+                d = (va - vb) * (va - vb);
+                if (d > cut[k]) continue;
+                sd[k] += d; sx[k] += m > 0 ? m : 0; ++c[k];
+            }
+        if (!pass) {
+            if (n < 4096) return 0;
+            for (i = 0; i < NB; ++i) {
+                acc += hist[i];
+                if (acc * 10 < n) q[0] = i + 1;
+                if (acc * 3 < n) q[1] = i + 1;
+                if (acc * 3 < 2 * n) q[2] = i + 1;
+            }
+            if (q[1] <= q[0]) q[1] = q[0] + 1;
+            continue;
+        }
+        if (c[0] < 512) return 0;
+        for (i = 0; i < 2; ++i) if (c[i]) { V[i] = sd[i] / c[i] / 2; X[i] = sx[i] / c[i]; cut[i] = 25 * 2 * V[i]; }   /* 5 sigmas */
+        if (c[1] < 512) X[1] = 0;
+    }
+    s = X[1] > X[0] ? (V[1] - V[0]) / (X[1] - X[0]) : 0;
+    o = V[0] - (s > 0 ? s : 0) * X[0];
+    if (o < V[0] / 4) o = V[0] / 4;              /* a scene without dark parts: a guess, on the safe side */
+    if (o < hdr_rounding(in, a)) o = hdr_rounding(in, a);
+    return o;
+}
+
 /* ---- the merge ---------------------------------------------------------- */
 
 typedef struct {
@@ -599,6 +670,24 @@ static inline int hdr_merge(const hdr_in_t *in, uint16_t *out, hdr_report_t *rep
             for (k = 0; k < 4; ++k) { fr[i].noise_s[k] = s * gr; fr[i].noise_o[k] = o * gr * gr; }
         }
         rep->noise_measured = 1;
+    } else {
+        /* a read noise under the rounding's is none: measured. Taken to another ISO,
+         * its variance grows as the gain does, not as its square: on the JP2 1.45 times
+         * at 4 times the gain, 3 at 8 (docs/measurements/jp2-dark-noise.csv). */
+        double o = 0;
+        int other = -1;
+        for (i = 0; i < in->n; ++i) if (i != ref && !fr[i].is_long) { other = i; break; }
+        for (i = 0; i < in->n; ++i) {
+            const double gr = fr[ref].iso > 0 && fr[i].iso > 0 ? (double)fr[i].iso / fr[ref].iso : 1.0, least = hdr_rounding(in, &fr[i]);
+            const double own = (fr[i].noise_o[0] + fr[i].noise_o[1] + fr[i].noise_o[2] + fr[i].noise_o[3]) / 4;
+            if (own >= least) continue;
+            if (!(o > 0)) {
+                if (other >= 0) o = hdr_read_noise(in, &fr[ref], &fr[other], &fld[other]);
+                if (!(o > 0)) o = 4 * least;     /* not measurable: half a step, about */
+                rep->read_noise = sqrt(o) * (in->white - fr[ref].black[1]);
+            }
+            for (k = 0; k < 4; ++k) fr[i].noise_o[k] = o * gr;
+        }
     }
     rep->noise_s = fr[ref].noise_s[1];
     rep->noise_o = fr[ref].noise_o[1];

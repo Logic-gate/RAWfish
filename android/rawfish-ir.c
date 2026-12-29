@@ -7147,9 +7147,9 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     for (i = 0; i < nsh; ++i) jw_add(&w_, "%s%.0f", i ? "," : "", rep.used_pct[i]);
     jw_add(&w_, "],\"shift\":[");
     for (i = 0; i < nsh; ++i) jw_add(&w_, "%s[%d,%d]", i ? "," : "", rep.dx[i], rep.dy[i]);
-    jw_add(&w_, "],\"noise\":{\"s\":%.3g,\"o\":%.3g,\"measured\":%s},"
+    jw_add(&w_, "],\"noise\":{\"s\":%.3g,\"o\":%.3g,\"measured\":%s,\"read_steps\":%.3f},"
                 "\"ms\":{\"capture\":%.0f,\"align\":%.0f,\"merge\":%.0f,\"total\":%.0f}}",
-           rep.noise_s, rep.noise_o, rep.noise_measured ? "true" : "false",
+           rep.noise_s, rep.noise_o, rep.noise_measured ? "true" : "false", rep.read_noise,
            t_cap, rep.ms_align, rep.ms_merge, now_ms() - t0);
 
 done:

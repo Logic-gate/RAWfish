@@ -136,7 +136,7 @@ static int run(int camera_noise, const char *what)
         in.f[i].px = fr[i];
         for (k = 0; k < 4; ++k) {
             in.f[i].black[k] = BLACK;
-            in.f[i].noise_s[k] = NOISE_S; in.f[i].noise_o[k] = NOISE_O;
+            in.f[i].noise_s[k] = NOISE_S; in.f[i].noise_o[k] = camera_noise == 2 ? 0 : NOISE_O;   /* 2: as the JP2 says it */
         }
         in.f[i].gain = is_long ? GAIN_LONG : 1.0;
         in.f[i].iso = 100;
@@ -176,6 +176,11 @@ static int run(int camera_noise, const char *what)
         CHECK(rep.noise_measured && rep.noise_s > NOISE_S / 2 && rep.noise_s < NOISE_S * 2 &&
               rep.noise_o > NOISE_O / 3 && rep.noise_o < NOISE_O * 3, msg);
     }
+    if (camera_noise == 2) {
+        const double want = sqrt(NOISE_O) * (WHITE - BLACK);
+        snprintf(msg, sizeof msg, "a camera that says no read noise: %.2f steps measured, %.2f there", rep.read_noise, want);
+        CHECK(rep.read_noise > want / 1.5 && rep.read_noise < want * 1.5, msg);
+    } else CHECK(rep.read_noise == 0, "the camera's own read noise is not touched");
     for (i = 0; i <= NS; ++i) free(fr[i]);
     free(out);
     return 0;
@@ -189,6 +194,7 @@ int main(void)
     make_scene();
     run(1, "camera noise model");
     run(0, "measured noise model");
+    run(2, "no read noise given");
     memset(&in, 0, sizeof in);
     CHECK(hdr_merge(&in, px, &rep) == -1, "no frames: refused");
     in.w = 63; in.h = 64; in.n = 2; in.white = WHITE;
