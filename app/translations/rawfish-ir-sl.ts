@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Dnevna svetloba</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Žarnica</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / fluorescentna</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Oblačno / senca</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Osvetlitev nastavljena: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Svetloba, razpršilnik in izrez se ne smejo spremeniti ves čas meritve in tudi 
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Dodaj to svetlobo obstoječemu umerjanju (samo barva)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Svetloba pred objektivom</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Llum de dia</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Bombeta de filament</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / fluorescent</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Ennuvolat / ombra</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Exposició ajustada: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ La llum, el difusor i l&apos;enquadrament no han de canviar durant tota la mesur
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Afegeix aquesta llum al calibratge existent (només color)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>La llum davant de l&apos;objectiu</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

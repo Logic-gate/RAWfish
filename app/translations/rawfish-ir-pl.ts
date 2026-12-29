@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Światło dzienne</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Żarówka</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / świetlówka</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Pochmurno / cień</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Ekspozycja ustawiona: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Potrzebne są: biały półprzezroczysty dyfuzor przyłożony płasko do obiekty
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Dodaj to światło do istniejącej kalibracji (tylko barwa)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Światło przed obiektywem</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

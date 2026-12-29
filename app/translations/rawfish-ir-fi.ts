@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Päivänvalo</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Hehkulamppu</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / loisteputki</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Pilvinen / varjo</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Valotus asetettu: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Valo, hajotin ja rajaus eivät saa muuttua koko mittauksen aikana eivätkä kuvi
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Lisää tämä valo olemassa olevaan kalibrointiin (vain väri)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Valo objektiivin edessä</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

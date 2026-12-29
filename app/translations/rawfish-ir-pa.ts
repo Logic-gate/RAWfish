@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>ਦਿਨ ਦੀ ਰੌਸ਼ਨੀ</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>ਫਿਲਾਮੈਂਟ ਬਲਬ</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / ਫਲੋਰੋਸੈਂਟ</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>ਬੱਦਲਵਾਈ / ਛਾਂ</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>ਐਕਸਪੋਜ਼ਰ ਤੈਅ: 1/%1 ਸ, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ The light, the diffuser and the framing must not change during the whole measure
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>ਇਹ ਰੌਸ਼ਨੀ ਮੌਜੂਦਾ ਕੈਲੀਬ੍ਰੇਸ਼ਨ ਵਿੱਚ ਜੋੜੋ (ਸਿਰਫ਼ ਰੰਗ)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>ਲੈਂਜ਼ ਦੇ ਸਾਹਮਣੇ ਦੀ ਰੌਸ਼ਨੀ</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

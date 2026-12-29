@@ -46,8 +46,8 @@ int main(int argc, char **argv)
     CHECK(fabs(corner(out, c.rows, c.cols, 1) - inf_lum) < 0.01, "at a measured position, in daylight: green = the luminance grid");
     CHECK(fabs(corner(out, c.rows, c.cols, 0) / corner(out, c.rows, c.cols, 1) - 1.13) < 0.03,
           "daylight: red/green in the corners %.3f (measured 1.13)", corner(out, c.rows, c.cols, 0) / corner(out, c.rows, c.cols, 1));
-    shading_compose(&c, c.lum_d[0], c.col_k[0], 0, 100, 100, out);           /* infinity, tungsten */
-    CHECK(fabs(corner(out, c.rows, c.cols, 0) / inf_lum - 1.26) < 0.03, "tungsten: red factor %.3f (measured 1.26)", corner(out, c.rows, c.cols, 0) / inf_lum);
+    shading_compose(&c, c.lum_d[0], c.col_k[0], 0, 100, 100, out);           /* infinity, the warm LED */
+    CHECK(fabs(corner(out, c.rows, c.cols, 0) / inf_lum - 1.10) < 0.02, "warm LED: red factor %.3f (measured 1.10; a filament bulb's 1.26 made HDR centres green)", corner(out, c.rows, c.cols, 0) / inf_lum);
     /* halfway between two lens positions: the average */
     shading_compose(&c, (c.lum_d[3] + c.lum_d[4]) / 2, c.col_k[1], 0, 100, 100, out);
     mid_lum = (lcorner(c.lum[3], c.rows, c.cols) + lcorner(c.lum[4], c.rows, c.cols)) / 2;

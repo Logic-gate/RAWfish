@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Napfény</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Izzószálas lámpa</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / fénycső</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Felhős / árnyék</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Expozíció beállítva: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ A fény, a diffúzor és a képkivágás nem változhat a teljes mérés alatt, 
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Ennek a fénynek a hozzáadása a meglévő kalibrációhoz (csak szín)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Az objektív előtti fény</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

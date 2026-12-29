@@ -15,6 +15,13 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **Lens shading** (patch 0797): no more green centre in HDR photos and DNGs taken under LED lamps (Jolla
+  Phone 2, 26 mm). The shipped map took them for filament bulbs, which need twice as much red at the edges;
+  it now has an LED's measure. Under a real filament or halogen bulb the centre is about 10 % too red instead
+  (`docs/LENS-SHADING.md`).
+- The lens shading assistant no longer asks for the kind of light: it files the light under the temperature
+  the camera sees, the one photos are matched by. The nominal ones it wrote before were off by up to 1000 K.
+  The user's warmth and tint no longer weigh in the choice of a photo's map.
 - Zebra and focus peaking are off at the start (patch 0795), to spare the battery; their buttons are where they
   were. To have them on again: Settings > Apps > RAWfish-ir. If they still come on, that page had kept them on:
   switch them off there.

@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Luz do dia</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Lâmpada de filamento</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / fluorescente</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Nublado / sombra</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Exposição definida: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ A luz, o difusor e o enquadramento não podem mudar durante toda a medição nem
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Juntar esta luz à calibração existente (só cor)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>A luz em frente da objetiva</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

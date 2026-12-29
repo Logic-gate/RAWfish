@@ -1590,8 +1590,9 @@ static void usage(void)
             "         viewwin X Y W H (the window the interface shows, 0..1: what the histograms cover)\n"
             "         wb pick | wb fixed R,GE,GO,B | wb fixed off   (a white measured on the spot / centre, kept)\n"
             "         shading balance=B strength=S maxgain=M   (the measured lens-shading map's dosing)\n"
-            "         shading calibrate full cct=K lens=D1,D2,...   (measure a calibration; flat field, diffuser)\n"
-            "         shading calibrate light cct=K                 (add a light to the existing calibration)\n"
+            "         shading calibrate full lens=D1,D2,... [cct=K] (measure a calibration; flat field, diffuser)\n"
+            "         shading calibrate light [cct=K]               (add a light to the existing calibration)\n"
+            "                 cct=K: the light's temperature (default: as the camera sees it, which photos are matched by)\n"
             "         loupe FACTOR [CX CY]   (focus loupe: crops the preview only; 1 = off)\n"
             "         variants for jpeg/raw: [preview=pause] [fps=low] [control=off]\n"
             "         # TEXT   (comment: logged, ignored -- the app writes its diagnostics this way)\n"
@@ -3768,10 +3769,10 @@ static int cmd_orient(indraw_orient_fn fn, char **save, char *out)
  * lens-shading map (pivot and strength 0..100, maximum gain >= 1); any field
  * left out keeps its value. */
 static indraw_shading_calibrate_fn g_shading_calibrate;
-/* "shading calibrate full cct=K lens=D1,D2,... [shots=N]" measures a whole
- * calibration (luminance at the given HAL lens values, colour at light K);
- * "shading calibrate light cct=K [shots=N]" adds light K to the existing
- * file. The file goes to device-profiles/lens-shading/. Otherwise the dosing
+/* "shading calibrate full lens=D1,D2,... [cct=K] [shots=N]" measures a whole
+ * calibration (luminance at the given HAL lens values, colour at this light);
+ * "shading calibrate light [cct=K] [shots=N]" adds this light to the existing
+ * file. Without cct= its temperature is the one the camera sees. The file goes to device-profiles/lens-shading/. Otherwise the dosing
  * (balance / strength / maxgain). */
 static int cmd_shading(char **save, char *out)
 {
@@ -3793,7 +3794,7 @@ static int cmd_shading(char **save, char *out)
                 while (nlens < 16 && *p) { double d = strtod(p, &e); if (e == p) break; lens[nlens++] = (float)d; p = (*e == ',') ? e + 1 : e; }
             }
         }
-        if (cct < 1000 || cct > 20000) { emit("{\"ok\":false,\"error\":\"shading calibrate: cct=K (1000..20000), the light's colour temperature\"}"); return 1; }
+        if (cct != 0 && (cct < 1000 || cct > 20000)) { emit("{\"ok\":false,\"error\":\"shading calibrate: cct=K (1000..20000), the light's colour temperature\"}"); return 1; }
         if (full && nlens < 1) { emit("{\"ok\":false,\"error\":\"shading calibrate full: lens=D1,D2,... (HAL lens values)\"}"); return 1; }
         if (!g_shading_calibrate) { emit("{\"ok\":false,\"error\":\"shading: bridge has no indraw_shading_calibrate\"}"); return 1; }
         if (profile_dir(pdir, sizeof pdir) != 0) { emit("{\"ok\":false,\"error\":\"shading: no profile dir\"}"); return 1; }

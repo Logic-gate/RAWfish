@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Daglicht</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Gloeilamp</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / fluorescerend</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Bewolkt / schaduw</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Belichting ingesteld: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Het licht, de diffusor en het kader mogen tijdens de hele meting en tussen de op
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Dit licht toevoegen aan de bestaande kalibratie (alleen kleur)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Het licht voor de lens</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

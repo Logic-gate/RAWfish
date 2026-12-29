@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>പകൽവെളിച്ചം</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>ഫിലമെന്റ് ബൾബ്</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / ഫ്ലൂറസെന്റ്</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>മേഘാവൃതം / തണൽ</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>എക്സ്പോഷർ സജ്ജമായി: 1/%1 സെ, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ The light, the diffuser and the framing must not change during the whole measure
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>ഈ വെളിച്ചം നിലവിലുള്ള കാലിബ്രേഷനിൽ ചേർക്കുക (നിറം മാത്രം)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>ലെൻസിന് മുന്നിലെ വെളിച്ചം</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

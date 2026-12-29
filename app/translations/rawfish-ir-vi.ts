@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Ban ngày</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Bóng đèn sợi đốt</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / huỳnh quang</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Nhiều mây / bóng râm</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Đã đặt phơi sáng: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Bạn cần: một tấm tản sáng trắng mờ áp phẳng vào ống kính (
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Thêm ánh sáng này vào hiệu chuẩn đã có (chỉ màu)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Ánh sáng trước ống kính</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

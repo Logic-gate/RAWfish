@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Dagslys</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Glødelampe</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / lysrør</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Skyet / skygge</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Eksponering stilt inn: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Lyset, diffuseren og utsnittet må ikke endres under hele målingen, heller ikke
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Legg dette lyset til den eksisterende kalibreringen (bare farge)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Lyset foran objektivet</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

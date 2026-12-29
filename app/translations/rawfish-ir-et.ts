@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Päevavalgus</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Hõõgniidiga pirn</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / luminofoor</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Pilvine / vari</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Säritus seatud: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Valgus, hajuti ja kadreering ei tohi muutuda kogu mõõtmise ajal ega võtete va
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Lisa see valgus olemasolevale kalibreeringule (ainult värv)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Valgus objektiivi ees</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

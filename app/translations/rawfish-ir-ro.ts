@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Lumina zilei</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Bec cu filament</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / fluorescent</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Înnorat / umbră</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Expunere setată: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Lumina, difuzorul și încadrarea nu trebuie să se schimbe pe toată durata mă
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Adaugă această lumină la calibrarea existentă (doar culoare)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Lumina din fața obiectivului</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

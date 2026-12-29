@@ -627,6 +627,7 @@ static struct {
     int shade_have, shade_mode;
     double shade_last_d, shade_last_k;      /* the last photo's lens pos / light (preview) */
     int shade_last_measured;                /* the last DNG used the measured map */
+    int light_k;                            /* the last RAW's light, K (light_cct; 0: unknown) */
     double shade_balance, shade_strength, shade_max_gain;
     float *shade_buf;                       /* the composed map of the photo in progress */
     char shade_path[600];
@@ -5531,6 +5532,29 @@ static pthread_mutex_t g_neutral_lock = PTHREAD_MUTEX_INITIALIZER;
 static double g_neutral_k[3] = { 1.0, 1.0, 1.0 };
 static int g_neutral_in_gains;    /* 1: the photo being taken has them in its own gains (photo_white_arm) */
 
+/* The colour temperature (K, colortemp.h) of a RAW's light, from the HAL's own
+ * neutral; 0: unknown. A photo taken with the user's white in its gains
+ * (photo_white_arm) reports a neutral that has it: taken out again, for the light
+ * is the same however warm the user likes his pictures. The measured lens-shading
+ * map is chosen by it, and a calibration keyed with it (indraw_shading_calibrate):
+ * the two must come from here. */
+static int light_cct(const ACameraMetadata *res)
+{
+    ACameraMetadata_const_entry e;
+    double n[3], duv;
+    int i, cct = 0, off;
+    if (!g.have_ct || ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_NEUTRAL_COLOR_POINT, &e) != ACAMERA_OK ||
+        e.type != ACAMERA_TYPE_RATIONAL || e.count != 3) return 0;
+    for (i = 0; i < 3; ++i) n[i] = e.data.r[i].denominator ? (double)e.data.r[i].numerator / e.data.r[i].denominator : 1;
+    off = ACameraMetadata_getConstEntry(res, ACAMERA_CONTROL_AWB_MODE, &e) == ACAMERA_OK && e.count &&
+          e.data.u8[0] == ACAMERA_CONTROL_AWB_MODE_OFF;
+    pthread_mutex_lock(&g_neutral_lock);
+    if (g_neutral_in_gains && off) for (i = 0; i < 3; ++i) n[i] *= g_neutral_k[i];
+    pthread_mutex_unlock(&g_neutral_lock);
+    ct_estimate(g.ct_m1, g.ct_t1, g.ct_t2 > 0 ? g.ct_m2 : NULL, g.ct_t2, n, &cct, &duv);
+    return cct > 0 ? cct : 0;
+}
+
 static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
                             const uint16_t *pixels, int w, int h,
                             float *shading_gains, int sh_cols, int sh_rows,
@@ -5629,6 +5653,7 @@ static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
         p->focal_mm = e.data.f[0];
     if (ACameraMetadata_getConstEntry(res, ACAMERA_LENS_APERTURE, &e) == ACAMERA_OK && e.count)
         p->aperture = e.data.f[0];
+    g.light_k = light_cct(res);
     /* The gain map: none if asked (shade_mode 2); the measured calibration
      * at THIS photo's lens position and light when one is loaded; else the
      * HAL's map. Never when the HAL says the RAW is already lens-shading
@@ -5640,28 +5665,19 @@ static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
             already = e.data.u8[0];
         if (already || g.shade_mode == 2) return;
         if (g.shade_mode == 1 && g.shade_have && g.shade_buf) {
-            double hal_d = 0, n[3] = { 1, 1, 1 };
-            int cct = 0;
-            double duv;
+            double hal_d = 0;
+            const int cct = g.light_k > 0 ? g.light_k : 5500;   /* unknown: daylight */
             /* the lens position: the HAL's own value (no focus calibration) */
             if (ACameraMetadata_getConstEntry(res, ACAMERA_LENS_FOCUS_DISTANCE, &e) == ACAMERA_OK && e.count)
                 hal_d = e.data.f[0];
-            /* the light: the HAL's neutral estimate, as a colour temperature
-             * (colortemp.h); if unknown, 5500 K (daylight) */
-            if (ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_NEUTRAL_COLOR_POINT, &e) == ACAMERA_OK &&
-                e.type == ACAMERA_TYPE_RATIONAL && e.count == 3) {
-                int i;
-                for (i = 0; i < 3; ++i) n[i] = e.data.r[i].denominator ? (double)e.data.r[i].numerator / e.data.r[i].denominator : 1;
-                if (g.have_ct) ct_estimate(g.ct_m1, g.ct_t1, g.ct_t2 > 0 ? g.ct_m2 : NULL, g.ct_t2, n, &cct, &duv);
-            }
-            shading_compose(&g.shade, hal_d, cct > 0 ? cct : 5500, g.shade_balance, g.shade_strength,
+            shading_compose(&g.shade, hal_d, cct, g.shade_balance, g.shade_strength,
                              g.shade_max_gain, g.shade_buf);
             p->shading.have = 1;
             p->shading.cols = g.shade.cols;
             p->shading.rows = g.shade.rows;
             p->shading.cfa = p->cfa;
             p->shading.gains = g.shade_buf;
-            g.shade_last_d = hal_d; g.shade_last_k = cct > 0 ? cct : 5500;  /* for the preview, undosed */
+            g.shade_last_d = hal_d; g.shade_last_k = cct;  /* for the preview, undosed */
             g.shade_last_measured = 1;
             return;
         }
@@ -9186,8 +9202,10 @@ static int cal_find_exposure(int64_t *ns_out, int *iso_out, char *err, size_t er
 }
 
 /* Builds (or extends) a lens-shading calibration by capturing flat fields.
- * The caller gives the colour temperature of the light in front of the lens
- * (cct) and whether to measure the LUMINANCE too (full: the lens positions)
+ * cct: the light's colour temperature, 0 (the assistant) = as the camera sees it,
+ * the mean over the captures (light_cct; 5500 K if it cannot say, as for a photo).
+ * A nominal one, a lamp's label or "daylight 5500 K", is not what a photo is looked
+ * up by: the sun's reads about 4650 K on the JP2. The caller also says whether to measure the LUMINANCE too (full: the lens positions)
  * or only the COLOUR at this light (add a light to an existing file, one
  * position). lens_values: the HAL lens values to walk (full), ignored when
  * not full. shots: frames per position (averaged). The DNGs are written to
@@ -9205,7 +9223,8 @@ IR_API int indraw_shading_calibrate(const char *dir, int full, double cct,
     shading_cal_t built, existing;
     char tmpl[] = "/tmp/indraw-cal-XXXXXX", rawpath[320], name[200], path[600], err[128] = "", mk[64], md[64];
     char dt[24] = "";
-    int ncap = 0, i, k, total, done = 0, rc = IR_OK, have_existing = 0, rows = 12, cols = 16;
+    int ncap = 0, i, k, total, done = 0, rc = IR_OK, have_existing = 0, rows = 12, cols = 16, seen_n = 0;
+    double seen_k = 0;          /* the light as the camera saw it, summed over seen_n captures */
     double pos_centre = -1;     /* centre level of the first frame at this lens position */
     double prev_centre = -1;    /* ... and at the previous position */
     const int R = 12, C = 16;
@@ -9249,6 +9268,7 @@ IR_API int indraw_shading_calibrate(const char *dir, int full, double cct,
             }
             if (cal_read_back(rawpath, R, C, g.live_focus, cct, &caps[ncap], err, sizeof err) != 0) { rc = IR_EFILE; unlink(rawpath); break; }
             unlink(rawpath);
+            if (g.light_k > 0) { seen_k += g.light_k; ++seen_n; }
             /* guards: clipping, darkness, a wandering centre level */
             if (caps[ncap].clip_fraction > 0.02) { snprintf(err, sizeof err, "clipped: lower the exposure"); shading_capture_free(&caps[ncap]); rc = IR_EARG; break; }
             if (caps[ncap].centre_level < 40) { snprintf(err, sizeof err, "too dark: raise the exposure"); shading_capture_free(&caps[ncap]); rc = IR_EARG; break; }
@@ -9322,6 +9342,9 @@ IR_API int indraw_shading_calibrate(const char *dir, int full, double cct,
             return fail(out, out_size, IR_ESTATE, "cal", "no existing calibration to add a light to", 0);
         }
     }
+    /* one light, one key: the estimate wanders by a few kelvins between captures */
+    if (!(cct > 0)) cct = seen_n ? floor(seen_k / seen_n + 0.5) : 5500;
+    for (i = 0; i < ncap; ++i) caps[i].cct = cct;
     if (shading_build_assemble(caps, ncap, &built, err, sizeof err) != 0) {
         for (i = 0; i < ncap; ++i) shading_capture_free(&caps[i]);
         if (have_existing) shading_free(&existing);
@@ -9358,7 +9381,7 @@ IR_API int indraw_shading_calibrate(const char *dir, int full, double cct,
     if (rc != IR_OK) { cal_done_event(0, NULL, "could not write the file"); return fail(out, out_size, IR_EFILE, "cal", "could not write the file", 0); }
     cal_done_event(1, path, NULL);
     jw_init(&w, out, out_size);
-    jw_add(&w, "{\"ok\":true,\"%s\":true,\"captures\":%d,\"path\":", full ? "full" : "added_light", ncap);
+    jw_add(&w, "{\"ok\":true,\"%s\":true,\"captures\":%d,\"cct\":%.0f,\"path\":", full ? "full" : "added_light", ncap, cct);
     jw_str(&w, path);
     jw_add(&w, "}");
     return IR_OK;

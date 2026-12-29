@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Dienos šviesa</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Kaitrinė lemputė</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / fluorescencinė</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Debesuota / šešėlis</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Ekspozicija nustatyta: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Reikia: balto pusiau skaidraus sklaidytuvo, priglausto prie objektyvo (balto pla
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Pridėti šią šviesą prie esamo kalibravimo (tik spalva)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Šviesa prieš objektyvą</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

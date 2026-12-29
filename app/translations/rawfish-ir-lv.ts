@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Dienasgaisma</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Kvēlspuldze</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / luminiscējoša</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Mākoņains / ēna</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Ekspozīcija iestatīta: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Gaisma, izkliedētājs un kadrējums nedrīkst mainīties visu mērīšanas laik
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Pievienot šo gaismu esošajai kalibrēšanai (tikai krāsa)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Gaisma objektīva priekšā</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

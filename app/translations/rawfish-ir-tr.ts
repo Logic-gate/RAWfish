@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Gün ışığı</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Akkor ampul</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / floresan</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Bulutlu / gölge</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Pozlama ayarlandı: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Işık, dağıtıcı ve kadraj tüm ölçüm boyunca ve çekimler arasında değ
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Bu ışığı var olan kalibrasyona ekle (yalnızca renk)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Lensin önündeki ışık</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

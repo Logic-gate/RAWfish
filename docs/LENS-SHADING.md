@@ -34,6 +34,32 @@ Conclusions:
   only part of the falloff (corners left at 55-81 % of the centre) and,
   under tungsten, part of the red.
 
+### The light: six flat fields (29 Dec 2026)
+
+An opal plate on the lens, two photos per light, the phone turned by 180 degrees in
+between (both give the same within 0.2 %). The red the edges need over the centre's
+(R/G, mean from half the diagonal to the corners), and what each file leaves
+(+ : edges too red, so a greenish centre; - : a reddish one):
+
+| light | temperature the engine sees | red needed | left by daylight + filament (until patch 0797) | left by daylight + LED (since) |
+|---|---|---|---|---|
+| sun | 4622 K | 18 % | -2 % | -4 % |
+| shade | 4992 K | 16 % | -1 % | -2 % |
+| daylight behind a window | 5148 K | 11 % | +3 % | +3 % |
+| warm LED | 3582 K | 10 % | +11 % | 0 |
+| cool LED | 4476 K | 9 % | +7 % | +3 % |
+| filament bulb | 3797 K | 23 % | -2 % | -10 % |
+
+So the red does not follow the colour temperature: it is strong under the sun and a
+filament, weak under an LED or behind a window. (Probably the infrared, which the
+first two have; not verified.) A warm LED and a filament bulb read the same
+temperature within the spread of the estimate, and nothing measured here tells them
+apart for certain: the shipped file had the filament bulb's colour, twice too strong
+under an LED, and gave HDR photos a green centre there. It now has the LED's, the
+lamp most rooms have. **Under a filament or halogen bulb the centre stays about
+10 % too red**; a calibration of your own under that bulb corrects it, at the LEDs'
+expense.
+
 (A daylight series taken with RAWfish on 30 Sept gave other values -- 3.50
 in the corners, red BELOW green -- for a reason not established: its lens
 position is unknown (the AF had failed on the diffuser) and RAWfish shot in
@@ -44,14 +70,15 @@ the HDR scene mode. Not used.)
 `device-profiles/lens-shading/shading_<maker>-<model>_cam<ID>_<W>x<H>.json`,
 named after the phone (ro.product.manufacturer / ro.product.model) so that
 users of the same model can exchange it; the engine also ships one per known
-phone (`/usr/share/rawfish-ir/lens-shading/`, the JP2's built from the two
-series above); the user's file wins. Contents (see `android/shading.h`):
+phone (`/usr/share/rawfish-ir/lens-shading/`, the JP2's built from the
+daylight series above and an LED one); the user's file wins. Contents (see `android/shading.h`):
 
 - `luminance`: a green gain grid per lens position, keyed by the HAL's own
   lens value (`hal_diopters`) -- not a real distance, so no focus
   calibration is needed and it is the same for every phone of the model;
 - `colour`: per light, keyed by its colour temperature as the engine
-  estimates it from the HAL's neutral, the factors for R, G and B relative
+  estimates it from the HAL's neutral, the user's own warmth and tint left out
+  (patch 0797), the factors for R, G and B relative
   to the daylight luminance at infinity.
 
 For each DNG the engine reads the photo's lens value and the HAL's neutral
@@ -87,9 +114,12 @@ writer's pixels and GainMap.
 
 ## The capture command (0.47.38-0.47.45)
 
-`shading calibrate full cct=K lens=D1,D2,...` measures the luminance at the
-given HAL lens values and the colour at light K; `shading calibrate light
-cct=K` adds a light to the existing file (colour only, one position). It
+`shading calibrate full lens=D1,D2,...` measures the luminance at the
+given HAL lens values and the colour under this light; `shading calibrate light`
+adds a light to the existing file (colour only, one position). The light is
+filed under the temperature the camera sees, the mean of the captures (patch
+0797; until then the assistant's nominal one, "daylight 5500 K", at which no
+photo was looked up); `cct=K` imposes another. The command
 settles the exposure first (centre near 500 DN, not clipped, starting at
 ISO 400 / 1/33 s and scaling time then ISO) and uses that one pair for every
 frame; refuses a clipped or too-dark frame, one whose inner corners fall
@@ -123,8 +153,8 @@ is named after its camera and RAW size and serves that camera only.
 Settings > RAWfish-ir > "Calibrate the lens shading" sets a request; at its
 next start the camera page pushes `ShadingAssistant.qml` over itself (the
 engine keeps running and the page drives it). Step 1 prepares (what is
-needed; full calibration or add a light; the light's kind = its colour
-temperature, the file's key) and insists that nothing but the lens must
+needed; full calibration or add a light; the light itself is not asked for,
+the camera sees its temperature) and insists that nothing but the lens must
 move during the whole measurement. Step 2 runs the command: six lens
 positions spread over the HAL's range (0 = infinity to the closest the
 caps report), three captures each, a progress bar and the settled

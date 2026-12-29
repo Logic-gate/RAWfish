@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Дневной свет</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Лампа накаливания</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / люминесцентная</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Облачно / тень</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Экспозиция задана: 1/%1 с, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ The light, the diffuser and the framing must not change during the whole measure
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Добавить этот свет к существующей калибровке (только цвет)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Свет перед объективом</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>

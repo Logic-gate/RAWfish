@@ -7,8 +7,8 @@
  * it reports (cal_progress, cal_exposure, cal_done), see docs/LENS-SHADING.md.
  *
  * Steps (one column, the current step's controls shown):
- *   1 Prepare   -- what is needed; full calibration or add a light; the
- *                  light's kind (its colour temperature, the file's key).
+ *   1 Prepare   -- what is needed; full calibration or add a light (its
+ *                  temperature, the file's key, is the one the camera sees).
  *   2 Measure   -- the engine settles the exposure itself, walks the lens
  *                  positions (full) or one (add a light), 3 RAW each; a bar.
  *   3 Result    -- written where (the user's device-profiles/lens-shading/),
@@ -43,13 +43,6 @@ Page {
     // --- state -------------------------------------------------------------
     property int step: 1                        // 1 prepare, 2 measure, 3 result
     property bool full: true                    // full calibration vs add a light
-    property int lightIndex: 0                  // index into lights
-    readonly property var lights: [
-        { name: qsTr("Daylight"),            cct: 5500 },
-        { name: qsTr("Filament bulb"),       cct: 3000 },
-        { name: qsTr("LED / fluorescent"),   cct: 4200 },
-        { name: qsTr("Cloudy / shade"),      cct: 6500 }
-    ]
     property int done: 0
     property int total: 0
     property bool running: false
@@ -110,9 +103,9 @@ Page {
         done = 0; total = 0; finished = false; ok = false; resultPath = ""; failWhy = ""; exposureText = ""
         running = true
         step = 2
-        var cct = lights[lightIndex].cct
-        if (full) viewfinder.sendCommand("shading calibrate full cct=" + cct + " lens=" + lensList())
-        else viewfinder.sendCommand("shading calibrate light cct=" + cct)
+        // The light is not asked for: its temperature is the one the camera sees,
+        // by which each photo is matched to a light of the file.
+        viewfinder.sendCommand(full ? "shading calibrate full lens=" + lensList() : "shading calibrate light")
     }
 
     SilicaFlickable {
@@ -182,18 +175,6 @@ Page {
                         MenuItem { text: qsTr("Add this light to the existing calibration (colour only)") }
                     }
                     onCurrentIndexChanged: assistant.full = currentIndex === 0
-                }
-
-                ComboBox {
-                    label: qsTr("The light in front of the lens")
-                    currentIndex: assistant.lightIndex
-                    menu: ContextMenu {
-                        Repeater {
-                            model: assistant.lights
-                            MenuItem { text: modelData.name + "  (" + modelData.cct + " K)" }
-                        }
-                    }
-                    onCurrentIndexChanged: assistant.lightIndex = currentIndex
                 }
 
                 Label {

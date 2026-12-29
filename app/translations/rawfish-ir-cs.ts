@@ -961,22 +961,6 @@
 <context>
     <name>ShadingAssistant</name>
     <message>
-        <source>Daylight</source>
-        <translation>Denní světlo</translation>
-    </message>
-    <message>
-        <source>Filament bulb</source>
-        <translation>Žárovka</translation>
-    </message>
-    <message>
-        <source>LED / fluorescent</source>
-        <translation>LED / zářivka</translation>
-    </message>
-    <message>
-        <source>Cloudy / shade</source>
-        <translation>Oblačno / stín</translation>
-    </message>
-    <message>
         <source>Exposure set: 1/%1 s, ISO %2</source>
         <translation>Expozice nastavena: 1/%1 s, ISO %2</translation>
     </message>
@@ -1007,10 +991,6 @@ Světlo, difuzor ani záběr se nesmějí změnit po celou dobu měření ani me
     <message>
         <source>Add this light to the existing calibration (colour only)</source>
         <translation>Přidat toto světlo ke stávající kalibraci (jen barva)</translation>
-    </message>
-    <message>
-        <source>The light in front of the lens</source>
-        <translation>Světlo před objektivem</translation>
     </message>
     <message>
         <source>About one minute: %1 captures. The exposure is set automatically; the camera refuses a clipped, too dark, or uneven field.</source>
