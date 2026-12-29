@@ -2200,9 +2200,10 @@ void IndrawPreview::syncVfMode()
     if (m_hwframes) for (const QString &n : m_hwframes->takeNotes()) sendCommand(QStringLiteral("# zero copy: ") + n);
     const int aids = aidsMask();
     /* An engine that sends no aids' maps (older than 0439): the aids from
-     * the YUV pipe, as before. Two seconds of zero-copy frames without any. */
+     * the YUV pipe, as before. Two seconds of zero-copy frames without any:
+     * the frames counted too, none comes while Develop is open. */
     if (aids && m_vfModeSent == QLatin1String("hwb") && m_aidsSent == aids && !m_aidsGot && !m_aidsUnsupported &&
-        m_aidsClock.isValid() && m_aidsClock.elapsed() > 2000) {
+        m_aidsClock.isValid() && m_aidsClock.elapsed() > 2000 && m_frameSerial - m_aidsSerial > 14) {
         m_aidsUnsupported = true;
         sendCommand(QStringLiteral("# zero copy: no aids maps from this engine, the aids from the YUV pipe"));
     }
@@ -2222,6 +2223,7 @@ void IndrawPreview::syncVfMode()
         m_aidsEverySent = m_aidsEvery;
         m_aidsGot = false;
         m_aidsClock.start();
+        m_aidsSerial = m_frameSerial;
         if (!aids) m_aidMaps.clear();
         sendCommand(aids ? QStringLiteral("vf aids %1 %2").arg(aids).arg(m_aidsEvery) : QStringLiteral("vf aids 0"));
     }

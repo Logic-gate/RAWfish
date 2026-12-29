@@ -1559,7 +1559,7 @@ static void usage(void)
             "                     Develop on an HDR photo, read from develop-values.txt; EXPOSURE stays the one given)\n"
             "         hdrload DNG[<tab>JPG]   (a photo of ours, HDR or not, to be developed again: hdrpreview,\n"
             "                     hdrlook and yuv NAME hdr=again work on it, until hdrload off, which frees its\n"
-            "                     25 MB; the new JPG is named after it, NAME_dev.jpg; JPG: the one saved with it,\n"
+            "                     25 MB; the viewfinder sleeps meanwhile; the new JPG is named after it, NAME_dev.jpg; JPG: the one saved with it,\n"
             "                     for its zoom and shape)\n"
             "         hdrpreview [start] [full]   (it is developed, small or full, with the hdrlook of now, or the last\n"
             "                     one before hdrload: a JPEG in the app's cache)\n"

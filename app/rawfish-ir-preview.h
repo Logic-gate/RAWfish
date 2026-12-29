@@ -596,6 +596,7 @@ private:
     bool m_aidsGot = false;        /* maps came since the last ask             */
     bool m_aidsUnsupported = false;/* an engine that never sent any: the YUV pipe for the aids */
     QElapsedTimer m_aidsClock;     /* since the last ask                       */
+    quint64 m_aidsSerial = 0;      /* m_frameSerial then                       */
     int aidsMask() const;          /* the maps the aids on now need            */
     void readLiveConf(bool announce);  /* statsLogEverySec, viewfinderZeroCopy, viewfinderYuv, applied at once */
     class ProcStats *m_stats = nullptr;

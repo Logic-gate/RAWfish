@@ -15,6 +15,8 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **Develop** (patch 0793): the viewfinder sleeps while a photo is open there, and wakes when it is closed.
+  Its sensor, its light meter and its aids ran on behind the page and warmed the phone for nothing.
 - HDR (patch 0791): the exposure is no longer learned from Develop's Saves, everything else still is. It
   depends on the scene: a dark room developed lighter made the next photos in the sun too light. It stays
   at `developExposure` of `[develop]`.

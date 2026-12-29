@@ -3349,9 +3349,36 @@ IR_API void indraw_request_abort(void) { g_abort = 1; }
 /* Exposure meter thread                                                     */
 /* ------------------------------------------------------------------------- */
 
+/* The viewfinder asleep, for as long as a photo of the gallery is open in Develop: nothing
+ * of it is seen then, and the sensor, its images and all that is made of each heated the
+ * phone for minutes. The camera stays open, so that it wakes at once.
+ * Everything that restarts the viewfinder goes through preview_repeat: asleep, a new
+ * setting is only written in its request, and serves when it wakes. */
+static pthread_mutex_t g_sleep_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int g_asleep;
+static camera_status_t preview_repeat(ACaptureRequest **req)
+{
+    camera_status_t st = ACAMERA_OK;
+    pthread_mutex_lock(&g_sleep_lock);
+    if (!g_asleep) st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, req, NULL);
+    pthread_mutex_unlock(&g_sleep_lock);
+    return st;
+}
+static void preview_sleep(int on)
+{
+    ACaptureRequest *reqs[1] = { g.preview_request };
+    pthread_mutex_lock(&g_sleep_lock);
+    if (g.session && g.preview_request && on != g_asleep) {
+        if (on) ACameraCaptureSession_stopRepeating(g.session);
+        else ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+        g_asleep = on;
+    }
+    pthread_mutex_unlock(&g_sleep_lock);
+}
+
 /* Submits one RAW16 measure capture every meter_interval_ms while the meter is
  * on, never more than one in flight, and never while a photo owns the RAW
- * stream (capture_busy). The frame is measured in on_raw_image. */
+ * stream (capture_busy) or the viewfinder sleeps. The frame is measured in on_raw_image. */
 static void *meter_main(void *arg)
 {
     (void)arg;
@@ -3361,7 +3388,7 @@ static void *meter_main(void *arg)
         pthread_cond_timedwait(&g.cond, &g.lock, &dl);
         if (g.meter_stop) break;
         if ((g.meter_on || g.wbpick_pending) && g.session && g.meter_request && !g.capture_busy &&
-            g.meter_inflight == 0 && streaming()) {
+            g.meter_inflight == 0 && !g_asleep && streaming()) {
             ACaptureRequest *reqs[1] = { g.meter_request };
             g.meter_inflight = 1;
             pthread_mutex_unlock(&g.lock);
@@ -3425,6 +3452,7 @@ static void hdr_keep_drop(void);                         /* the HDR negative kep
 static void close_all(void)
 {
     hdr_keep_drop();
+    g_asleep = 0;                                       /* the next one opens awake */
     meter_thread_stop();                                /* before the session goes */
     shading_free(&g.shade); free(g.shade_buf); g.shade_buf = NULL; g.shade_have = 0;
     if (g.session) {
@@ -4331,7 +4359,7 @@ IR_API int indraw_open(const char *id, int jw, int jh, int pw, int ph, int rw, i
 
     /* Start the viewfinder. */
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK) SETUP_FAIL("repeating", "setRepeatingRequest", st);
 
     /* Live exposure starts automatic; the meter thread exists but is off until
@@ -4421,7 +4449,7 @@ static void preview_pause(void)
 static void preview_resume(void)
 {
     ACaptureRequest *reqs[1] = { g.preview_request };
-    ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    preview_repeat(reqs);
 }
 
 /* Appends the variant flags as JSON. */
@@ -4825,7 +4853,7 @@ static int set_preview_focus_opt(int mode, float diopters, int wait)
      * preview's current lens value, as set_focus did for the preview. */
     copy_preview_focus(g.meter_request);
     /* Restart the repeating request so the new focus takes effect now. */
-    ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    preview_repeat(reqs);
     if ((mode != IR_FOCUS_MANUAL && mode != IR_FOCUS_RAW) || !wait) return want_af_scan; /* AF modes settle via 3A; HOLD is already there */
     /* Manual distance: wait for the lens to reach the (translated) target and
      * stop moving, at most FOCUS_SETTLE_MAX_MS (lens_wait_settled). The
@@ -4938,7 +4966,7 @@ static void focus_freeze(void)
     g.focus_frozen = 1;
     set_focus(g.preview_request, IR_FOCUS_HOLD, 0);     /* AF off, the lens where it is */
     copy_preview_focus(g.meter_request);               /* the RAW meter's frames too */
-    ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    preview_repeat(reqs);
 }
 /* Puts the viewfinder's continuous AF back after a held focus (idempotent:
  * nothing when focus_freeze held nothing). */
@@ -4950,7 +4978,7 @@ static void focus_thaw(void)
     if (!g.session || !g.preview_request) return;
     ACaptureRequest_setEntry_u8(g.preview_request, ACAMERA_CONTROL_AF_MODE, 1, &g.frozen_af_mode);
     copy_preview_focus(g.meter_request);
-    ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    preview_repeat(reqs);
 }
 /* One "lens" line in the log (the "lensdiag" event, which the controller
  * writes to the log only): where the lens is and whether it moves, just
@@ -6890,7 +6918,7 @@ static void hdr_keep_drop(void)
     g_keep.px = g_keep.small = NULL; g_keep.shade = NULL; g_keep.have = 0;
 }
 /* Called by the command thread, as the photos are. */
-IR_API void indraw_hdr_drop(void) { hdr_keep_drop(); }
+IR_API void indraw_hdr_drop(void) { hdr_keep_drop(); preview_sleep(0); }
 /* The photo's mosaic and its shading become ours (1), or are left to the caller (0). */
 static int hdr_keep_take(uint16_t *px, const dng_params_t *dp, double stops, float *shade, int sr, int sc, const ir_yuv_t *f)
 {
@@ -6969,7 +6997,7 @@ IR_API int indraw_hdr_again(int small, const adjust_t *adj, ir_yuv_t *f, char *o
  * the user's in it: indraw_hdr_white says which. Called by the command thread.
  * The reply: hdr (merged by us), same_camera (as the open one: its lens fix
  * applies), date (Exif's), the description, the JPG's when it has one, and the DNG's. */
-IR_API int indraw_hdr_load(const char *path, const char *jpg, char *out, size_t out_size)
+static int hdr_load(const char *path, const char *jpg, char *out, size_t out_size)
 {
     dng_file_t d;
     dng_text_t t;
@@ -7031,6 +7059,13 @@ IR_API int indraw_hdr_load(const char *path, const char *jpg, char *out, size_t 
     jw_add(&w, "}");
     dng_file_free(&d);
     return IR_OK;
+}
+/* Open, the viewfinder sleeps until indraw_hdr_drop; not opened, it runs. */
+IR_API int indraw_hdr_load(const char *path, const char *jpg, char *out, size_t out_size)
+{
+    const int rc = hdr_load(path, jpg, out, out_size);
+    preview_sleep(rc == IR_OK);
+    return rc;
 }
 /* The white in force (indraw_neutral_scale) is the one the photo loaded has in it. */
 IR_API void indraw_hdr_white(void)
@@ -7897,7 +7932,7 @@ IR_API int indraw_tap(float nx, float ny, int do_ae, int do_af, char *out, size_
         zoom_af_region();                               /* cleared while zoomed: the middle third */
     }
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "tap", "setRepeatingRequest failed", st);
     /* A new scan: CANCEL first releases a lock from a previous tap (some HALs
@@ -8268,7 +8303,7 @@ IR_API int indraw_preview_settings(int nr, int edge, char *out, size_t out_size)
 
     /* Push the updated request so the change takes effect on the live preview. */
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "preview", "setRepeatingRequest failed", st);
 
@@ -8302,7 +8337,7 @@ IR_API int indraw_preview_exposure(int64_t exposure_ns, int iso, char *out, size
     if (set_exposure(g.preview_request, exposure_ns, iso, out, out_size)) return IR_EARG;
     if (g.meter_request && set_exposure(g.meter_request, exposure_ns, iso, out, out_size)) return IR_EARG;
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "exposure", "setRepeatingRequest failed", st);
     pthread_mutex_lock(&g.lock);
@@ -8338,7 +8373,7 @@ IR_API int indraw_ev(int steps, char *out, size_t out_size)
     if (g.meter_request)
         ACaptureRequest_setEntry_i32(g.meter_request, ACAMERA_CONTROL_AE_EXPOSURE_COMPENSATION, 1, &ev);
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "ev", "setRepeatingRequest failed", st);
     jw_init(&w, out, out_size);
@@ -8460,7 +8495,7 @@ IR_API int indraw_loupe(float factor, float cx, float cy, char *out, size_t out_
     ACaptureRequest_setEntry_i32(g.preview_request, ACAMERA_SCALER_CROP_REGION, 4, crop);
     if (g.meter_request) ACaptureRequest_setEntry_i32(g.meter_request, ACAMERA_SCALER_CROP_REGION, 4, crop);
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK) return fail(out, out_size, IR_ECAPTURE, "loupe", "setRepeatingRequest failed", st);
     jw_init(&w, out, out_size);
     jw_add(&w, "{\"ok\":true,\"loupe\":%.3f,\"crop\":[%d,%d,%d,%d]}", factor, crop[0], crop[1], crop[2], crop[3]);
@@ -8511,7 +8546,7 @@ IR_API int indraw_zoom(float factor, char *out, size_t out_size)
     }
     zoom_af_region();                                 /* zoomed, nothing tapped: focus in the frame */
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "zoom", "setRepeatingRequest failed", st);
     jw_init(&w, out, out_size);
@@ -8595,7 +8630,7 @@ IR_API int indraw_wb(int mode, char *out, size_t out_size)
         if (all[i]) ACaptureRequest_setEntry_u8(all[i], ACAMERA_CONTROL_AWB_MODE, 1, &u8);
     g.awb_mode = mode;
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "wb", "setRepeatingRequest failed", st);
     jw_init(&w, out, out_size);
@@ -8717,7 +8752,7 @@ static int wb_apply(int shift, int tint, char *out, size_t out_size)
         }
     }
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "wb", "setRepeatingRequest failed", st);
     jw_init(&w, out, out_size);
@@ -8899,7 +8934,7 @@ IR_API int indraw_scene(int mode, char *out, size_t out_size)
     }
     g.scene_mode = mode > 0 ? mode : 0;               /* set_variant keeps it on captures */
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "scene", "setRepeatingRequest failed", st);
     jw_init(&w, out, out_size);
@@ -8948,7 +8983,7 @@ static int apply_ae_lock(int on)
     if (g.meter_request) all[n++] = g.meter_request;
     for (i = 0; i < n; ++i) if (all[i]) ACaptureRequest_setEntry_u8(all[i], ACAMERA_CONTROL_AE_LOCK, 1, &lk);
     reqs[0] = g.preview_request;
-    return ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL) == ACAMERA_OK ? 0 : -1;
+    return preview_repeat(reqs) == ACAMERA_OK ? 0 : -1;
 }
 
 /* Holds (on) or frees (off) the automatic exposure. The UI holds it once the
@@ -10389,7 +10424,7 @@ IR_API int indraw_vendor_set(uint32_t tag, int type, double value, int on, char 
     }
     if (rc == 0 && (on == 0 || on == 2)) {
         reqs[0] = g.preview_request;
-        st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+        st = preview_repeat(reqs);
         if (st != ACAMERA_OK) rc = st;
     }
     jw_init(&w, out, out_size);
@@ -10432,7 +10467,7 @@ IR_API int indraw_flash(int mode, char *out, size_t out_size)
         }
     }
     reqs[0] = g.preview_request;
-    st = ACameraCaptureSession_setRepeatingRequest(g.session, &g_preview_cbs, 1, reqs, NULL);
+    st = preview_repeat(reqs);
     if (st != ACAMERA_OK)
         return fail(out, out_size, IR_ECAPTURE, "flash", "setRepeatingRequest failed", st);
     jw_init(&w, out, out_size);
