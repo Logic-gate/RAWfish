@@ -634,6 +634,7 @@ private:
      * (m_cfix.on 0: none); its red factor as a polynomial for the shader. */
     colourfix_t m_cfix;
     int m_lightK = 0;                                   /* the light, K, from the last "ae" line (0: unknown) */
+    double m_sun = 0;                                   /* the sun's share in it, 0..1 */
     double m_cfixPoly[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
     double m_cfixLum[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };   /* the vignetting's factor (patch 0627) */
     bool m_lensOn = false;

@@ -2,6 +2,7 @@
  * (android/data/lens-shading/): parsing, the interpolation in lens position
  * and in mireds, the user's dosing. Run by check-host.sh. */
 #include "../shading.h"
+#include "../sunlight.h"
 #include <stdio.h>
 
 static int fails;
@@ -42,37 +43,54 @@ int main(int argc, char **argv)
           "luminance corners: %.2f at infinity, %.2f at the closest (measured 4.28 / 3.35)", inf_lum, near_lum);
 
     /* no dosing (balance 0, strength 100, no clamp): the composition itself */
-    shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 100, 100, out);           /* infinity, daylight */
+    shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 0, 100, 100, out);           /* infinity, daylight */
     CHECK(fabs(corner(out, c.rows, c.cols, 1) - inf_lum) < 0.01, "at a measured position, in daylight: green = the luminance grid");
     CHECK(fabs(corner(out, c.rows, c.cols, 0) / corner(out, c.rows, c.cols, 1) - 1.13) < 0.03,
           "daylight: red/green in the corners %.3f (measured 1.13)", corner(out, c.rows, c.cols, 0) / corner(out, c.rows, c.cols, 1));
-    shading_compose(&c, c.lum_d[0], c.col_k[0], 0, 100, 100, out);           /* infinity, the warm LED */
+    shading_compose(&c, c.lum_d[0], c.col_k[0], 0, 0, 100, 100, out);           /* infinity, the warm LED */
     CHECK(fabs(corner(out, c.rows, c.cols, 0) / inf_lum - 1.10) < 0.02, "warm LED: red factor %.3f (measured 1.10; a filament bulb's 1.26 made HDR centres green)", corner(out, c.rows, c.cols, 0) / inf_lum);
     /* halfway between two lens positions: the average */
-    shading_compose(&c, (c.lum_d[3] + c.lum_d[4]) / 2, c.col_k[1], 0, 100, 100, out);
+    shading_compose(&c, (c.lum_d[3] + c.lum_d[4]) / 2, c.col_k[1], 0, 0, 100, 100, out);
     mid_lum = (lcorner(c.lum[3], c.rows, c.cols) + lcorner(c.lum[4], c.rows, c.cols)) / 2;
     CHECK(fabs(corner(out, c.rows, c.cols, 1) - mid_lum) < 0.01, "between two lens positions: linear (%.3f)", mid_lum);
     /* beyond the ends: the nearest */
-    shading_compose(&c, 40.0, c.col_k[1], 0, 100, 100, out);
+    shading_compose(&c, 40.0, c.col_k[1], 0, 0, 100, 100, out);
     CHECK(fabs(corner(out, c.rows, c.cols, 1) - near_lum) < 0.01, "past the closest position: the closest one");
     /* colour halfway in mireds */
     {
         double k = 2.0 / (1.0 / c.col_k[0] + 1.0 / c.col_k[1]), r0, r1, rm;
-        shading_compose(&c, c.lum_d[0], c.col_k[0], 0, 100, 100, out); r0 = corner(out, c.rows, c.cols, 0);
-        shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 100, 100, out); r1 = corner(out, c.rows, c.cols, 0);
-        shading_compose(&c, c.lum_d[0], k, 0, 100, 100, out); rm = corner(out, c.rows, c.cols, 0);
+        shading_compose(&c, c.lum_d[0], c.col_k[0], 0, 0, 100, 100, out); r0 = corner(out, c.rows, c.cols, 0);
+        shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 0, 100, 100, out); r1 = corner(out, c.rows, c.cols, 0);
+        shading_compose(&c, c.lum_d[0], k, 0, 0, 100, 100, out); rm = corner(out, c.rows, c.cols, 0);
         CHECK(fabs(rm - (r0 + r1) / 2) < 0.01, "halfway in mireds (%.0f K): the colour halfway", k);
     }
+    /* the sun: its own entry, out of the lights matched by temperature, blended in */
+    {
+        double day, sun, half, near;
+        CHECK(c.sun_r && c.ncol == 2 && c.sun_k > 4500 && c.sun_k < 4800, "a sun entry (%.0f K), apart from the 2 lights", c.sun_k);
+        shading_compose(&c, c.lum_d[0], 4622, 0, 0, 100, 100, out); day = corner(out, c.rows, c.cols, 0);
+        shading_compose(&c, c.lum_d[0], 4622, 1, 0, 100, 100, out); sun = corner(out, c.rows, c.cols, 0);
+        shading_compose(&c, c.lum_d[0], 4622, 0.5, 0, 100, 100, out); half = corner(out, c.rows, c.cols, 0);
+        CHECK(fabs(sun / inf_lum - 1.17) < 0.02 && sun > day * 1.02, "the sun: red factor %.3f (measured 1.17), %.3f without it", sun / inf_lum, day / inf_lum);
+        CHECK(fabs(half - (day + sun) / 2) < 0.01, "half the sun: half way");
+        near = scene_ev100(1.8, 1 / 334.0, 100, 0);
+        CHECK(sun_share(scene_ev100(1.8, 1 / 2129.0, 104, 0), 4622) == 1 && sun_share(near, 4476) == 0,
+              "the plate in the sun: the sun; the cool LED against the lens (EV %.1f): not", near);
+        CHECK(sun_share(13, 4992) < 0.05 && sun_share(13, 3582) == 0 && sun_share(8.8, 4622) == 0, "bright but blue, bright but warm, dim: not the sun");
+        CHECK(sun_share(NAN, 4622) == 0 && sun_share(13, 0) == 0, "unknown: not the sun");
+        CHECK(fabs(scene_ev100(1.8, 1 / 100.0, 100, 1) - scene_ev100(1.8, 1 / 200.0, 100, 0)) < 1e-9, "a photo asked one stop brighter: the same scene");
+        CHECK(isnan(scene_ev100(0, 0.01, 100, 0)), "no aperture: unknown");
+    }
     /* dosing */
-    shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 100, 5, out);
+    shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 0, 100, 5, out);
     CHECK(corner(out, c.rows, c.cols, 0) <= 5.0001, "max_gain 5 caps the red corners");
-    shading_compose(&c, c.lum_d[0], c.col_k[1], 100, 100, 5, out);
+    shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 100, 100, 5, out);
     {
         int i; double mx = 0;
         for (i = 0; i < c.rows * c.cols * 4; ++i) if (out[i] > mx) mx = out[i];
         CHECK(fabs(mx - 1.0) < 1e-4, "balance 100: the largest gain is 1 (everything else darkened)");
     }
-    shading_compose(&c, c.lum_d[0], c.col_k[1], 50, 0, 5, out);
+    shading_compose(&c, c.lum_d[0], c.col_k[1], 0, 50, 0, 5, out);
     {
         int i, flat = 1;
         for (i = 0; i < c.rows * c.cols * 4; ++i) if (fabs(out[i] - 1.0) > 1e-6) flat = 0;

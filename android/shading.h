@@ -20,6 +20,8 @@
  *   "grid": {"rows": R, "cols": C}       edge-anchored, raw sensor coordinates
  *   "luminance": [{"hal_diopters": D, "gain": [R*C]}, ...]   green, centre ~1
  *   "colour":    [{"cct": K, "r": [R*C], "g": [R*C], "b": [R*C]}, ...]
+ * A colour entry with "sun": 1 is kept apart: the light of the sun, told by its
+ * brightness as well (sunlight.h), blended over the others.
  * hal_diopters is the HAL's own LENS_FOCUS_DISTANCE value (the lens
  * position), NOT a real distance: it needs no focus calibration and is the
  * same for every phone of the model.
@@ -54,6 +56,8 @@ typedef struct {
     int ncol;
     double col_k[SHADING_MAX_POINTS];        /* sorted ascending              */
     float *col_r[SHADING_MAX_POINTS], *col_g[SHADING_MAX_POINTS], *col_b[SHADING_MAX_POINTS];
+    double sun_k;                            /* the "sun" entry's temperature, 0: none */
+    float *sun_r, *sun_g, *sun_b;
 } shading_cal_t;
 
 static void shading_free(shading_cal_t *c)
@@ -61,6 +65,7 @@ static void shading_free(shading_cal_t *c)
     int i;
     for (i = 0; i < c->nlum; ++i) free(c->lum[i]);
     for (i = 0; i < c->ncol; ++i) { free(c->col_r[i]); free(c->col_g[i]); free(c->col_b[i]); }
+    free(c->sun_r); free(c->sun_g); free(c->sun_b);
     memset(c, 0, sizeof *c);
 }
 
@@ -167,6 +172,13 @@ static int shading_parse(const char *text, shading_cal_t *c, char *err, size_t e
         if (!c->col_r[c->ncol - 1] || !c->col_g[c->ncol - 1] || !c->col_b[c->ncol - 1]) SH_FAIL("no memory");
         if (sh_floats(o, oend, "r", c->col_r[c->ncol - 1], n) || sh_floats(o, oend, "g", c->col_g[c->ncol - 1], n) ||
             sh_floats(o, oend, "b", c->col_b[c->ncol - 1], n)) SH_FAIL("a colour grid is not rows x cols");
+        if (sh_number(o, oend, "sun", &v) == 0 && v > 0) {      /* taken out of the lights matched by temperature */
+            if (c->sun_r) SH_FAIL("two sun entries");
+            --c->ncol;
+            c->sun_k = c->col_k[c->ncol];
+            c->sun_r = c->col_r[c->ncol]; c->sun_g = c->col_g[c->ncol]; c->sun_b = c->col_b[c->ncol];
+            c->col_r[c->ncol] = c->col_g[c->ncol] = c->col_b[c->ncol] = NULL;
+        }
     }
     if (c->nlum < 1 || c->ncol < 1) SH_FAIL("needs at least one lens position and one light");
     /* sort both by their key (insertion sort: a few entries) */
@@ -205,13 +217,16 @@ static void sh_bracket(const double *keys, int n, double x, int *lo, int *hi, do
 }
 
 /* A photo's gain map: rows x cols points, 4 gains each [R, Ge, Go, B] (both
- * greens alike), for lens position hal_d and colour temperature cct_k, with
+ * greens alike), for lens position hal_d, colour temperature cct_k and the sun's
+ * share in the light (sun_share, 0..1; nothing without a "sun" entry), with
  * the user's dosing (balance and strength 0..100, max_gain >= 1). */
-static void shading_compose(const shading_cal_t *c, double hal_d, double cct_k,
+static void shading_compose(const shading_cal_t *c, double hal_d, double cct_k, double sun,
                             double balance, double strength, double max_gain, float *out)
 {
     int n = c->rows * c->cols, i, lo, hi, clo, chi;
     double w, cw, gmax = 1.0, pivot, st;
+    if (!c->sun_r || !(sun > 0)) sun = 0;
+    if (sun > 1) sun = 1;
     sh_bracket(c->lum_d, c->nlum, hal_d, &lo, &hi, &w);
     {   /* colour: interpolated in mireds (1/K); keys ascending in K are
            descending in mireds, so bracket on K and weigh by mireds */
@@ -227,7 +242,11 @@ static void shading_compose(const shading_cal_t *c, double hal_d, double cct_k,
         double r = c->col_r[clo][i] * (1 - cw) + c->col_r[chi][i] * cw;
         double g = c->col_g[clo][i] * (1 - cw) + c->col_g[chi][i] * cw;
         double b = c->col_b[clo][i] * (1 - cw) + c->col_b[chi][i] * cw;
-        double gr = l * r, gg = l * g, gb = l * b;
+        double gr, gg, gb;
+        if (sun > 0) {
+            r += sun * (c->sun_r[i] - r); g += sun * (c->sun_g[i] - g); b += sun * (c->sun_b[i] - b);
+        }
+        gr = l * r; gg = l * g; gb = l * b;
         gr = gr < 1 ? 1 : gr > max_gain ? max_gain : gr;
         gg = gg < 1 ? 1 : gg > max_gain ? max_gain : gg;
         gb = gb < 1 ? 1 : gb > max_gain ? max_gain : gb;

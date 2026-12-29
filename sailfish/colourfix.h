@@ -28,6 +28,9 @@
  *              The JP2's comes with daylight and filament bulbs but not with
  *              LED lamps, where removing it made the centre green
  *              (docs/LENS-SHADING.md, "The light"); see colourfix_light;
+ *   sun=       the strength in the sun, 0..100, in place of the two above
+ *              (../android/sunlight.h: a bright scene of the sun's temperature;
+ *              in proportion in between). Default: none, as in any light;
  *   warmth=    the whole picture's red/blue ratio changed by -50..50 %
  *              (default 0): +W multiplies it by 1 + W/100, -W divides
  *              it by the same, so -30 undoes +30 (red and blue each take
@@ -96,7 +99,9 @@ typedef struct {
     int strength;                  /* 0..100                                       */
     int dark;                      /* 100..500: the cast's strength in the dark tones, % */
     double light_lo, light_hi;     /* light=, K (0: whatever the light)            */
-    double light_less;             /* the part of the cast left in for the light, 0..1 (colourfix_light) */
+    int sun;                       /* sun=, 0..100 (-1: not given)                 */
+    double light_less;             /* the part of the strength taken off for the light, up to 1; < 0 when the
+                                    * sun asks for more than it (colourfix_light)  */
     float red_white;               /* the warmth's part of red_lut (the same everywhere) */
     int warmth;                    /* -50..50                                      */
     int tint;                      /* -50..50 (+ magenta)                          */
@@ -116,12 +121,13 @@ typedef struct {
  * anything. 0, or -1 with the reason in err (cf then off). */
 int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn);
 
-/* The part of the cast to remove under a light of k kelvins (light=), 0..1;
- * 1 without light=, or when the light is unknown (k <= 0). */
-double colourfix_share(const colourfix_t *cf, double k);
+/* The part of the strength to use under a light of k kelvins with the sun's
+ * share in it (0..1): light= alone gives 0..1, 1 without it or when the light is
+ * unknown (k <= 0); in the sun, sun= over strength= (100 over 80: 1.25). */
+double colourfix_share(const colourfix_t *cf, double k, double sun);
 /* The same applied to cf, its tables made again: the red cast alone, neither the
  * white nor the vignetting. */
-void colourfix_light(colourfix_t *cf, double k);
+void colourfix_light(colourfix_t *cf, double k, double sun);
 
 /* The factors on R' and B' (gamma-encoded; the colour) and on all three
  * (kl, the vignetting) at a distance r2 = r^2 from the centre (r: 1 at the
@@ -159,7 +165,7 @@ double colourfix_poly(const colourfix_t *cf, double c[8]);
 double colourfix_poly_lum(const colourfix_t *cf, double c[8]);
 
 /* The description's own words again (for an event: no spaces inside a
- * value): "red=...", "strength=...", "dark=..." (over 100), "light=..." (when given), "warmth=...", "tint=...", "vig=...",
+ * value): "red=...", "strength=...", "dark=..." (over 100), "light=..." and "sun=..." (when given), "warmth=...", "tint=...", "vig=...",
  * "vignette=...", "pivot=..." (when vig= is given), "array=WxH" (when
  * given), separated by spaces. */
 void colourfix_words(const colourfix_t *cf, char *out, size_t n);

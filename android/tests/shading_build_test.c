@@ -111,6 +111,22 @@ int main(void)
         CHECK(fabs(lcorner(reloaded.lum[0], R, C) - lcorner(cal.lum[0], R, C)) < 0.01, "the luminance grid survives the round trip");
         free(text); shading_free(&reloaded); unlink("/tmp/cal.json");
     }
+    /* a "sun" entry, as the shipped JP2 file has: kept when a light is added */
+    {
+        FILE *f = fopen("android/data/lens-shading/shading_jolla-jp2601_cam0_4096x3072.json", "rb");
+        shading_cal_t jp2;
+        long n; char *text; int pass;
+        CHECK(f != NULL, "the shipped file opens");
+        for (pass = 0; f && pass < 2; ++pass) {
+            fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+            text = malloc((size_t)n + 1); if (fread(text, 1, (size_t)n, f) != (size_t)n) return 1; text[n] = 0; fclose(f); f = NULL;
+            CHECK(shading_parse(text, &jp2, err, sizeof err) == 0 && jp2.ncol == 2 && jp2.sun_r && fabs(jp2.sun_r[0] - 1.171) < 0.002,
+                  "%s: two lights and the sun (%s)", pass ? "written and read back" : "the shipped file", err);
+            if (!pass) { CHECK(shading_write_file("/tmp/cal2.json", &jp2, "Test", "Flat", "0") > 0, "written again"); f = fopen("/tmp/cal2.json", "rb"); }
+            free(text); shading_free(&jp2);
+        }
+        unlink("/tmp/cal2.json");
+    }
     /* add-a-light merge (the calibrate command's logic): a second light's
      * colour grids go into a copy of the calibration, keeping the luminance. */
     {

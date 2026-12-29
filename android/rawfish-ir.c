@@ -83,6 +83,7 @@
 IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "colortemp.h"           /* the white balance as a colour temperature */
 #include "yuvsize.h"             /* the YUV stream a photo is averaged down from */
+#include "sunlight.h"
 #include "shading.h"             /* the measured lens-shading calibration     */
 #include "lensdist.h"            /* the lens distortion model and its remap   */
 #include "shading_build.h"       /* building one from flat-field captures     */
@@ -627,6 +628,7 @@ static struct {
     int shade_have, shade_mode;
     double shade_last_d, shade_last_k;      /* the last photo's lens pos / light (preview) */
     int shade_last_measured;                /* the last DNG used the measured map */
+    double shade_last_sun;                  /* the last DNG's light: the sun's share (sunlight.h) */
     int light_k;                            /* the last RAW's light, K (light_cct; 0: unknown) */
     double shade_balance, shade_strength, shade_max_gain;
     float *shade_buf;                       /* the composed map of the photo in progress */
@@ -2763,6 +2765,25 @@ static void colour_temperature(const float gains[4], int *cct, double *duv)
     ct_estimate(g.ct_m1, g.ct_t1, g.ct_t2 > 0 ? g.ct_m2 : NULL, g.ct_t2, n, cct, duv);
 }
 
+/* The scene's brightness (scene_ev100) while the viewfinder's exposure is automatic,
+ * else NAN; smoothed, for the AE's searches. Its own lock, a leaf: read around a DNG's
+ * writing, where g.lock may be held or not. */
+static pthread_mutex_t g_scene_lock = PTHREAD_MUTEX_INITIALIZER;
+static double g_scene_ev = NAN;
+static void scene_ev_seen(double ev)
+{
+    pthread_mutex_lock(&g_scene_lock);
+    g_scene_ev = isnan(ev) || isnan(g_scene_ev) ? ev : g_scene_ev + 0.2 * (ev - g_scene_ev);
+    pthread_mutex_unlock(&g_scene_lock);
+}
+/* The sun's share in a light of k kelvins, 0..1 (sunlight.h). */
+static double sun_seen(double k)
+{
+    double ev;
+    pthread_mutex_lock(&g_scene_lock); ev = g_scene_ev; pthread_mutex_unlock(&g_scene_lock);
+    return sun_share(ev, k);
+}
+
 /* The light's colour temperature (K) as the automatic white of the viewfinder last
  * saw it, without the user's warmth and tint; with a white set by hand, that of the
  * white it starts from. 0: none seen yet. Under g.lock. The one number our JPG and
@@ -2847,6 +2868,22 @@ static void on_preview_result(void *ctx, ACameraCaptureSession *s,
     record_result_crop(res);                   /* for "fcrop" with this frame      */
     if (ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_SENSITIVITY, &e) == ACAMERA_OK && e.count)
         g.live_iso_v = e.data.i32[0];
+    /* How bright the scene is: only while the camera chooses the exposure. With
+     * one set by hand it says nothing of the scene, and nobody guesses the sun. */
+    if (ACameraMetadata_getConstEntry(res, ACAMERA_CONTROL_AE_MODE, &e) == ACAMERA_OK && e.count) {
+        double ev = NAN, comp = 0, n = 0;
+        if (e.data.u8[0] != ACAMERA_CONTROL_AE_MODE_OFF) {
+            if (ACameraMetadata_getConstEntry(res, ACAMERA_LENS_APERTURE, &e) == ACAMERA_OK && e.count) n = e.data.f[0];
+            else if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_LENS_INFO_AVAILABLE_APERTURES, &e) == ACAMERA_OK && e.count) n = e.data.f[0];
+            if (ACameraMetadata_getConstEntry(res, ACAMERA_CONTROL_AE_EXPOSURE_COMPENSATION, &e) == ACAMERA_OK && e.count) {
+                const int32_t steps = e.data.i32[0];
+                if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_CONTROL_AE_COMPENSATION_STEP, &e) == ACAMERA_OK && e.count && e.data.r[0].denominator)
+                    comp = (double)steps * e.data.r[0].numerator / e.data.r[0].denominator;
+            }
+            ev = scene_ev100(n, g.live_exp_ns / 1e9, g.live_iso_v, comp);
+        }
+        scene_ev_seen(ev);
+    }
     /* Remember the AWB's own gains and transform while it runs: manual white
      * balance (indraw_wb_manual) starts from them, so a temperature/tint
      * setting is a controlled shift from the HAL's neutral, not a guess. */
@@ -2944,16 +2981,16 @@ static void on_preview_result(void *ctx, ACameraCaptureSession *s,
              * the calibration are the session's */
             float focus_real = -1.0f;
             int cct = 0, light;
-            double duv = 0;
+            double duv = 0, sun;
             int have_gains = ACameraMetadata_getConstEntry(res, ACAMERA_COLOR_CORRECTION_GAINS, &e) == ACAMERA_OK && e.count == 4;
             pthread_mutex_lock(&g.lock);
             if (focus >= 0.0f) focus_real = focus_untranslate(focus);
             if (have_gains) colour_temperature(e.data.f, &cct, &duv);
-            light = light_seen();
+            light = light_seen(); sun = sun_seen(light);
             pthread_mutex_unlock(&g.lock);
             snprintf(line, sizeof line,
-                     "ae iso=%lld exp_ns=%lld ae_mode=%d ae_state=%d af_state=%d ev=%d focus=%.3f focus_real=%.3f cct=%d duv=%.4f light=%d\n",
-                     iso, exp_ns, ae_mode, ae_state, af_state, ev, focus, focus_real, cct, duv, light);
+                     "ae iso=%lld exp_ns=%lld ae_mode=%d ae_state=%d af_state=%d ev=%d focus=%.3f focus_real=%.3f cct=%d duv=%.4f light=%d sun=%.2f\n",
+                     iso, exp_ns, ae_mode, ae_state, af_state, ev, focus, focus_real, cct, duv, light, sun);
         }
         if (g.state_events) emit_event(line);     /* off in run mode: too noisy (read
                                                    * without out_lock: a flag set once
@@ -3121,7 +3158,7 @@ static float *dng_full_shading(const dng_params_t *p, int *mr, int *mc)
     if (g.shade_last_measured && g.shade_have) {
         *mr = g.shade.rows; *mc = g.shade.cols;
         map = malloc(sizeof(float) * 4 * (size_t)(*mr * *mc));
-        if (map) shading_compose(&g.shade, g.shade_last_d, g.shade_last_k, 0, 100, g.shade_max_gain, map);
+        if (map) shading_compose(&g.shade, g.shade_last_d, g.shade_last_k, g.shade_last_sun, 0, 100, g.shade_max_gain, map);
     } else if (p->shading.have && p->shading.cols >= 2 && p->shading.rows >= 2) {
         *mr = p->shading.rows; *mc = p->shading.cols;
         map = malloc(sizeof(float) * 4 * (size_t)(*mr * *mc));
@@ -4082,6 +4119,7 @@ IR_API int indraw_open(const char *id, int jw, int jh, int pw, int ph, int rw, i
     g.wb_fixed = 0; g.wb_offset_on = 0; g.wb_shift = 0; g.wb_tint = 0; g.wbpick_pending = 0; g.wb_base_frozen = 0; g.ae_region_on = 0; g.ae_whole_on = 0;
     g.last_scan_wait_ms = -1; g.af_scan_wait_ms = 1000;   /* the app sends rawfish-ir.conf's value at each start */
     g.awb_auto_results = 0;
+    scene_ev_seen(NAN);
     g.awb_here = 0; g.awb_hold = 0; g.photo_dim = 1; g.photo_white_ok = 0;
     g.vw_n = 0;
     g.af_tapped = 0; g.af_zoom_on = 0; g.scene_mode = 0;   /* a new session starts with no scene */
@@ -5681,17 +5719,18 @@ static void dng_params_from(dng_params_t *p, const ACameraMetadata *res,
         if (g.shade_mode == 1 && g.shade_have && g.shade_buf) {
             double hal_d = 0;
             const int cct = g.light_k > 0 ? g.light_k : 5500;   /* unknown: daylight */
+            const double sun = sun_seen(g.light_k);
             /* the lens position: the HAL's own value (no focus calibration) */
             if (ACameraMetadata_getConstEntry(res, ACAMERA_LENS_FOCUS_DISTANCE, &e) == ACAMERA_OK && e.count)
                 hal_d = e.data.f[0];
-            shading_compose(&g.shade, hal_d, cct, g.shade_balance, g.shade_strength,
+            shading_compose(&g.shade, hal_d, cct, sun, g.shade_balance, g.shade_strength,
                              g.shade_max_gain, g.shade_buf);
             p->shading.have = 1;
             p->shading.cols = g.shade.cols;
             p->shading.rows = g.shade.rows;
             p->shading.cfa = p->cfa;
             p->shading.gains = g.shade_buf;
-            g.shade_last_d = hal_d; g.shade_last_k = cct;  /* for the preview, undosed */
+            g.shade_last_d = hal_d; g.shade_last_k = cct; g.shade_last_sun = sun;  /* for the preview, undosed */
             g.shade_last_measured = 1;
             return;
         }
@@ -9957,11 +9996,12 @@ IR_API int indraw_yuv(int focus_mode, float focus_diopters, int64_t exposure_ns,
 {
     long vf[3][64];
     int rc, light;
+    double sun;
     photo_white_vf(vf);
-    pthread_mutex_lock(&g.lock); light = light_seen(); pthread_mutex_unlock(&g.lock);   /* before the photo's own white */
+    pthread_mutex_lock(&g.lock); light = light_seen(); sun = sun_seen(light); pthread_mutex_unlock(&g.lock);   /* before the photo's own white */
     photo_white_arm(&g.yuv_request, 1, exposure_ns <= 0);
     rc = indraw_yuv_impl(focus_mode, focus_diopters, exposure_ns, iso, timeout_ms, f, out, out_size);
-    if (rc == IR_OK) f->light_k = light;
+    if (rc == IR_OK) { f->light_k = light; f->sun = (float)sun; }
     if (rc == IR_OK) photo_white_check((const long (*)[64])vf, f, 1, out, out_size);
     photo_white_disarm(&g.yuv_request, 1);
     focus_thaw();
@@ -10222,14 +10262,15 @@ IR_API int indraw_yuv_burst(int n, const float *ev, int64_t exposure_ns, int iso
 {
     long vf[3][64];
     int rc, light, i;
+    double sun;
     burst_focus_wait();                          /* the lens at its distance, a search over (0553) */
     focus_freeze();
     lens_note("before");
     photo_white_vf(vf);
-    pthread_mutex_lock(&g.lock); light = light_seen(); pthread_mutex_unlock(&g.lock);
+    pthread_mutex_lock(&g.lock); light = light_seen(); sun = sun_seen(light); pthread_mutex_unlock(&g.lock);
     photo_white_arm(g.yuv_burst_req, n > 0 && n <= YUV_BURST_MAX ? n : 0, 0);
     rc = indraw_yuv_burst_impl(n, ev, exposure_ns, iso, timeout_ms, frames, timestamps, out, out_size);
-    if (rc == IR_OK) for (i = 0; i < n; ++i) frames[i].light_k = light;
+    if (rc == IR_OK) for (i = 0; i < n; ++i) { frames[i].light_k = light; frames[i].sun = (float)sun; }
     if (rc == IR_OK) photo_white_check((const long (*)[64])vf, frames, n, out, out_size);
     photo_white_disarm(g.yuv_burst_req, n > 0 && n <= YUV_BURST_MAX ? n : 0);
     /* the DNG asked for this burst (indraw_yuv_dng_next) is used once: cleared

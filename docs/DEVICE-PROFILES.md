@@ -361,7 +361,7 @@ cause can be looked for and a shipped profile written.
   +40 % as +88 % on the 26 mm (same scenes, 23 and 24 Dec 2026); the 18 mm
   was measured on the tint only; the front camera was not measured and has
   none.
-- `"jpg_colour_fix": "red=R1,R2,... strength=S dark=D light=A,B warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
+- `"jpg_colour_fix": "red=R1,R2,... strength=S dark=D light=A,B sun=N warmth=W tint=T vig=V1,V2,... vignette=G pivot=P array=WxH"`
   (0.3.11, patches 0617-0629): the colour shading and vignetting fix of
   our JPG on this camera, applied while `jpgColourFix=1` in
   `rawfish-ir.conf` (`[jpeg]`, the default; the CLI's
@@ -381,6 +381,10 @@ cause can be looked for and a shipped profile written.
     The light is what the automatic white sees, without the user's warmth and
     tint. Why: LED lamps do not give the JP2's red centre
     (`docs/LENS-SHADING.md`, "The light");
+  - `sun=` (patch 0801): the strength in a sunlit scene, 0..100, in place of
+    `strength=` and `light=`, in proportion to the sun's share
+    (`android/sunlight.h`: bright, and of the sun's temperature; none with an
+    exposure set by hand). Default: the sun as any light;
   - `warmth=`: the whole picture's red/blue ratio changed by -50..50 %
     (default 0): +W multiplies it by 1 + W/100, -W divides it by the
     same (-30 undoes +30); red and blue take its square root each;

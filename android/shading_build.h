@@ -364,14 +364,16 @@ static int shading_write_file(const char *path, const shading_cal_t *c,
         fprintf(f, "]}%s\n", k < c->nlum - 1 ? "," : "");
     }
     fprintf(f, " ],\n \"colour\":[\n");
-    for (k = 0; k < c->ncol; ++k) {
-        fprintf(f, "  {\"cct\":%.0f,\"r\":[", c->col_k[k]);
-        for (i = 0; i < n; ++i) fprintf(f, "%s%.4f", i ? "," : "", c->col_r[k][i]);
+    for (k = 0; k < c->ncol + (c->sun_r ? 1 : 0); ++k) {     /* the sun's last, kept as it was */
+        const int sun = k == c->ncol;
+        const float *r = sun ? c->sun_r : c->col_r[k], *gn = sun ? c->sun_g : c->col_g[k], *b = sun ? c->sun_b : c->col_b[k];
+        fprintf(f, "  {\"cct\":%.0f,%s\"r\":[", sun ? c->sun_k : c->col_k[k], sun ? "\"sun\":1," : "");
+        for (i = 0; i < n; ++i) fprintf(f, "%s%.4f", i ? "," : "", r[i]);
         fprintf(f, "],\"g\":[");
-        for (i = 0; i < n; ++i) fprintf(f, "%s%.4f", i ? "," : "", c->col_g[k][i]);
+        for (i = 0; i < n; ++i) fprintf(f, "%s%.4f", i ? "," : "", gn[i]);
         fprintf(f, "],\"b\":[");
-        for (i = 0; i < n; ++i) fprintf(f, "%s%.4f", i ? "," : "", c->col_b[k][i]);
-        fprintf(f, "]}%s\n", k < c->ncol - 1 ? "," : "");
+        for (i = 0; i < n; ++i) fprintf(f, "%s%.4f", i ? "," : "", b[i]);
+        fprintf(f, "]}%s\n", k < c->ncol - 1 + (c->sun_r ? 1 : 0) ? "," : "");
     }
     fprintf(f, " ]\n}\n");
     {

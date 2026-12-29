@@ -57,17 +57,27 @@ int main(void)
         const char *spec = "red=20,10,0 strength=80 light=3600,5000 warmth=10 vig=100,60";
         for (i = 0; i < sizeof bad / sizeof bad[0]; ++i) CHECK(colourfix_parse(bad[i], &l, err, sizeof err) != 0, "refused: %s", bad[i]);
         CHECK(colourfix_parse(spec, &full, err, sizeof err) == 0, "light read: %s", err);
-        CHECK(colourfix_share(&full, 0) == 1 && colourfix_share(&full, 3000) == 0 && colourfix_share(&full, 3600) == 0 &&
-              colourfix_share(&full, 5000) == 1 && colourfix_share(&full, 9000) == 1, "in full above, none below, in full when unknown");
-        CHECK(fabs(colourfix_share(&full, 2.0 / (1.0 / 3600 + 1.0 / 5000)) - 0.5) < 1e-9, "half way in mireds");
-        l = full; colourfix_light(&l, 3500);
+        CHECK(colourfix_share(&full, 0, 0) == 1 && colourfix_share(&full, 3000, 1) == 0 && colourfix_share(&full, 3600, 0) == 0 &&
+              colourfix_share(&full, 5000, 0) == 1 && colourfix_share(&full, 9000, 1) == 1, "in full above, none below, in full when unknown");
+        CHECK(fabs(colourfix_share(&full, 2.0 / (1.0 / 3600 + 1.0 / 5000), 0) - 0.5) < 1e-9, "half way in mireds");
+        l = full; colourfix_light(&l, 3500, 0);
         CHECK(fabsf(l.red_lut[0] - l.red_white) < 1e-6f && l.blue == full.blue && l.lum_lut[200] == full.lum_lut[200], "an LED: no red fix, the rest unchanged");
-        colourfix_light(&l, 5500);
+        colourfix_light(&l, 5500, 0);
         CHECK(l.red_lut[0] == full.red_lut[0] && l.red_lut[100] == full.red_lut[100], "daylight again: the whole fix again");
         colourfix_words(&full, words, sizeof words);
         CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.light_lo == 3600 && back.light_hi == 5000, "light read back: %s", words);
         colourfix_parse("red=20,0", &l, err, sizeof err);
-        CHECK(colourfix_share(&l, 3000) == 1, "without light=: whatever the light");
+        CHECK(colourfix_share(&l, 3000, 0) == 1, "without light=: whatever the light");
+        /* sun=: a strength of its own, in proportion to the sun's share */
+        CHECK(colourfix_parse("red=20,20 strength=80 light=3600,5000 sun=100", &full, err, sizeof err) == 0 && full.sun == 100, "sun read: %s", err);
+        CHECK(fabs(colourfix_share(&full, 4600, 1) - 1.25) < 1e-9, "the sun: 100 instead of 80");
+        CHECK(fabs(colourfix_share(&full, 5000, 0.5) - 1.125) < 1e-9, "half the sun: half way");
+        l = full; colourfix_light(&l, 4600, 1);
+        colourfix_parse("red=20,20 strength=100", &back, err, sizeof err);
+        CHECK(fabsf(l.red_lut[0] - back.red_lut[0]) < 1e-6f, "the tables of strength 100");
+        colourfix_words(&full, words, sizeof words);
+        CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.sun == 100, "sun read back: %s", words);
+        CHECK(colourfix_parse("sun=101", &back, err, sizeof err) != 0, "sun out of range refused");
     }
     CHECK(colourfix_parse("", &cf, err, sizeof err) == 0 && !cf.on, "empty: nothing to do");
     CHECK(colourfix_parse("red=10,0 strength=0", &cf, err, sizeof err) == 0 && !cf.on, "strength 0: nothing to do");

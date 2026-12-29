@@ -60,17 +60,28 @@ lamp most rooms have. **Under a filament or halogen bulb the centre stays about
 10 % too red**; a calibration of your own under that bulb corrects it, at the LEDs'
 expense.
 
+**The sun** (patch 0801). It reads as a cool LED does and needs twice its red, but it
+is brighter: EV100 11.5 to 13, against 10 for that lamp held against the plate and 6
+to 9 for the other lights above. A scene both bright (nothing at EV 10.5, in full from
+12) and of the sun's temperature (4300 to 4800 K, nothing under 4000 or from 5000 on)
+is taken for sunlit (`android/sunlight.h`), and the map's `"sun"` entry blended in, in
+proportion. What it leaves on the two plates it was measured on: under 0.5 %; on two
+others of the same day, 2 % at most (4 and 3 % before). Six sunlit scenes of 27 Dec read 4590 to 4800 K at EV 11.2 to
+13.1; no RAW of one was there to check the result on. The brightness is the
+viewfinder's while its exposure is automatic; with one set by hand it is unknown and
+the sun's entry is not used.
+
 **Our ordinary JPG** starts from the camera's own correction, which leaves another
 rest: on the same twelve photos (`jpgColourFix=0`), a centre 10 to 13 % too red in
 daylight and 17 % under the filament bulb, but none under the two LEDs, whose edges
 are 5 to 9 % too red instead. The fix (`jpg_colour_fix`, below) removed the same red
 everywhere, hence a green centre under an LED. Since patch 0799 it goes by the
 light (`light=3600,5000`). Its edges over its centre (R/G, the most over the picture),
-computed with `colourfix.c` on the same photos:
+computed with `colourfix.c` on the same photos (the sun with `sun=100`, patch 0801):
 
 | light | not corrected | until patch 0799 | since |
 |---|---|---|---|
-| sun | -14 % | -6 % | -8 % |
+| sun | -14 % | -6 % | -5 % on one photo, +4 % on the other (-8 % without `sun=`) |
 | shade | -11 % | +2 % | +2 % |
 | daylight behind a window | -12 % | 2 % | 2 % |
 | warm LED | +6 % | +16 % | +5 % |
@@ -96,7 +107,9 @@ daylight series above and an LED one); the user's file wins. Contents (see `andr
 - `colour`: per light, keyed by its colour temperature as the engine
   estimates it from the HAL's neutral, the user's own warmth and tint left out
   (patch 0797), the factors for R, G and B relative
-  to the daylight luminance at infinity.
+  to the daylight luminance at infinity. An entry with `"sun": 1` (at most one) is
+  not matched by temperature alone but used in sunlit scenes ("The light", above);
+  the shipped JP2 file has one, the assistant writes none.
 
 For each DNG the engine reads the photo's lens value and the HAL's neutral
 (its colour temperature), interpolates the luminance linearly in lens value

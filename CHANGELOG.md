@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **In the sun** (patch 0801): less red left in the centre of ordinary JPGs, HDR photos and DNGs (Jolla Phone 2,
+  26 mm). The sun has the colour temperature of a cool LED but needs twice the correction; it is now told by its
+  brightness (`android/sunlight.h`, `docs/LENS-SHADING.md`). Not with an exposure set by hand. In a DNG it is
+  the gain map that changes, not the pixels, as before.
 - **Ordinary JPG** (patch 0799): less of a green centre under LED lamps (Jolla Phone 2, 26 mm). The red centre
   it is corrected for comes with daylight, not with LEDs: the correction now follows the light, none under
   3600 K, in full from 5000 K, in the photo and in the viewfinder (`light=` in `jpg_colour_fix`,

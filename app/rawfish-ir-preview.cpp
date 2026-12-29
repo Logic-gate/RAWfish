@@ -1483,11 +1483,11 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         memset(&cf, 0, sizeof cf);
         if (f.value("state") == "on") {
             QByteArray spec;
-            for (const char *k : { "red", "strength", "dark", "light", "warmth", "tint", "effect", "vig", "vignette", "pivot", "array" })
+            for (const char *k : { "red", "strength", "dark", "light", "sun", "warmth", "tint", "effect", "vig", "vignette", "pivot", "array" })
                 if (f.contains(k)) spec += QByteArray(k) + '=' + f.value(k) + ' ';
             char err[160];
             const int bad = colourfix_parse(spec.constData(), &cf, err, sizeof err);
-            if (!bad) colourfix_light(&cf, m_lightK);
+            if (!bad) colourfix_light(&cf, m_lightK, m_sun);
             if (bad || colourfix_poly(&cf, m_cfixPoly) < 0.0
                 || colourfix_poly_lum(&cf, m_cfixLum) < 0.0)
                 memset(&cf, 0, sizeof cf);
@@ -1675,11 +1675,12 @@ void IndrawPreview::parseEvent(const QByteArray &line)
         m_wbCct = f.value("cct").toInt();
         m_wbDuv = f.value("duv").toDouble();
         m_liveExposureNs = f.value("exp_ns").toDouble();
-        /* The light the colour shading fix goes by (light=, colourfix.h), as our
+        m_sun = f.value("sun").toDouble();
+        /* The light the colour shading fix goes by (light=, sun=, colourfix.h), as our
          * JPG's: its red part made again when it changes by a visible amount. */
         m_lightK = f.value("light").toInt();
-        if (m_cfix.on && qAbs(colourfix_share(&m_cfix, m_lightK) - (1.0 - m_cfix.light_less)) >= 0.02) {
-            colourfix_light(&m_cfix, m_lightK);
+        if (m_cfix.on && qAbs(colourfix_share(&m_cfix, m_lightK, m_sun) - (1.0 - m_cfix.light_less)) >= 0.02) {
+            colourfix_light(&m_cfix, m_lightK, m_sun);
             colourfix_poly(&m_cfix, m_cfixPoly);
             update();
         }
