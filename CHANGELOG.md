@@ -15,6 +15,11 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **Gallery** (patch 0803): the app no longer freezes after each photo when its folder holds thousands of them
+  (12 s for a user who saved to `~/Pictures/Camera`). The folder is read in the background, by the names alone,
+  at the start and when the gallery opens; a new, deleted or renamed photo changes one line of the list
+  (`docs/UI-NOTES.md`). The same photos are shown, in the same order. The package no longer needs Qt's
+  folderlistmodel.
 - **In the sun** (patch 0801): less red left in the centre of ordinary JPGs, HDR photos and DNGs (Jolla Phone 2,
   26 mm). The sun has the colour temperature of a cool LED but needs twice the correction; it is now told by its
   brightness (`android/sunlight.h`, `docs/LENS-SHADING.md`). Not with an exposure set by hand. In a DNG it is

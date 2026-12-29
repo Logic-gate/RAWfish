@@ -74,10 +74,9 @@ Requires:       droidmedia
 # Sailfish.Silica (+ .private), Sailfish.Gallery
 Requires:       sailfishsilica-qt5
 Requires:       sailfish-components-gallery-qt5
-# QtQuick, QtQuick.Window (Screen.pixelDensity), Qt.labs.folderlistmodel
+# QtQuick, QtQuick.Window (Screen.pixelDensity)
 Requires:       qt5-qtdeclarative-import-qtquick2plugin
 Requires:       qt5-qtdeclarative-import-window2
-Requires:       qt5-qtdeclarative-import-folderlistmodel
 # QtSensors (the level)
 Requires:       qt5-qtdeclarative-import-sensors
 # Nemo.Policy (volume keys), Nemo.Configuration (Settings page),

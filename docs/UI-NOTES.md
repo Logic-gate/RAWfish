@@ -695,6 +695,32 @@ The scale comes from the screen's sides (the same in both orientations).
 The sides of a narrower viewfinder are black (they showed the window's
 white).
 
+## The gallery's list with thousands of captures (patch 0803)
+
+A user who saved to `~/Pictures/Camera`, Jolla Camera's folder, had the app frozen for
+12 s after each photo (Jolla Phone 2, 29 Dec 2026; setting the folder back cured it).
+Since the short names (0.3.11) our filter matched Jolla Camera's files too, and the
+list was made with three `FolderListModel`s: a new file made each of them read its
+folder again, with the details of every file, then the gallery went through all of them
+in QML, in the interface's thread. The same awaited anybody with that many photos of
+ours.
+
+`app/capturelist.cpp` replaces them, one list for the gallery and the cover:
+- the folders are read in another thread, the names alone (10000 on a PC: 4 ms, against
+  630 with the details): the date is in them;
+- a photo written, deleted or renamed is one row changed, from the engine's `written`
+  and `renamed` events (0.2 ms among 10000 on a PC), without reading the folder;
+- the folders are read at the start, when they change, when the gallery opens and when
+  the app comes back to it; only the differences go into the list;
+- a DNG's preview is looked for when its page is made, by its name.
+
+The photos of other apps with such names are still shown, as before. Tested with the real
+GalleryView.qml on stand-ins for Silica's components (10000 files); Silica's own PagedView
+with that many rows is to be seen on the phone.
+
+The two sections below on the folders and the rows describe the list as it was before;
+what the strip must do (the neighbour first, no animation) still holds.
+
 ## The gallery's folders at creation (ui 146)
 
 Since the gallery became the switcher's first item (ui 142), its Loader set

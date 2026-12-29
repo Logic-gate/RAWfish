@@ -193,7 +193,8 @@ mean -- centre-weighted, or the tap's spot --, clipping percentages, the
 pair the frame was exposed with when known (`iso=`, `exp_ns=`, else 0) and
 a 64-bin RGB histogram of the frame just sent, at most every 100 ms),
 `captured`, `written` (with the lens fix on, a camera JPEG's only once the
-CLI has corrected it), `lensfix state=... any= default=` (the lens fix,
+CLI has corrected it), `renamed from= to=` (a DNG, with its preview, given its
+JPG's name), `lensfix state=... any= default=` (the lens fix,
 `LENS-DISTORTION.md`), `stack_start n=` (a stack began), `progress`, `stack_done`,
 `hdr_start n= long=` and `hdr_captured frames= ms=` (the HDR photo's frames: their
 number, then all taken),

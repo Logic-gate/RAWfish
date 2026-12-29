@@ -1560,6 +1560,8 @@ void IndrawPreview::parseEvent(const QByteArray &line)
             convertDngPreview(path, f.value("orientation").toInt());
         emit fileWritten(kind, path);
         if (kind != QLatin1String("preview")) updateFreeSpace();
+    } else if (name == "renamed") {               /* a DNG, named as its JPG */
+        emit fileRenamed(QString::fromUtf8(f.value("from")), QString::fromUtf8(f.value("to")));
     } else if (name == "shotfailed") {
         /* the photo is lost: said on the screen, and the busy dots stop */
         QString why = QString::fromUtf8(f.value("why"));

@@ -482,6 +482,7 @@ signals:
     /* Emitted when the engine reports a file on disk (SF2M "written"):
      * kind = jpeg | dng | raw16 | stack, path = the file. */
     void fileWritten(const QString &kind, const QString &path);
+    void fileRenamed(const QString &from, const QString &to);
     /* A stack's progress: frame of n, elapsed ms (SF2M "progress"). */
     void stackStarted(int n);                  /* the engine began a stack of n frames */
     /* A white-balance pick's outcome: ok with the gains "R,Ge,Go,B", or the

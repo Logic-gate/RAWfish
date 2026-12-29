@@ -7,6 +7,7 @@
 #include <QtQuick>
 #include <sailfishapp.h>
 
+#include "capturelist.h"
 #include "rawfish-ir-preview.h"
 
 int main(int argc, char *argv[])
@@ -17,6 +18,7 @@ int main(int argc, char *argv[])
 
     /* Expose the C++ viewfinder to QML as IndrawPreview 1.0. */
     qmlRegisterType<IndrawPreview>("com.indraw", 1, 0, "IndrawPreview");
+    qmlRegisterType<CaptureList>("com.indraw", 1, 0, "CaptureList");
 
     /* A newly installed version starts from its own defaults: the earlier
      * files go to a backup folder first (nothing is deleted). */

@@ -25,7 +25,6 @@ import Sailfish.Silica 1.0
 import Nemo.Policy 1.0             // volume keys (Resource.ScaleButton)
 import Nemo.Configuration 1.0      // /apps/rawfish-ir/output: the system Settings page's values
 import Nemo.KeepAlive 1.2          // keep the screen on during a stacked exposure
-import Qt.labs.folderlistmodel 2.1 // the gallery: files of ~/Pictures/RAWfish-ir
 import QtFeedback 5.0              // vibrations of a set length: the release, a TYPE change (an idea of IvanV's ProCam)
 import com.indraw 1.0
 
@@ -89,26 +88,17 @@ ApplicationWindow {
         property bool extraLog: false               // Settings: a detailed log (checks in the reports)
     }
 
+    // The captures of the output folders, newest first: one list for the gallery
+    // and the cover (../capturelist.h). Its folders come from the camera page.
+    CaptureList { id: captureList }
+
     // Cover (the app's tile on the home screen): the newest capture, or the
     // name when there is none, and the running build.
     cover: Component {
         CoverBackground {
-            // The output folder as configured ([output] jpgDir): a viewfinder
-            // item only to read the settings, never started.
-            IndrawPreview { id: coverPaths; visible: false; Component.onCompleted: app.applyOutput(coverPaths) }
-            FolderListModel {
-                id: coverModel
-                folder: "file://" + coverPaths.jpgDir
-                /* JPEG captures, NAME_YYYYMMDD_HHMMSS[_mmm[-N]].jpg (DNG previews are in .previews/) */
-                nameFilters: [ "*_??????.jpg", "*_???.jpg", "*_???-*.jpg", "*_??????.jpeg", "*_???.jpeg" ]
-                showDirs: false
-                // QDir::Time sorts newest first (as the gallery): index 0 is
-                // the last photo. (sortReversed: true showed the first one.)
-                sortField: FolderListModel.Time
-            }
             Image {
                 anchors.fill: parent
-                source: coverModel.count > 0 ? coverModel.get(0, "fileURL") : ""
+                source: captureList.newestJpg      // the list's: the folder is not read for the cover
                 fillMode: Image.PreserveAspectCrop
                 autoTransform: true
                 sourceSize.width: 512
@@ -905,6 +895,14 @@ ApplicationWindow {
                 shutterModel = page.rawAvailable ? sh.concat(stackSteps.map(function(s) { return s * 1e9 })) : sh
             }
             Connections { target: viewfinder; onCapsChanged: page.rebuildModels() }
+            // The list of the captures: its folders, and each file as the engine writes it.
+            Binding { target: captureList; property: "jpgDir"; value: viewfinder.jpgDir }
+            Binding { target: captureList; property: "dngDir"; value: viewfinder.dngDir }
+            Connections {
+                target: viewfinder
+                onFileWritten: captureList.fileWritten(kind, path)
+                onFileRenamed: captureList.fileRenamed(from, to)
+            }
 
             // Labels. Shutter: "1/125", "0.5", "Σ 2" (stacked, longer than the
             // single-exposure ceiling). Any real value is formatted, so the
@@ -1363,6 +1361,11 @@ ApplicationWindow {
                     page.sendCameraWhite(camera)
                 }
             }
+            // Back on the gallery: captures may have been deleted or copied meanwhile.
+            Connections {
+                target: Qt.application
+                onActiveChanged: if (Qt.application.active && switcher.currentIndex === 0) captureList.refresh()
+            }
             // Settings changed while the app was away: sent again on return.
             Connections {
                 target: Qt.application
@@ -1579,7 +1582,10 @@ ApplicationWindow {
                              && !(galleryLoader.item && galleryLoader.item.positionLocked)
                 // Leaving the camera for the gallery: the gallery is put on the
                 // newest capture before it shows (Jolla's _positionViewAtBeginning).
-                onMovingChanged: if (moving && currentIndex === 1 && galleryLoader.item) galleryLoader.item.toNewest()
+                onMovingChanged: if (moving && currentIndex === 1) {
+                    if (galleryLoader.item) galleryLoader.item.toNewest()
+                    captureList.refresh()                // files copied or deleted elsewhere since
+                }
                 // The gallery reached once: its swipe handle is not shown any
                 // more (rawfish-ir.conf galleryHintSeen=0 brings it back).
                 onCurrentIndexChanged: if (currentIndex === 0 && !settingsMenu.galleryHintSeen) {
@@ -1600,7 +1606,7 @@ ApplicationWindow {
                             id: galleryLoader
                             anchors.fill: parent
                             asynchronous: true
-                            Component.onCompleted: setSource("GalleryView.qml", { viewfinder: viewfinder, cameraPage: page, editor: hdrTuner })
+                            Component.onCompleted: setSource("GalleryView.qml", { viewfinder: viewfinder, cameraPage: page, editor: hdrTuner, captures: captureList })
                         }
                     }
                     Item {

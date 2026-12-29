@@ -12,9 +12,9 @@
  * movement, as in Jolla Camera. "3 / 27" says where one is. The dismiss
  * button goes back to the camera too.
  *
- * The list follows the folders row by row (rebuild), so the strip stays on
+ * The list (CaptureList, C++) changes row by row, so the strip stays on
  * the capture shown. Deleting it shows the next older capture in its place,
- * at once (see rebuild: Silica animates programmatic moves of a RightToLeft
+ * at once (see goTo: Silica animates programmatic moves of a RightToLeft
  * PagedView the wrong way, so none is animated).
  *
  * What each capture is (YUV JPG, HDR DNG...) is written over it. "Develop" opens a DNG
@@ -28,7 +28,6 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Sailfish.Silica.private 1.0 as Private
 import Sailfish.Gallery 1.0
-import Qt.labs.folderlistmodel 2.1
 
 Item {
     id: gallery
@@ -43,52 +42,22 @@ Item {
     function toNewest() { slides.moveTo(0, PagedView.Immediate) }
     function toCamera() { if (cameraPage) cameraPage.returnToCaptureMode() }
 
-    // JPEGs and DNGs may live in two folders ([output] jpgDir / dngDir);
-    // their lists are merged, newest first, into `captures`.
-    FolderListModel {
-        id: jpgs
-        folder: gallery.folder
-        // NAME_YYYYMMDD_HHMMSS.EXT; _mmm (and -N) only when the name was taken
-        nameFilters: [ "*_??????.jpg", "*_???.jpg", "*_???-*.jpg", "*_??????.jpeg", "*_???.jpeg" ]
-        showDirs: false
-        sortField: FolderListModel.Time     // QDir::Time: newest first
-        onCountChanged: gallery.rebuild()
-    }
-    FolderListModel {
-        id: dngs
-        folder: gallery.dngFolder
-        nameFilters: [ "*_??????.dng", "*_???.dng", "*_???-*.dng" ]
-        showDirs: false
-        sortField: FolderListModel.Time
-        onCountChanged: gallery.rebuild()
-    }
-    // A DNG takes its JPG's name once that one is written (sailfish/dngpair.h), and its
-    // preview with it: the models' counts stay the same, they only say that their data
-    // changed. Without this the page kept the former name, with the preview of a file no
-    // longer there: black. (Connections and not a handler in the models: should
-    // this signal be missing in another Qt, the page still opens.)
-    Connections { target: dngs; ignoreUnknownSignals: true; onDataChanged: gallery.rebuild() }
-    Connections { target: previews; ignoreUnknownSignals: true; onDataChanged: ++gallery.previewsRead }
-    // merged: fileName, filePath, fileURL, isDng -- NEWEST FIRST (index 0,
-    // at the right end of the RightToLeft strip, next to the camera)
-    ListModel { id: captures }
-    // A file whose details are not read yet (the folder still loading) is
-    // skipped this time, not allowed to abort the whole list; the list is
-    // then brought up to date once more a moment later.
-    // The capture's time: the one in its name (NAME_YYYYMMDD_HHMMSS.EXT, to
-    // the second, or NAME_YYYYMMDD_HHMMSS_mmm.EXT, to the millisecond, when
-    // a shot in the same second came first: the plain name is the earlier
-    // one; no NAME: the date first), else the file's. A JPG developed again
-    // ("_dev", "_dev-2" at the end) comes just after its photo. Sorting by
-    // the file's time put a bracket out of order: its three JPEGs are
-    // written by another thread, and their times did not follow the shots
-    // (log of 14 Nov, 16:42:46).
-    function nameTime(n) {
-        var r = /(?:^|_)(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:_(\d{3})(?:-(\d+))?)?(_dev(?:-(\d+))?)?\.[A-Za-z]+$/.exec(n)
-        if (!r) return -1
-        // a counter (-N, the same millisecond taken) adds a fraction: kept in order
-        return new Date(+r[1], +r[2] - 1, +r[3], +r[4], +r[5], +r[6], r[7] ? +r[7] : 0).getTime()
-               + (r[8] ? +r[8] / 100 : 0) + (r[9] ? 0.001 * Math.min(9, r[10] ? +r[10] : 1) : 0)
+    // The captures, newest first (../capturelist.h): fileName, filePath, fileURL, isDng,
+    // preview. Index 0 at the right end of the RightToLeft strip, next to the camera.
+    // The camera page's: the folders are read at its start, and when the gallery opens.
+    property var captures
+    Binding { target: gallery.captures; property: "shown"; value: slides.currentIndex }
+    // goTo: the capture shown is gone (deleted) and its neighbour must show FIRST, so that
+    // the page shown is never the row removed; or a new one came while on the newest.
+    // Silica's PagedView, RightToLeft, animates any move it makes by itself the wrong way
+    // (the removal of its current page, or a change of currentIndex: the picture leaves to
+    // the left while the one from the left arrives), and offers no setting for it -- so
+    // the move is immediate (moveTo with PagedView.Immediate, as documented): the
+    // neighbour simply replaces the deleted capture.
+    Connections {
+        target: gallery.captures
+        onGoTo: slides.moveTo(row, PagedView.Immediate)
+        onChanged: if (gallery.toShow !== "") gallery.showFile(gallery.toShow)
     }
     // The files of one shot have the same date and time at the end of their names.
     // For a DNG shown: it, the JPG saved with it, and our ordinary JPG of the same shot, which
@@ -117,100 +86,20 @@ Item {
         if (s && s.dev) return k === "hdr" ? qsTr("JPG from HDR DNG") : qsTr("JPG from DNG")
         return k === "yuv" ? qsTr("YUV JPG") : k === "hdr" ? qsTr("HDR JPG") : qsTr("JPG")
     }
-    readonly property var files: filesOf(slides.currentIndex, captures.count)
+    readonly property var files: filesOf(slides.currentIndex, captures.revision)
     // The file saved by the editor, shown as soon as it is in the list.
     property string toShow: ""
     function showFile(path) {
         toShow = path
-        for (var i = 0; i < captures.count; ++i)
-            if (captures.get(i).filePath === path) { toShow = ""; slides.moveTo(i, PagedView.Immediate); return }
-    }
-    function entry(model, i, dng) {
-        var m = model.get(i, "fileModified"), n = model.get(i, "fileName")
-        if (!n || !m || typeof m.getTime !== "function") return null
-        var t = nameTime(n)
-        return { fileName: n, filePath: model.get(i, "filePath"), fileURL: String(model.get(i, "fileURL")),
-                 isDng: dng, t: t >= 0 ? t : m.getTime() }
-    }
-    Timer { id: retryRebuild; interval: 500; onTriggered: gallery.rebuild() }
-    // Brings `captures` up to date with the folders, ROW BY ROW, as Jolla
-    // Camera's own capture model does (it removes and inserts rows, never
-    // resets): a file gone is removed from the list, a new one inserted at its
-    // place. The strip is told exactly which row changed, so it stays on the
-    // capture shown; when that is the one deleted, step 0 shows the next
-    // older one first: sorting goes on from there.
-    // (Up to 0.20.25 the list was cleared and refilled: the strip started
-    // again at the newest capture and recreated every picture.) As in Jolla
-    // Camera, a new capture arriving while the newest is shown is shown.
-    function rebuild() {
-        var list = [], e, skipped = false, k, i
-        for (i = 0; i < jpgs.count; ++i) { if ((e = entry(jpgs, i, false))) list.push(e); else skipped = true }
-        for (i = 0; i < dngs.count; ++i) { if ((e = entry(dngs, i, true))) list.push(e); else skipped = true }
-        if (skipped) retryRebuild.restart()
-        // newest first; the files of one shot, of one time, by their names: always in the same order
-        list.sort(function(a, b) { return b.t - a.t || (a.filePath < b.filePath ? 1 : -1) })
-        var wanted = {}
-        for (k = 0; k < list.length; ++k) wanted[list[k].filePath] = true
-        var wasEmpty = captures.count === 0, atNewest = wasEmpty || slides.currentIndex === 0
-        var newest = wasEmpty ? "" : captures.get(0).filePath
-        // 0. The capture shown is gone (deleted): show its neighbour FIRST,
-        //    the next older one still there (or the newer one if it was the
-        //    oldest), so that the page shown is never the row removed below.
-        //    Silica's PagedView, RightToLeft, animates any move it makes by
-        //    itself the wrong way (the removal of its current page, or a
-        //    change of currentIndex: the picture leaves to the left while the
-        //    one from the left arrives), and offers no setting for it -- so
-        //    the move is immediate (moveTo with PagedView.Immediate, as
-        //    documented): the neighbour simply replaces the deleted capture.
-        var cur = slides.currentIndex
-        if (!wasEmpty && cur >= 0 && cur < captures.count && !wanted[captures.get(cur).filePath]) {
-            var to = -1
-            for (i = cur + 1; i < captures.count && to < 0; ++i) if (wanted[captures.get(i).filePath]) to = i
-            for (i = cur - 1; i >= 0 && to < 0; --i) if (wanted[captures.get(i).filePath]) to = i
-            if (to >= 0) slides.moveTo(to, PagedView.Immediate)
-        }
-        // 1. the rows whose file is gone (from the end: indexes stay valid)
-        for (i = captures.count - 1; i >= 0; --i)
-            if (!wanted[captures.get(i).filePath]) captures.remove(i)
-        // 2. walk both lists in order: the rows still missing are inserted
-        //    where they belong (both lists are newest first)
-        for (k = 0; k < list.length; ++k)
-            if (k >= captures.count || captures.get(k).filePath !== list[k].filePath) {
-                // a row further down for this file (its date changed): move it up
-                for (i = k + 1; i < captures.count; ++i)
-                    if (captures.get(i).filePath === list[k].filePath) { captures.remove(i); break }
-                captures.insert(k, list[k])
-            }
-        // 3. leftovers past the end (should not happen)
-        while (captures.count > list.length) captures.remove(captures.count - 1)
-        if (captures.count > 0 && (wasEmpty || (atNewest && captures.get(0).filePath !== newest)))
-            toNewest()                                           // first fill, or a new capture while on the newest
-        if (toShow !== "") showFile(toShow)
-    }
-    // The DNG previews live in the hidden ".previews" subfolder of the DNG
-    // folder (the system indexer skips it: they never appear as photos).
-    FolderListModel {
-        id: previews
-        folder: gallery.dngFolder + "/.previews"
-        nameFilters: [ "*_vf.jpg" ]
-        showDirs: false
-    }
-    // The folders are read one after the other: a DNG can be listed under its new name
-    // before its preview is. previewFor reads this, so the pages look again when it moves.
-    property int previewsRead: 0
-    function previewFor(name) {
-        var follow = previewsRead
-        var want = name.substr(0, name.length - 4) + "_vf.jpg"
-        for (var i = 0; i < previews.count; ++i)
-            if (previews.get(i, "fileName") === want) return previews.get(i, "fileURL")
-        return ""
+        var i = captures.indexOf(path)
+        if (i >= 0) { toShow = ""; slides.moveTo(i, PagedView.Immediate) }
     }
 
     // The strip: Silica's PagedView, right to left, no wrap (Jolla Camera's).
     PagedView {
         id: slides
         anchors.fill: parent
-        model: captures
+        model: gallery.captures
         clip: true
         direction: PagedView.RightToLeft
         wrapMode: PagedView.NoWrap
@@ -220,7 +109,7 @@ Item {
             readonly property bool zoomed: viewer.zoomed
             readonly property string name: model.fileName
             readonly property bool isDng: model.isDng
-            readonly property string shown: isDng ? gallery.previewFor(name) : model.fileURL
+            readonly property string shown: isDng ? model.preview : model.fileURL
             readonly property string path: model.filePath
             readonly property Item banner: dngBanner
             // Pinch zooms (the viewer's own); the overlay hides while zoomed,
@@ -407,6 +296,7 @@ Item {
             var path = item.path, isDng = item.isDng
             remorseAction(qsTr("Deleting"), function() {
                 viewfinder.deleteFile(path)
+                captures.fileGone(path)             // its row alone, the folder is not read
                 if (isDng) {                        /* and its preview, in .previews/ */
                     var i = path.lastIndexOf("/")
                     viewfinder.deleteFile(path.substr(0, i) + "/.previews/" + path.substr(i + 1, path.length - i - 5) + "_vf.jpg")

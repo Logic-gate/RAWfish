@@ -497,6 +497,23 @@ gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-c
     || { echo "app/conftable.h: the host test does not build"; exit 1; }
 /tmp/indraw-conftable-test || { echo "app/conftable.h: the table is not coherent (see above)"; exit 1; }
 
+# The gallery's list of captures (app/capturelist.cpp), 10000 of them included: Qt code,
+# tested where Qt 5's headers and moc are installed.
+moc5=$(ls /usr/lib/qt5/bin/moc 2>/dev/null || command -v moc-qt5 || true)
+if [ -n "$moc5" ] && pkg-config --exists Qt5Core Qt5Test 2>/dev/null; then
+    cldir=$(mktemp -d)
+    "$moc5" "$root/app/capturelist.h" -o "$cldir/moc_capturelist.cpp"
+    "$moc5" "$root/app/capturelist.cpp" -o "$cldir/capturelist.moc"
+    # shellcheck disable=SC2046
+    g++ -std=c++11 -Wall -Wextra -Werror -fPIC -g -fsanitize=address,undefined -I "$cldir" -I "$root/app" $(pkg-config --cflags Qt5Core Qt5Test) \
+        -o "$cldir/test" "$root/app/tests/capturelist_test.cpp" "$root/app/capturelist.cpp" "$cldir/moc_capturelist.cpp" $(pkg-config --libs Qt5Core Qt5Test) \
+        || { echo "app/capturelist.cpp: the host test does not build"; exit 1; }
+    "$cldir/test" || exit 1
+    rm -rf "$cldir"
+else
+    echo "app/capturelist.cpp: Qt 5 (Core, Test, moc) not installed, not tested"
+fi
+
 # Every key the interface reads or writes by name is in the table (it then
 # has a section); a key not there would be dropped from the file at the
 # next start. (The cameras' keys are named "camera_N/..." by the menu.)

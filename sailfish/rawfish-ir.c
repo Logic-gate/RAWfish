@@ -262,6 +262,18 @@ static void emit(const char *json)
     log_reply(json);                            /* to the log, as its command's class says */
 }
 
+/* Tells the interface that a file is on the disk ("written", as the engine does for
+ * its own) or has another name ("renamed"): its gallery changes that row alone and
+ * does not read the folder again (app/capturelist.h). */
+static void file_event(void *bridge, const char *from, const char *path)
+{
+    indraw_emit_fn em = (indraw_emit_fn)a_dlsym(bridge, "indraw_emit");
+    char ev[2500];
+    const int k = from ? snprintf(ev, sizeof ev, "renamed from=%s to=%s\n", from, path)
+                       : snprintf(ev, sizeof ev, "written kind=jpeg path=%s\n", path);
+    if (em && k > 0 && k < (int)sizeof ev) em(ev);
+}
+
 /* A photo the interface asked for failed: "shotfailed full=0|1 why=WORDS"
  * to the interface, so that it says so on the screen (a photo silently not
  * saved, a full memory card above all, was seen only in the log). full=1
@@ -3587,6 +3599,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
                 px.description = pdesc;
                 px.orientation = po == 90 ? 6 : po == 180 ? 3 : po == 270 ? 8 : 1;
                 if ((perr = exif_write_jpeg(other, pjpg, plen, &px))) log_line("# rolapoid: the photo without it not saved: ", perr > 0 ? strerror(perr) : "write failed");
+                else file_event(bridge, NULL, other);
             }
             free(pjpg);
         }
@@ -3600,7 +3613,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
             if (de) log_line("# dng: its description could not be written: ", de > 0 ? strerror(de) : "no place for it in the file");
             if (dng_pair_name(dngfile, file, to, sizeof to) == 0 && strcmp(to, dngfile)) {
                 if ((de = dng_rename(dngfile, to, 1500))) log_line("# dng: not named as its JPG: ", strerror(de));
-                else { snprintf(dngfile, sizeof dngfile, "%s", to); log_line("# dng: named as its JPG: ", dngfile); }
+                else { file_event(bridge, dngfile, to); snprintf(dngfile, sizeof dngfile, "%s", to); log_line("# dng: named as its JPG: ", dngfile); }
             }
         }
     }
@@ -3666,11 +3679,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
     }
     emit(out);
     if (dev) hdr_look_saved(cap, file);
-    {   /* the interface's gallery: the file is on disk (as the engine says for its own JPEGs) */
-        indraw_emit_fn em = (indraw_emit_fn)a_dlsym(bridge, "indraw_emit");
-        char ev[1300];
-        if (em && snprintf(ev, sizeof ev, "written kind=jpeg path=%s\n", file) < (int)sizeof ev) em(ev);
-    }
+    file_event(bridge, NULL, file);
     if (hdr_failed) { emit(hs->rep); return 1; }  /* the ordinary JPG is saved, the HDR photo is lost: said */
     return 0;
 }
