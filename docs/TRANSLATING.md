@@ -22,7 +22,7 @@ Configuration for the app, Platform Configuration for the Settings page).
 
 ## The languages
 
-English (the source) and 39 translations, for the languages of Sailfish OS 5.2:
+English (the source) and 40 translations, for the languages of Sailfish OS 5.2:
 
 - Europe: `bg` Bulgarian, `ca` Catalan, `cs` Czech, `da` Danish, `de` German,
   `el` Greek, `es` Spanish, `et` Estonian, `fi` Finnish, `fr` French, `hu`
@@ -33,10 +33,12 @@ English (the source) and 39 translations, for the languages of Sailfish OS 5.2:
 - Asia and America: `bn` Bengali, `gu` Gujarati, `hi` Hindi, `ja` Japanese,
   `kn` Kannada, `ml` Malayalam, `mr` Marathi, `pa` Punjabi, `pt_BR`
   Portuguese (Brazil), `ta` Tamil, `te` Telugu, `vi` Vietnamese, `zh_CN`
-  Chinese (simplified).
+  Chinese (simplified), `zh_TW` Chinese (traditional, Taiwan).
 
 A regional variant without a file of its own (Flemish, Latin American Spanish)
-shows its language's. Traditional Chinese is not translated: it shows English.
+shows its language's. Hong Kong (`zh_HK`) shows Taiwan's text: its two files are
+symbolic links to those of `zh_TW`, to be replaced by files of their own if someone
+writes them.
 
 All but French were written by an AI and not read by a native speaker: they
 are checked for completeness, not for style. Corrections are welcome, Tatar

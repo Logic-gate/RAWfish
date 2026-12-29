@@ -14,7 +14,9 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — HDR and Develop, each camera's white, the Rolapoid, 39 languages (patches 0636–0807)
+## 0.3.13 (beta) — HDR and Develop, each camera's white, the Rolapoid, 40 translations (patches 0636–0809)
+- **Traditional Chinese** (patch 0809), for Taiwan and Hong Kong, which showed English: every language of Sailfish OS 5.2
+  now has its text. Written by an AI from the simplified Chinese, with Taiwan's words; corrections are welcome.
 - A review of everything since 0.3.12 (patch 0807). Phones that cannot take the ordinary JPG with the HDR photo
   (the XA2): TYPE says HDR, and no longer HDR + JPG. Develop: closed without a Save, it no longer moves the gallery
   to a photo taken just before it was opened. The user guide, the engine's reference and rawfish-ir.conf.readme
@@ -56,7 +58,7 @@ repository). Newest first.
   alignment; it now follows the hand, as the parts with detail tell it. Patch 0783 had made this fault show.
   Fewer coloured specks along the edges too: a frame is taken or left for the four colours together.
 - **39 languages** (patch 0787), the app, its Settings page and its launcher comment: those of Sailfish OS 5.2.
-  Traditional Chinese shows English. English stays the default. Written by an AI, French apart: native readers'
+  English stays the default. Written by an AI, French apart: native readers'
   corrections are welcome (docs/TRANSLATING.md).
 - HDR (patch 0783): cleaner deep shadows, no longer too dark: on two scenes of the JP2, 30 to 40 % less
   noise there. The camera says its sensor has no read noise, so the merge took that noise for movement

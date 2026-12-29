@@ -44,6 +44,8 @@ Comment[tt]=RAWfish-ir: кулдан көйләнә торган RAW һәм JPEG
 Comment[uk]=RAWfish-ir: камера RAW і JPEG з ручними налаштуваннями
 Comment[vi]=RAWfish-ir: máy ảnh RAW và JPEG với điều khiển thủ công
 Comment[zh_CN]=RAWfish-ir：可手动控制的 RAW 和 JPEG 相机
+Comment[zh_HK]=RAWfish-ir：可手動控制的 RAW 和 JPEG 相機
+Comment[zh_TW]=RAWfish-ir：可手動控制的 RAW 和 JPEG 相機
 
 [X-Sailjail]
 OrganizationName=com.rawfish
