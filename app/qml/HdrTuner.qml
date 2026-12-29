@@ -15,7 +15,10 @@
  *
  * Six tabs: Global, for the whole photo, then the five zones, blacks to whites, by each
  * pixel's own brightness. The formulas are darktable's (android/devtone.h,
- * docs/DEVELOP.md). A dot marks the tabs where something was moved. A double tap on a
+ * docs/DEVELOP.md). A zone's Luminosity pushed far takes the next zones' along (push()),
+ * so that a black never gets lighter than a shadow; so does a photo opened with numbers
+ * further apart than that, or a Contrast raised (inOrder()). A dot marks the tabs where something
+ * was moved, pushed ones too. A double tap on a
  * slider takes it back to its starting value, that of [develop] (base), Reset all of
  * them; closed and opened again, the photo has the values it opened with once more. The slider last touched is
  * the one the volume keys move (step(), called by the page, which has the keys).
@@ -72,12 +75,26 @@ Rectangle {
         { name: qsTr("Saturation"), lo: -100, hi: 100 },
         { name: qsTr("Sharpness"), lo: -100, hi: 100 }
     ]
+    readonly property int light: 0                // Luminosity's place in zoneRows
+    readonly property int contrast: 1             // Contrast's in rows
+    // How far a zone's Luminosity may be over the next one's before it pushes it, in the
+    // sliders' points: blacks over shadows, shadows over mids, mids over highlights,
+    // highlights over whites, at the Contrast -100, -50, 0, 50, 100. From the engine's
+    // devt_room (android/devtone.h); android/tests/devtone_test.c has the same table,
+    // and scripts/check-host.sh compares them.
+    readonly property var zoneRoom: [[56, 48, 46, 79], [45, 38, 36, 64], [36, 29, 27, 49], [29, 22, 21, 32], [24, 18, 16, 22]]
     readonly property var tabRows: tab === 0 ? rows : zoneRows
     readonly property var tabs: [qsTr("Global"), qsTr("Blacks"), qsTr("Shadows"), qsTr("Mids"), qsTr("Highlights"), qsTr("Whites")]
     property int tab: 0
     property int picked: -1                       // the slider last touched in this tab: the volume keys' (-1: none)
-    onTabChanged: picked = -1
-    onOpenChanged: picked = -1
+    onTabChanged: { picked = -1; keysFrom = null }
+    onOpenChanged: { picked = -1; keysFrom = null }
+    onPickedChanged: keysFrom = null
+    // All the values as they were when the slider under the finger, or under the volume
+    // keys, began to move: what it pushes is counted from there, so that going back lets
+    // the neighbours come back too. null: none is moving.
+    property var dragFrom: null
+    property var keysFrom: null
     // The values: all of hdrlook's 38 numbers in one list, the whole photo's 8, then 6 a zone.
     function place(t, i) { return t === 0 ? i : rows.length + (t - 1) * zoneRows.length + i }
     function amount(i) { return values.length > 0 ? values[place(tab, i)] : 0 }
@@ -142,7 +159,7 @@ Rectangle {
         if (!ok && kept.values && ++kept.tries < 6) { again.restart(); return }
         if (!ok) { said = qsTr("Cannot open it: %1").arg(why); return }
         if (look.length === start.length) { var v = []; for (var i = 0; i < look.length; ++i) v.push(look[i]); start = v }
-        values = kept.values || start
+        values = kept.values || inOrder(start)     // (start stays as the photo has it: a dot marks what was moved)
         kept.values = null; kept.tries = 0
         paths = ["", "", kept.yuv || kept.jpg]; whole = [false, false, true]
         said = ""; ready = true; moved = true
@@ -196,21 +213,71 @@ Rectangle {
     // The volume keys: the slider last touched, by one step (0.1 EV for the exposure).
     function step(dir) {
         if (!ready || picked < 0) return
-        var r = tabRows[picked]
-        move(picked, Math.max(r.lo, Math.min(r.hi, amount(picked) + dir)))
+        var r = tabRows[picked], from = keysFrom || values
+        move(picked, Math.max(r.lo, Math.min(r.hi, amount(picked) + dir)), from)
+        keysFrom = from                           // (move() has just forgotten it)
     }
-    function move(i, v) {                         // i: the slider's place in the tab
+    // i: the slider's place in the tab; from: the values its pushes are counted from.
+    function move(i, v, from) {
         if (amount(i) === v || !ready) return
-        var o = values.slice()
+        var o = from.slice()
         o[place(tab, i)] = v
-        values = o
+        if (tab > 0 && i === light) push(o, tab)
+        else if (tab === 0 && i === contrast) o = inOrder(o)       // a higher one leaves the zones less room
+        values = o; keysFrom = null
         shown = 0; moved = true
         rest.restart()
         next()
     }
+    // The four rooms at the Contrast of the values o, between two lines of the table.
+    function rooms(o) {
+        var c = (o[contrast] + 100) / 50, k = Math.min(3, Math.floor(c))
+        return zoneRoom[k].map(function(a, i) { return Math.floor(a + (zoneRoom[k + 1][i] - a) * (c - k)) })
+    }
+    // The values v with their zones' Luminosity within those rooms; v itself when they are
+    // already. For numbers no finger has pushed: a photo saved before the sliders did it,
+    // rawfish-ir.conf's, a mean; and for a Contrast raised afterwards. Without it the engine would
+    // hold them back by itself (devt_hold), and the sliders say more than the picture has.
+    // As it does: of two neighbours too far apart, the one moved more gives way more.
+    function inOrder(v) {
+        var room = rooms(v), o = v.slice(), size = [], i, n, a, b, over, moved = true
+        for (i = 1; i < tabs.length; ++i) size[i] = Math.abs(v[place(i, light)]) + 1e-6
+        for (n = 0; n < 200 && moved; ++n)        // one pair put right may undo the next: again, until none is
+            for (moved = false, i = 1; i < tabs.length - 1; ++i) {
+                a = place(i, light); b = place(i + 1, light)
+                over = o[a] - o[b] - room[i - 1]
+                if (over <= 0.01) continue
+                o[a] -= over * size[i] / (size[i] + size[i + 1])
+                o[b] += over * size[i + 1] / (size[i] + size[i + 1])
+                moved = true
+            }
+        for (i = 1; i < tabs.length; ++i) {       // whole numbers again, still within the rooms
+            a = place(i, light)
+            o[a] = Math.round(o[a])
+            if (i > 1) o[a] = Math.max(o[a], o[place(i - 1, light)] - room[i - 2])
+        }
+        return o
+    }
+    // The Luminosity of the tab t has moved, in the values o: the zones above it are kept
+    // from being darker, those under it lighter, by more than the room between them. The
+    // slider moved wins; the push goes from one zone to the next and stops at the first
+    // that has room enough: what lies beyond is not this slider's doing.
+    function push(o, t) {
+        var room = rooms(o), z, limit
+        for (z = t + 1; z < tabs.length; ++z) {
+            limit = o[place(z - 1, light)] - room[z - 2]
+            if (o[place(z, light)] >= limit) break
+            o[place(z, light)] = limit
+        }
+        for (z = t - 1; z > 0; --z) {
+            limit = o[place(z + 1, light)] + room[z - 1]
+            if (o[place(z, light)] <= limit) break
+            o[place(z, light)] = limit
+        }
+    }
     function reset() {                            // to rawfish-ir.conf's starting values, not the photo's own
         if (!ready) return
-        values = base
+        values = inOrder(base); keysFrom = null
         shown = 0; moved = true
         rest.restart()
         next()
@@ -410,19 +477,19 @@ Rectangle {
                                 var dx = mouse.x - fromX
                                 if (!mine) {
                                     if (Math.abs(dx) < Theme.paddingSmall || Math.abs(dx) < Math.abs(mouse.y - fromY)) return
-                                    mine = true; fromX = mouse.x; dx = 0; tuner.picked = index
+                                    mine = true; fromX = mouse.x; dx = 0; tuner.picked = index; tuner.dragFrom = tuner.values
                                 }
                                 var most = (modelData.hi - modelData.lo) / (row.width - knob.width)
                                 var room = Math.max(1, dx > 0 ? row.width - knob.width / 2 - fromX : fromX - knob.width / 2)
                                 var v = fromV + dx * Math.min(3 * most, Math.max(most, (dx > 0 ? modelData.hi - fromV : fromV - modelData.lo) / room))
-                                tuner.move(index, Math.max(modelData.lo, Math.min(modelData.hi, Math.round(v))))
+                                tuner.move(index, Math.max(modelData.lo, Math.min(modelData.hi, Math.round(v))), tuner.dragFrom || tuner.values)
                             }
                             onClicked: tuner.picked = index          // (not a drag that scrolls the list)
                             // Two taps: this slider alone back to its starting value (Reset
                             // does it for all).
-                            onDoubleClicked: if (tuner.base.length > 0) tuner.move(index, tuner.base[tuner.place(tuner.tab, index)])
-                            onReleased: mine = false
-                            onCanceled: mine = false
+                            onDoubleClicked: if (tuner.base.length > 0) tuner.move(index, tuner.base[tuner.place(tuner.tab, index)], tuner.values)
+                            onReleased: { mine = false; tuner.dragFrom = null }
+                            onCanceled: { mine = false; tuner.dragFrom = null }
                         }
                     }
                 }

@@ -35,6 +35,9 @@ for the first time starts from it too, one saved before from its own last values
 
 ## The five zones
 
+The zones are those of the photo **before the Exposure slider**: a window brought down by it is still
+moved by Whites, even when it now looks grey. (With Exposure at 0, they are what you see.)
+
 A pixel belongs to a zone by its own brightness, as the picture would show it at that
 contrast (0 to 255), never by its place: no halo, no soft patch.
 
@@ -46,12 +49,38 @@ contrast (0 to 255), never by its place: no halo, no soft patch.
 
 Between the two, a straight ramp; the five add up to 1 everywhere, up to the brightest light.
 
-- **Luminosity**: `x 2^EV`, 2 stops at 100.
+- **Luminosity**: `x 2^EV`, 2 stops at 100. Pushed far, it takes its neighbours along (below).
 - **Contrast**: `(Y / m)^c`, m the middle of the zone: its lighter tones lighter, its darker ones darker.
 - **Temperature**, **Tint**, **Saturation**, **Sharpness**: as above; Saturation and
   Sharpness add to Global's.
 
-Nothing holds back an extreme setting: a zone darkened past the next one turns their tones round.
+### The tones stay in order
+
+A black never ends lighter than a shadow, nor a white darker than a highlight. Two neighbours can only
+be pulled apart by as much as the ramp between them can carry; past that, the slider being moved
+**pushes the next zone's**, which pushes the one after it. In the sliders' points, at three Contrasts:
+
+| the most over the next zone | -100 | 0 | 100 |
+|---|---|---|---|
+| Blacks over Shadows | 56 | 36 | 24 |
+| Shadows over Mids | 48 | 29 | 18 |
+| Mids over Highlights | 46 | 27 | 16 |
+| Highlights over Whites | 79 | 49 | 22 |
+
+With all the others at 0, Shadows at +100 thus brings Mids to +71 and Highlights to +44; Whites at -100
+brings Highlights to -51 and Mids to -24. At its end a slider works more and more like Exposure: the
+price of its full strength. The other way round (blacks darker, whites lighter) nothing is pushed.
+
+- The pushed sliders really move: a dot marks their tabs, and Save keeps them. The last one touched wins.
+- Going back without lifting the finger, or with the volume keys, lets them come back; once the finger is
+  lifted, they stay. **Reset** brings all of them back.
+- Numbers that were not set with the sliders (`[develop]`, an older Save, the mean of several, a Contrast
+  raised afterwards) are brought within those limits too: the sliders move by themselves, when the photo
+  opens or as Contrast rises, a dot on each tab concerned, so that they say what the picture has. Of two
+  neighbours too far apart, the one further from 0 gives way more. An HDR photo made without Develop is
+  held in the same way by the engine.
+
+darktable does not do this. The zones' own Contrast is not held.
 
 ## How near to darktable
 

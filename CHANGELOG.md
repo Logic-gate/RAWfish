@@ -15,6 +15,12 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **Develop** (patch 0781): a zone's Luminosity no longer turns the tones round. Pushed far, Blacks made a
+  black lighter than a shadow, Whites a white darker than a highlight; it now pushes the next zones'
+  sliders, which come back with it until the finger is lifted. A photo opened with values further apart
+  than that, or a raised Contrast, moves them too; a dot marks each tab concerned.
+- **Develop** (patch 0781): the zones are those of the photo before Exposure. A window brought down by it
+  still answers Whites, which had nothing left to act on.
 - Screenshot (patch 0779): its flash covers the whole screen, so it shows in Develop and in the gallery too;
   it was on the viewfinder only.
 - **Develop** (patch 0775): Haze removal acts on every photo. With a window or a sky at the sensor's

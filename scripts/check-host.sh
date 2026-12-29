@@ -368,6 +368,9 @@ run_test /tmp/indraw-devvalues-test
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
     -I "$root/android" -o /tmp/indraw-devtone-test "$root/android/tests/devtone_test.c" -lpthread -lm
 run_test /tmp/indraw-devtone-test
+# The rooms between the zones' sliders: HdrTuner.qml's table is the one tested here.
+rooms=$(/tmp/indraw-devtone-test --rooms)
+grep -qF "zoneRoom: [$rooms]" "$root/app/qml/HdrTuner.qml" || { echo "FAILED: HdrTuner.qml's zoneRoom is not devtone_test's ROOMS: [$rooms]" >&2; exit 1; }
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=thread \
     -I "$root/android" -o /tmp/indraw-devtone-tsan "$root/android/tests/devtone_test.c" -lpthread -lm
 out=$(/tmp/indraw-devtone-tsan 2>&1) || { printf '%s\n' "$out"; echo "FAILED: devtone under TSan" >&2; exit 1; }

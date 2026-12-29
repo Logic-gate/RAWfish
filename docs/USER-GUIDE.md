@@ -296,9 +296,11 @@ it (`docs/DEVELOP.md`).
 | Tab | Sliders |
 |---|---|
 | **Global** | Exposure, Contrast (less of it also shows more of a bright sky), Temperature, Tint, Saturation, Local contrast (details made stronger, not edges), Sharpness, Haze removal |
-| **Blacks**, **Shadows**, **Mids**, **Highlights**, **Whites** | Luminosity, Contrast, Temperature, Tint, Saturation, Sharpness, for the pixels of that brightness alone |
+| **Blacks**, **Shadows**, **Mids**, **Highlights**, **Whites** | Luminosity, Contrast, Temperature, Tint, Saturation, Sharpness, for the pixels of that brightness alone, as they are with Exposure at 0: a window made darker by Exposure still answers Whites. Pushed far, a **Luminosity** slider takes the next zones' along, so that a black never gets lighter than a shadow |
 
-A dot marks the tabs where something was moved. The menu's Sharpen column is not
+A dot marks the tabs where something was moved, or pushed by the next zone's Luminosity, or brought
+nearer to it: when a photo opens with values further apart than the sliders allow, saved by an older version for
+instance, or when Contrast is raised. The menu's Sharpen column is not
 used here, nor for the HDR photos: their sharpness is this one.
 
 The **volume keys** move the slider last touched (its name is in colour), one step at a

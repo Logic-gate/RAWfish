@@ -19,13 +19,19 @@
  * sharpness, which look at a pixel's neighbours, are devfinish.h's.
  *
  * The five zones: a pixel belongs to one by its own luminance alone, as the picture
- * would show it (0..255, after the curve), never by its place: no halo, no soft patch.
+ * would show it (0..255, after the curve) with the exposure slider at 0, never by its
+ * place: no halo, no soft patch. So a white stays the whites' when the exposure brings
+ * it down (patch 0781: by what is shown now, the whites had nothing left to act on).
  * Each has all of a slider between its two limits and none past its
  * neighbours', with a straight ramp between (darktable's masks have the same shape);
  * the five always add up to 1, so no light is left out. The ramps are short: 21 to
  * 26 % of a zone's effect is shared with its neighbours.
  *
- * Nothing holds back an extreme setting: a zone darkened past the next one is. */
+ * The tones never turn round (patch 0781): a black never ends lighter than a shadow, nor
+ * a white darker than a highlight. The sliders see to it, a zone's luminosity pushing
+ * its neighbours', and put in order numbers that come from elsewhere (HdrTuner.qml:
+ * rawfish-ir.conf, older Saves, the mean of several); without them, for an HDR photo just
+ * taken, devt_hold does. */
 #ifndef INDRAW_DEVTONE_H
 #define INDRAW_DEVTONE_H
 #include <math.h>
@@ -109,6 +115,52 @@ static inline void devt_weights(double d, double w[DEVT_ZONES])
     }
 }
 
+/* What is shown as d with an exposure of ev stops: its level without it, the one that
+ * says its zone. (The zones' own luminosities are not undone.) */
+static inline double devt_unexposed(const devt_curve_t *c, double ev, double d)
+{
+    return 255 * devt_encode(devt_sig(c, devt_unsig(c, devt_decode(d / 255)) * exp2(-ev)));
+}
+
+/* ---- the tones in order ------------------------------------------------------
+ * Two zones pulled apart by more than the ramp between them can carry swap their tones:
+ * with the blacks two stops up and nothing else moved, a black of 14 was shown at 45
+ * and a shadow of 30 still at 31. */
+
+/* The most stops the zone i may have over the next one, its tones still in order. */
+static inline double devt_room(const devt_curve_t *c, int i)
+{
+    enum { N = 48 };
+    const double a = devt_zone[i][1], b = devt_zone[i + 1][0];
+    double x[N + 1], lo = 0, hi = 2 * DEVT_Z_EV;
+    int j, k;
+    for (j = 0; j <= N; ++j) x[j] = devt_unsig(c, devt_decode((a + (b - a) * j / N) / 255));
+    for (k = 0; k < 16; ++k) {                   /* by halves: is the ramp still going up? */
+        const double e = (lo + hi) / 2, g = exp2(e);
+        for (j = 1; j <= N; ++j)
+            if (x[j] * (g + (1 - g) * j / N) <= x[j - 1] * (g + (1 - g) * (j - 1) / N)) break;
+        if (j <= N) hi = e; else lo = e;
+    }
+    return lo;
+}
+/* The five luminosities, in stops, brought within those rooms; as they are when they
+ * already were. Of two neighbours too far apart, the one moved more gives way more. */
+static inline void devt_hold(const devt_curve_t *c, double ev[DEVT_ZONES])
+{
+    double room[DEVT_ZONES - 1], size[DEVT_ZONES];
+    int i, n, moved = 1;
+    for (i = 0; i < DEVT_ZONES; ++i) size[i] = fabs(ev[i]) + 1e-6;
+    for (i = 0; i < DEVT_ZONES - 1; ++i) room[i] = devt_room(c, i);
+    for (n = 0; n < 200 && moved; ++n)           /* one pair put right may undo the next: again, until none is */
+        for (moved = 0, i = 0; i < DEVT_ZONES - 1; ++i) {
+            const double over = ev[i] - ev[i + 1] - room[i];
+            if (over <= 1e-4) continue;
+            ev[i] -= over * size[i] / (size[i] + size[i + 1]);
+            ev[i + 1] += over * size[i + 1] / (size[i] + size[i + 1]);
+            moved = 1;
+        }
+}
+
 /* ---- the tables -------------------------------------------------------------
  * Read in square roots of the light, for fine steps in the dark. */
 #define DEVT_T 4096
@@ -123,14 +175,17 @@ typedef struct {
 static inline void devt_make(const devt_look_t *l, devt_t *t)
 {
     const devt_curve_t c = devt_curve(DEVT_CONTRAST_0 * exp2(l->g[DEVT_CONTRAST] / 100.0));
-    double k[DEVT_ZONES][3], centre[DEVT_ZONES], w[DEVT_ZONES];
+    const double back = exp2(-l->g[DEVT_EXPOSURE] / 10.0);       /* the light before the exposure, which the caller has made */
+    double k[DEVT_ZONES][3], centre[DEVT_ZONES], w[DEVT_ZONES], ev[DEVT_ZONES];
     int i, j, m;
     t->chroma = (float)(1 + l->g[DEVT_SATURATION] / 100.0);
     t->zones = 0;
+    for (i = 0; i < DEVT_ZONES; ++i) ev[i] = DEVT_Z_EV * l->z[i][DEVT_Z_LIGHT] / 100.0;
+    devt_hold(&c, ev);                           /* the tones in order */
     for (i = 0; i < DEVT_ZONES; ++i) {
         const int *z = l->z[i];
         devt_white(z[DEVT_Z_TEMPERATURE], z[DEVT_Z_TINT], k[i]);
-        for (m = 0; m < 3; ++m) k[i][m] *= exp2(DEVT_Z_EV * z[DEVT_Z_LIGHT] / 100.0);
+        for (m = 0; m < 3; ++m) k[i][m] *= exp2(ev[i]);
         centre[i] = devt_unsig(&c, devt_decode((devt_zone[i][0] + devt_zone[i][1]) / 510));
         for (m = 0; m <= DEVT_Z_SATURATION; ++m) if (z[m]) t->zones = 1;
     }
@@ -139,13 +194,13 @@ static inline void devt_make(const devt_look_t *l, devt_t *t)
         t->sig[j] = (float)devt_sig(&c, x);
         t->z[j][0] = t->z[j][1] = t->z[j][2] = 1; t->z[j][3] = 0;
         if (!t->zones) continue;
-        devt_weights(255 * devt_encode(devt_sig(&c, x)), w);
+        devt_weights(255 * devt_encode(devt_sig(&c, x * back)), w);
         for (m = 0; m < 4; ++m) {
             double s = 0;
             for (i = 0; i < DEVT_ZONES; ++i) if (w[i] > 0) {
                 /* "color balance rgb"'s contrast, turning round the zone's middle; both
                  * it and the exposure mixed in by the mask, as darktable mixes a module */
-                const double q = l->z[i][DEVT_Z_CONTRAST] / 100.0, v = x > 1e-6 ? x : 1e-6;
+                const double q = l->z[i][DEVT_Z_CONTRAST] / 100.0, v = x * back > 1e-6 ? x * back : 1e-6;
                 s += w[i] * (m < 3 ? k[i][m] * (q != 0 ? pow(v / centre[i], q) : 1) : l->z[i][DEVT_Z_SATURATION] / 100.0);
             }
             t->z[j][m] = (float)s;

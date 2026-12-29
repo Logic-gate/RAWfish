@@ -220,6 +220,7 @@ static inline int devf_apply(uint8_t *y, int w, int h, const devt_look_t *look, 
 {
     devf_t *q;
     float *add = NULL, sum = 0;
+    const devt_curve_t curve = devt_curve(DEVT_CONTRAST_0 * exp2(look->g[DEVT_CONTRAST] / 100.0));
     double z[DEVT_ZONES], sharp = 0, sg = DEVF_RADIUS * scale;
     int i, k, rc = -1;
     if (!devf_needed(look) || w < 16 || h < 16) return 0;
@@ -229,7 +230,7 @@ static inline int devf_apply(uint8_t *y, int w, int h, const devt_look_t *look, 
     q->y = y; q->w = w; q->h = h; q->s = w > 1600 && h > 1200 ? 2 : 1;
     for (i = 0; i < 256; ++i) {
         double a = look->g[DEVT_SHARPNESS];
-        devt_weights(i, z);
+        devt_weights(devt_unexposed(&curve, look->g[DEVT_EXPOSURE] / 10.0, i), z);     /* the zones of before the exposure */
         for (k = 0; k < DEVT_ZONES; ++k) a += z[k] * look->z[k][DEVT_Z_SHARPNESS];
         q->light[i] = (float)devf_l(devt_decode(i / 255.0));
         q->amount[i] = a > 0 ? (float)(a / 50) : 0;       /* 100: 2, the most darktable's slider gives */

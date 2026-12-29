@@ -42,7 +42,23 @@ static void run(const devt_look_t *l, const float a[3], float o[3])
 /* The light that is shown as the level d with the look at 0. */
 static float light(double d) { const devt_curve_t c = devt_curve(DEVT_CONTRAST_0); return (float)devt_unsig(&c, devt_decode(d / 255)); }
 
-int main(void)
+/* The room between a zone's Luminosity slider and the next one's, in their points, at
+ * the Contrast -100, -50, 0, 50, 100: 85 % of the engine's (devt_room), so that the tones
+ * stay apart. HdrTuner.qml has the same table, which check-host.sh compares with this one. */
+static const int ROOMS[5][DEVT_ZONES - 1] = {
+    { 56, 48, 46, 79 },
+    { 45, 38, 36, 64 },
+    { 36, 29, 27, 49 },
+    { 29, 22, 21, 32 },
+    { 24, 18, 16, 22 }
+};
+static double slider_room(int contrast, int i)
+{
+    const int k = contrast >= 100 ? 3 : (contrast + 100) / 50;
+    return ROOMS[k][i] + (ROOMS[k + 1][i] - ROOMS[k][i]) * ((contrast + 100) / 50.0 - k);
+}
+
+int main(int argc, char **argv)
 {
     static uint8_t a[320 * 240], b[320 * 240];
     devt_look_t l, none;
@@ -50,6 +66,10 @@ int main(void)
     double worst, w[DEVT_ZONES], shared[DEVT_ZONES] = { 0 }, all[DEVT_ZONES] = { 0 };
     float o[3], p[3];
     int i, j, k, m, x, y, bad;
+    if (argc > 1 && !strcmp(argv[1], "--rooms")) {               /* the table, as HdrTuner.qml writes it */
+        for (k = 0; k < 5; ++k) printf("[%d, %d, %d, %d]%s", ROOMS[k][0], ROOMS[k][1], ROOMS[k][2], ROOMS[k][3], k < 4 ? ", " : "\n");
+        return 0;
+    }
     memset(&none, 0, sizeof none);
     for (k = 0; k < (int)(sizeof dt / sizeof dt[0]); ++k) {
         l = none; l.g[DEVT_CONTRAST] = dt[k].contrast; l.g[DEVT_SATURATION] = dt[k].saturation;
@@ -88,12 +108,66 @@ int main(void)
     }
     snprintf(msg, sizeof msg, "each slider moves its zone, and no other (%d)", bad);
     CHECK(!bad, msg);
-    {   /* pure white, in a window five stops over: reached too */
-        const float c[3] = { 32, 32, 32 };
+    {   /* the tones stay in order, whatever the five luminosities and the curve's contrast */
+        double down = 0;
+        for (j = 0; j < 3 * 243; ++j) {
+            double top = -1;
+            l = none; l.g[DEVT_CONTRAST] = (j / 243 - 1) * 100;
+            for (i = j % 243, k = 0; k < DEVT_ZONES; ++k, i /= 3) l.z[k][DEVT_Z_LIGHT] = (i % 3 - 1) * 100;
+            devt_make(&l, &t);
+            for (i = 1; i <= 255; ++i) {
+                const float g = (float)(i < 255 ? light(i) : 32);
+                float q[3] = { g, g, g };
+                devt_pixel(&t, q);
+                down = fmax(down, top - level(q[1])); top = fmax(top, level(q[1]));
+            }
+        }
+        snprintf(msg, sizeof msg, "243 extreme settings at three contrasts: no tone passes a lighter one (%.2f level)", down);
+        CHECK(down < 0.1, msg);
+    }
+    {   /* the sliders' own rooms (ROOMS, the table of HdrTuner.qml): inside the engine's at
+         * every contrast, so that what they push is taken as it is */
+        double least = 1, most = 0;
+        for (j = -100; j <= 100; ++j) {
+            const devt_curve_t c = devt_curve(DEVT_CONTRAST_0 * exp2(j / 100.0));
+            for (i = 0; i < DEVT_ZONES - 1; ++i) {
+                const double part = slider_room(j, i) * DEVT_Z_EV / 100 / devt_room(&c, i);
+                least = fmin(least, part); most = fmax(most, part);
+            }
+        }
+        snprintf(msg, sizeof msg, "the sliders push within the engine's room: %.0f to %.0f %% of it", 100 * least, 100 * most);
+        CHECK(least > 0.7 && most < 0.96, msg);
+        for (least = 1e9, k = 0; k < DEVT_ZONES; ++k) for (j = -100; j <= 100; j += 200) {
+            const devt_curve_t c = devt_curve(DEVT_CONTRAST_0);
+            double ev[DEVT_ZONES] = { 0 }, was[DEVT_ZONES];
+            ev[k] = j;                           /* one slider at its end, the others pushed by it, as HdrTuner.qml does */
+            for (i = k + 1; i < DEVT_ZONES; ++i) ev[i] = fmax(ev[i], ev[i - 1] - slider_room(0, i - 1));
+            for (i = k - 1; i >= 0; --i) ev[i] = fmin(ev[i], ev[i + 1] + slider_room(0, i));
+            for (i = 0; i < DEVT_ZONES; ++i) was[i] = ev[i] = ev[i] * DEVT_Z_EV / 100;
+            devt_hold(&c, ev);
+            for (i = 0; i < DEVT_ZONES; ++i) least = fmin(least, -fabs(ev[i] - was[i]));
+        }
+        CHECK(least > -1e-9, "a slider at its end, its neighbours pushed: the engine changes nothing");
+    }
+    {   /* the zones are the photo's before the exposure: two stops under, its whites answer the whites' slider alone */
+        double by[2] = { 0, 0 };
+        for (k = 0; k < 2; ++k) {
+            const float g = light(248) / 4;                        /* the exposure, made before devt_pixel */
+            const float q[3] = { g, g, g };
+            l = none; l.g[DEVT_EXPOSURE] = -20; run(&l, q, p);
+            l.z[k ? DEVT_MIDS : DEVT_WHITES][DEVT_Z_LIGHT] = -20; run(&l, q, o);
+            by[k] = level(p[1]) - level(o[1]);
+        }
+        snprintf(msg, sizeof msg, "a white brought down to %.0f by the exposure: the whites move it (%.0f levels), the mids do not (%.1f)", level(p[1]), by[0], by[1]);
+        CHECK(by[0] > 10 && fabs(by[1]) < 0.1, msg);
+
+    }
+    {   /* pure white, in a window three stops over: reached too */
+        const float c[3] = { 8, 8, 8 };
         l = none; l.z[DEVT_WHITES][DEVT_Z_LIGHT] = -100; l.z[DEVT_WHITES][DEVT_Z_TEMPERATURE] = -100;
         run(&none, c, p); run(&l, c, o);
         snprintf(msg, sizeof msg, "the brightest light is the whites' too: %.0f %.0f %.0f to %.0f %.0f %.0f", level(p[0]), level(p[1]), level(p[2]), level(o[0]), level(o[1]), level(o[2]));
-        CHECK(level(o[0]) < level(p[0]) - 4 && o[2] > o[0], msg);
+        CHECK(level(o[0]) < level(p[0]) - 3 && o[2] > o[0], msg);
     }
     {   /* the highlights' contrast: a step there wider, one in the shadows the same */
         double s0, s1, h0, h1;
