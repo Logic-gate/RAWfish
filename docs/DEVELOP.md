@@ -30,6 +30,8 @@ come (`sailfish/devvalues.h`), slider by slider:
 
     (3 x the starting value + the sum of the values saved) / (3 + how many Saves)
 
+All of them but Exposure, which stays at its starting value: it depends on the scene, not on the taste.
+
 With one Save it moves by a quarter of the way, with 3 by half, with 27 by nine tenths. An HDR DNG opened
 for the first time starts from it too, one saved before from its own last values.
 

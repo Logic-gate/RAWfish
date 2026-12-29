@@ -1556,7 +1556,7 @@ static void usage(void)
             "                     the blacks, the shadows, the mids, the highlights and the whites, 6 each, -100..100:\n"
             "                     LUMINOSITY CONTRAST TEMPERATURE TINT SATURATION SHARPNESS; docs/DEVELOP.md.\n"
             "                     mean: these numbers, counted as three photos, averaged with every Save made in\n"
-            "                     Develop on an HDR photo, read from develop-values.txt)\n"
+            "                     Develop on an HDR photo, read from develop-values.txt; EXPOSURE stays the one given)\n"
             "         hdrload DNG[<tab>JPG]   (a photo of ours, HDR or not, to be developed again: hdrpreview,\n"
             "                     hdrlook and yuv NAME hdr=again work on it, until hdrload off, which frees its\n"
             "                     25 MB; the new JPG is named after it, NAME_dev.jpg; JPG: the one saved with it,\n"
@@ -2049,7 +2049,8 @@ static FILE *dev_values_open(const char *mode)
 /* "hdrlook [mean] N1 ... N38": the look of the DNG developed again (hdrload) and of the JPG
  * `yuv NAME hdr=1` makes from the RAW: devtone.h's numbers, in its order and limits.
  * The temperature and the tint are added to the camera's white. "mean": not these
- * numbers but their mean with the Saves made in Develop on HDR photos (devvalues.h); the
+ * numbers but their mean with the Saves made in Develop on HDR photos (devvalues.h; the
+ * exposure stays the one given); the
  * app sends it before each HDR photo, with rawfish-ir.conf's [develop]. */
 static int cmd_hdrlook(void *bridge, char **save)
 {
@@ -3068,7 +3069,7 @@ static int cmd_hdrload(void *bridge, char **save, char *out)
  * and the same DNG opened again are taken from. */
 static void hdr_look_saved(const char *rep, const char *file)
 {
-    static const char head[] = "# The values of each photo saved with Develop. The HDR photos to come take their mean (the HDR lines only);\n"
+    static const char head[] = "# The values of each photo saved with Develop. The HDR photos to come take their mean (the HDR lines only, but for the exposure);\n"
                                "# a DNG opened again starts from its own last line. To forget some: delete their lines; all: this file.\n"
                                "# As the sliders say them: exposure(EV) contrast temperature tint saturation local sharpness haze,\n"
                                "# then for the blacks, shadows, mids, highlights, whites: luminosity contrast temperature tint saturation sharpness\n"

@@ -7,7 +7,9 @@
  *     DNGs. The starting look, [develop] in rawfish-ir.conf, counts in it as
  *     DEVV_START photos: with no Save it is the look; one Save moves it by a
  *     quarter, not all the way; it fades as the Saves add up. An ordinary
- *     DNG's Saves are left out, its picture calls for other values;
+ *     DNG's Saves are left out, its picture calls for other values. The exposure
+ *     is not learned (patch 0791): it answers the scene more than the taste, and
+ *     one dark room developed lighter made the photos of a sunny yard pale;
  *   - a DNG opened again (devv_last): the values of its own last Save.
  *
  * The file is the user's: lines cut, changed or added by hand are read if they make
@@ -71,7 +73,7 @@ static int devv_of(const char *name, const char *base)
     return !strcmp(name, ".jpg");
 }
 
-/* The mean, in out; start: the starting look. How many Saves are in it. */
+/* The mean, in out, with start's exposure; start: the starting look. How many Saves are in it. */
 static int devv_mean(FILE *f, const int start[DEVT_N], int out[DEVT_N])
 {
     double sum[DEVT_N];
@@ -83,7 +85,7 @@ static int devv_mean(FILE *f, const int start[DEVT_N], int out[DEVT_N])
         for (i = 0; i < DEVT_N; ++i) sum[i] += v[i];
         ++n;
     }
-    for (i = 0; i < DEVT_N; ++i) out[i] = (int)lround(sum[i] / (DEVV_START + n));
+    for (i = 0; i < DEVT_N; ++i) out[i] = i == DEVT_EXPOSURE ? start[i] : (int)lround(sum[i] / (DEVV_START + n));
     return n;
 }
 

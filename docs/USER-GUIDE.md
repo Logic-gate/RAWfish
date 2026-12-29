@@ -323,7 +323,8 @@ the sliders. RAWfish-ir reads it back, for two things:
 - **the HDR photos learn your taste**: the JPG of each new one is developed with the mean of
   all your Saves on HDR DNGs. The starting values (`[develop]` in `rawfish-ir.conf`) count in it as
   three photos, so that one Save does not change everything; they fade as you go on. The
-  Saves on ordinary DNGs do not count;
+  Saves on ordinary DNGs do not count. **Exposure** is not learned, since it depends on the scene:
+  it stays at `developExposure`, and you set it photo by photo;
 - a DNG opened again starts from its own last Save.
 
 To forget a Save, delete its line; to start all over, delete the file.

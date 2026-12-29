@@ -15,6 +15,9 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- HDR (patch 0791): the exposure is no longer learned from Develop's Saves, everything else still is. It
+  depends on the scene: a dark room developed lighter made the next photos in the sun too light. It stays
+  at `developExposure` of `[develop]`.
 - HDR (patch 0789): no more cut edges nor small squares of another tone in the dark and even places of a
   photo taken by hand. A part of the picture with nothing but noise to go by was put at random by the
   alignment; it now follows the hand, as the parts with detail tell it. Patch 0783 had made this fault show.

@@ -225,7 +225,7 @@ static const conf_key_t k_conf_keys[] = {
         "say it (docs/DEVELOP.md says what each does). Each Save made in Develop on an\n"
         "HDR photo is then averaged with it, for the HDR photos to come: it counts as\n"
         "three photos (develop-values.txt has the Saves; without that file, this alone).\n"
-        "The exposure, in stops (EV).\n"
+        "This one, the exposure in stops (EV), is not averaged: it depends on the scene.\n"
         "                                              range -3..3             default 0.3\n" },
     { "develop", "developContrast", "10", "range:-100..100",
         "Contrast; lower also shows more of a bright sky.\n"

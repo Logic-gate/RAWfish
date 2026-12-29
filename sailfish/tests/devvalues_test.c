@@ -23,8 +23,8 @@ int main(void)
     CHECK(devv_read(line, b, &hdr, name, sizeof name) && hdr && !memcmp(a, b, sizeof a) && !strcmp(name, "hdr6_x_20261228_112114_dev.jpg"),
           "a line is read back as written");
     rewind(f);
-    CHECK(devv_mean(f, start, out) == 1 && out[0] == 4 && out[1] == 20 && out[2] == 4 && out[3] == -11 && out[DEVT_N - 1] == -10,
-          "one Save: a quarter of the way");
+    CHECK(devv_mean(f, start, out) == 1 && out[0] == 3 && out[1] == 20 && out[2] == 4 && out[3] == -11 && out[DEVT_N - 1] == -10,
+          "one Save: a quarter of the way, but the exposure, which stays");
     fseek(f, 0, SEEK_END);
     a[1] = -100;
     devv_line(f, a, 0, 1, 0.01, 100, "photo_20261228_120000_dev.jpg");
@@ -47,7 +47,7 @@ int main(void)
     a[1] = 60;
     for (k = 0; k < 400; ++k) devv_line(f, a, 1, 2.7, 0.01, 185, "q_dev.jpg");
     rewind(f);
-    CHECK(devv_mean(f, start, out) == 402 && out[1] == 60, "after many Saves the starting look has faded");
+    CHECK(devv_mean(f, start, out) == 402 && out[0] == 3 && out[1] == 60, "after many Saves the starting look has faded");
     fclose(f);
     printf(fails ? "devvalues: %d FAILED\n" : "devvalues: the mean of Develop's Saves, a photo's last one (OK)\n", fails);
     return fails != 0;
