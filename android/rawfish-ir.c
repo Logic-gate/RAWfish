@@ -91,6 +91,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "rawcheck.h"            /* a RAW16 frame the HAL left partly unwritten */
 #include "focal35.h"             /* the 35 mm-equivalent focal length, by the diagonal */
 #include "hdrmerge.h"            /* the HDR photo's alignment and merge            */
+#include "rawseries.h"           /* its frames asked at once, matched with their results */
 #include "photowhite.h"          /* the user's white asked of the camera for our JPG */
 #include "hdrrender.h"           /* and its development into a JPG's frame         */
 #include "dngread.h"             /* a DNG of ours read back, to develop it again   */
@@ -2510,6 +2511,57 @@ static void meter_frame(AImage *img, int64_t ts, int iso, int64_t exposure_ns)
     emit_event(line);
 }
 
+/* The automatic white of a photo's result: red's gain over blue's; 0: not told. */
+static double result_white(const ACameraMetadata *res)
+{
+    ACameraMetadata_const_entry e;
+    if (!res || ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_NEUTRAL_COLOR_POINT, &e) != ACAMERA_OK || e.type != ACAMERA_TYPE_RATIONAL ||
+        e.count != 3 || e.data.r[0].numerator <= 0 || e.data.r[2].denominator <= 0 || e.data.r[0].denominator <= 0) return 0;
+    return ((double)e.data.r[2].numerator / e.data.r[2].denominator) / ((double)e.data.r[0].numerator / e.data.r[0].denominator);
+}
+/* What a result says of its RAW frame besides the exposure: its black, its noise, the
+ * automatic white. */
+static void raw_shot_meta(const ACameraMetadata *meta, raw_shot_t *s)
+{
+    ACameraMetadata_const_entry e;
+    int k;
+    /* its black: the HAL's per-frame measure when it gives one (as a Σ
+     * stack takes it), else the static pattern */
+    if (meta && ACameraMetadata_getConstEntry(meta, ACAMERA_SENSOR_DYNAMIC_BLACK_LEVEL, &e) == ACAMERA_OK && e.count == 4) {
+        for (k = 0; k < 4; ++k) s->black[k] = e.data.f[k];
+    } else if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_BLACK_LEVEL_PATTERN, &e) == ACAMERA_OK && e.count == 4) {
+        for (k = 0; k < 4; ++k) s->black[k] = e.data.i32[k];
+    } else {
+        for (k = 0; k < 4; ++k) s->black[k] = 64.0;
+    }
+    /* its noise: Camera2 gives (S, O) per colour channel; their order is
+     * not the same on every HAL, and they differ little: averaged */
+    if (meta && ACameraMetadata_getConstEntry(meta, ACAMERA_SENSOR_NOISE_PROFILE, &e) == ACAMERA_OK &&
+        e.type == ACAMERA_TYPE_DOUBLE && e.count >= 2) {
+        int np = (int)e.count / 2;
+        for (k = 0; k < np; ++k) { s->ns += e.data.d[2 * k]; s->no += e.data.d[2 * k + 1]; }
+        s->ns /= np; s->no /= np;
+        s->have_noise = s->ns > 0 || s->no > 0;
+    }
+    s->white_rb = result_white(meta);
+}
+
+/* The HDR photo's burst (rawseries.h): its images come in on_raw_image, its results in
+ * on_capture_completed. */
+static raw_series_t g_series;
+static void series_image(AImage *img)            /* one image of it: copied, given back to the camera */
+{
+    uint8_t *data = NULL;
+    int len = 0, stride = 0, w = 0, h = 0;
+    int64_t ts = -1;
+    AImage_getTimestamp(img, &ts);
+    AImage_getWidth(img, &w);
+    AImage_getHeight(img, &h);
+    if (AImage_getPlaneData(img, 0, &data, &len) != AMEDIA_OK || AImage_getPlaneRowStride(img, 0, &stride) != AMEDIA_OK) data = NULL;
+    rs_image(&g_series, data, len, stride, w, h, ts);
+    AImage_delete(img);
+}
+
 /* RAW16 available: a photo's frame is handed over to indraw_raw() (when a
  * capture is in progress); otherwise it is a meter frame, measured here and
  * released at once (never stored, never written). */
@@ -2534,6 +2586,11 @@ static void on_raw_image(void *ctx, AImageReader *reader)
         pthread_cond_broadcast(&g.cond);
         pthread_mutex_unlock(&g.lock);
         AImage_delete(img);
+        return;
+    }
+    if (busy && g_series.on) {
+        pthread_mutex_unlock(&g.lock);
+        series_image(img);
         return;
     }
     if (busy) {
@@ -2635,6 +2692,13 @@ static void on_capture_completed(void *ctx, ACameraCaptureSession *s,
     if (g.r_meta) ACameraMetadata_free(g.r_meta);
     g.r_meta = ACameraMetadata_copy(res);      /* whole result, for the RAW sidecar */
     g.result_ready = 1;                        /* publish                       */
+    if (g_series.on) {                         /* a burst: each frame's result kept */
+        raw_shot_t q;
+        memset(&q, 0, sizeof q);
+        q.ts = g.r_timestamp; q.t = g.r_exposure_ns; q.iso = g.r_iso;
+        raw_shot_meta(res, &q);
+        rs_result(&g_series, &q);
+    }
     /* a burst: its last frame's result, every frame exposed: the flash owed */
     if (g.burst_results_left > 0 && --g.burst_results_left == 0)
         g.captured_owed = "captured kind=yuv\n";
@@ -6534,6 +6598,12 @@ done:
 #define HDR_HIGHLIGHT_TARGET 0.90        /* the brightest 0.1 % at 90 % of the white */
 #define HDR_MIN_LONG_STOPS 0.25          /* a long frame only when it adds more than this */
 
+/* How the frames of the next HDR photo are asked of the camera: 0, one by one, each once
+ * the one before it has come (hdr_take); 1, in one burst (hdr_take_series).
+ * The metering frame, which sets their exposure, is on its own before them either way. */
+static volatile int g_hdr_burst;
+IR_API void indraw_hdr_burst(int on) { g_hdr_burst = on != 0; }
+
 typedef struct { int64_t tmin, tmax; int iso_min, iso_max; } hdr_ranges_t;
 
 /* The exposure and ISO a manual request may ask for (as set_exposure
@@ -6574,22 +6644,13 @@ static void hdr_pair(double E, const hdr_ranges_t *r, int64_t tcap, int64_t *t, 
     if (*iso > r->iso_max) *iso = r->iso_max;
 }
 
-/* One frame of the HDR photo, copied out of the camera's buffer. */
-typedef struct {
-    uint16_t *px;               /* w x h, no row padding          */
-    int64_t t; int iso;         /* what the camera says it applied */
-    double black[4];            /* its own black, per CFA phase    */
-    int have_noise; double ns, no;   /* its noise model (Camera2), colours averaged */
-} hdr_shot_t;
-
 /* Takes one RAW16 frame at (t, iso) into *s; *w, *h set by the first frame
  * and checked for the next. IR_OK, or an error written into out. */
-static int hdr_take(int64_t t, int iso, int *w, int *h, hdr_shot_t *s, char *out, size_t out_size)
+static int hdr_take(int64_t t, int iso, int *w, int *h, raw_shot_t *s, char *out, size_t out_size)
 {
     AImage *img = NULL;
     uint8_t *data = NULL;
-    int cw = 0, ch = 0, cs = 0, len = 0, y, k, rc;
-    ACameraMetadata_const_entry e;
+    int cw = 0, ch = 0, cs = 0, len = 0, y, rc;
     memset(s, 0, sizeof *s);
     if (set_exposure(g.raw_request, t, iso, out, out_size)) return IR_EARG;
     rc = capture_one_raw(10000 + (int)(t / 1000000), &img, &cw, &ch, &cs, out, out_size);
@@ -6609,31 +6670,68 @@ static int hdr_take(int64_t t, int iso, int *w, int *h, hdr_shot_t *s, char *out
     *w = cw; *h = ch;
     s->t = g.r_exposure_ns > 0 ? g.r_exposure_ns : t;
     s->iso = g.r_iso > 0 ? g.r_iso : iso;
-    /* its black: the HAL's per-frame measure when it gives one (as a Σ
-     * stack takes it), else the static pattern */
-    if (g.r_meta && ACameraMetadata_getConstEntry(g.r_meta, ACAMERA_SENSOR_DYNAMIC_BLACK_LEVEL, &e) == ACAMERA_OK && e.count == 4) {
-        for (k = 0; k < 4; ++k) s->black[k] = e.data.f[k];
-    } else if (ACameraMetadata_getConstEntry(g.chars, ACAMERA_SENSOR_BLACK_LEVEL_PATTERN, &e) == ACAMERA_OK && e.count == 4) {
-        for (k = 0; k < 4; ++k) s->black[k] = e.data.i32[k];
-    } else {
-        for (k = 0; k < 4; ++k) s->black[k] = 64.0;
-    }
-    /* its noise: Camera2 gives (S, O) per colour channel; their order is
-     * not the same on every HAL, and they differ little: averaged */
-    if (g.r_meta && ACameraMetadata_getConstEntry(g.r_meta, ACAMERA_SENSOR_NOISE_PROFILE, &e) == ACAMERA_OK &&
-        e.type == ACAMERA_TYPE_DOUBLE && e.count >= 2) {
-        int np = (int)e.count / 2;
-        for (k = 0; k < np; ++k) { s->ns += e.data.d[2 * k]; s->no += e.data.d[2 * k + 1]; }
-        s->ns /= np; s->no /= np;
-        s->have_noise = s->ns > 0 || s->no > 0;
-    }
+    raw_shot_meta(g.r_meta, s);
     return IR_OK;
+}
+
+/* The HDR photo's frames in one burst: ns at (t, iso) then, when n is one more, the long
+ * one at (tl, isol), all asked of the camera at once. Into sh, in the order taken. t0:
+ * when the photo began, for the counter on the screen. n; 0: the camera did not give them
+ * all, each with its result and at an exposure it tells: the caller then takes them one by
+ * one, as hdr_take does. */
+static int hdr_take_series(int n, int ns, int64_t t, int iso, int64_t tl, int isol, int w, int h, double t0,
+                           raw_shot_t *sh, char *out, size_t out_size)
+{
+    ACaptureRequest *reqs[RS_MAX];
+    struct timespec dl;
+    char ev[96];
+    int i, said = 0, sent, got;
+    if (ns < 1 || n < ns || n > ns + 1 || rs_begin(&g_series, &g.lock, &g.cond, n, w, h)) return 0;
+    for (i = 0; i < ns; ++i) reqs[i] = g.raw_request;
+    pthread_mutex_lock(&g.lock);
+    if (g.raw_image) { AImage_delete(g.raw_image); g.raw_image = NULL; }
+    g.capture_failed = 0;
+    g.result_ready = 0;
+    g.captured_owed = NULL;                      /* a burst signals by itself */
+    pthread_mutex_unlock(&g.lock);
+    /* A request's settings are copied when it is sent: the long frame's are set at once
+     * after, on the same request, and it follows the short ones without a gap. */
+    sent = !set_exposure(g.raw_request, t, iso, out, out_size) &&
+           ACameraCaptureSession_capture(g.session, &g_still_cbs, ns, reqs, NULL) == ACAMERA_OK &&
+           (n == ns || (!set_exposure(g.raw_request, tl, isol, out, out_size) &&
+                        ACameraCaptureSession_capture(g.session, &g_still_cbs, 1, reqs, NULL) == ACAMERA_OK));
+    dl = deadline_in(5000 + (int)((ns * t + (n - ns) * tl) / 1000000));
+    pthread_mutex_lock(&g.lock);
+    while (sent && !rs_done(&g_series) && !g.capture_failed && !g.device_error) {
+        if (g_series.copied > said) {            /* the counter */
+            said = g_series.copied;
+            pthread_mutex_unlock(&g.lock);
+            snprintf(ev, sizeof ev, "progress kind=hdr frame=%d n=%d elapsed_ms=%.0f\n", said, n, now_ms() - t0);
+            emit_event(ev);
+            pthread_mutex_lock(&g.lock);
+            continue;                            /* more may have come meanwhile */
+        }
+        if (pthread_cond_timedwait(&g.cond, &g.lock, &dl) == ETIMEDOUT) break;
+    }
+    pthread_mutex_unlock(&g.lock);
+    got = rs_end(&g_series, sh);
+    for (i = 0; i < got; ++i) if (sh[i].t <= 0 || sh[i].iso <= 0) break;         /* no exposure told: the merge needs it */
+    if (got && i == got) return got;
+    for (i = 0; i < got; ++i) { free(sh[i].px); memset(&sh[i], 0, sizeof sh[i]); }
+    /* What is still on its way must not be taken for the next frame: dropped by the
+     * camera, or here once it has had the time to come. */
+    ACameraCaptureSession_abortCaptures(g.session);
+    usleep(500000);
+    pthread_mutex_lock(&g.lock);
+    if (g.raw_image) { AImage_delete(g.raw_image); g.raw_image = NULL; }
+    pthread_mutex_unlock(&g.lock);
+    return 0;
 }
 
 /* The metering frame's brightest 0.1 %: of each 2x2 quad's brightest
  * colour (a clipped red is a clipped highlight), every other quad, in
  * [0, 1] of the range. */
-static double hdr_p999(const hdr_shot_t *s, int w, int h, double white)
+static double hdr_p999(const raw_shot_t *s, int w, int h, double white)
 {
     enum { NB = 4096 };
     uint32_t hist[NB];
@@ -6764,15 +6862,6 @@ static int hdr_develop(const dng_params_t *dp, double stops, const adjust_t *adj
     f->digital_zoom = g.zoom > 1.01f ? g.zoom : 0;
     yuv_frame_maker(f);
     return 0;
-}
-
-/* The automatic white of a photo's result: red's gain over blue's; 0: not told. */
-static double result_white(const ACameraMetadata *res)
-{
-    ACameraMetadata_const_entry e;
-    if (!res || ACameraMetadata_getConstEntry(res, ACAMERA_SENSOR_NEUTRAL_COLOR_POINT, &e) != ACAMERA_OK || e.type != ACAMERA_TYPE_RATIONAL ||
-        e.count != 3 || e.data.r[0].numerator <= 0 || e.data.r[2].denominator <= 0 || e.data.r[0].denominator <= 0) return 0;
-    return ((double)e.data.r[2].numerator / e.data.r[2].denominator) / ((double)e.data.r[0].numerator / e.data.r[0].denominator);
 }
 
 /* ---- A photo developed again (patch 0769) -------------------------
@@ -6959,7 +7048,7 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     const int64_t SAFE_SUB = g.override_shutter_max_ns > 0 ? g.override_shutter_max_ns : 500000000;
     const double white = white_level();
     hdr_ranges_t rg;
-    hdr_shot_t meter, sh[HDR_MAX_FRAMES];
+    raw_shot_t meter, sh[HDR_MAX_FRAMES];
     hdr_in_t in;
     hdr_report_t rep;
     dng_params_t dp;
@@ -6969,7 +7058,8 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     ACameraMetadata *first_meta = NULL;
     int n_planned, nsh = 0, have_long = 0, long_taken = 0, w = 0, h = 0, i, k, rc = IR_OK, aborted = 0, iso_s = 0, iso_l = 0, iso_m = 0;
     int64_t t_s = 0, t_l = 0, t_m = 0;
-    double E, Em, Es, p999 = 0, t0, t_cap = 0, baseline = 0;
+    double E, Em, Es, p999 = 0, t0, t_cap = 0, t_frames = 0, baseline = 0;
+    int in_burst = 0;                            /* 1: the frames came in one burst */
     double white_first = 0, white_last = 0;      /* the automatic white, red over blue: at the first frame, at the last */
     char ev[160], sw[32], dt[24], es[24], el[24], desc[256];
     hdrr_report_t rr;
@@ -7010,7 +7100,7 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
      * before, the same scene; until patch 0725). */
     first_meta = ACameraMetadata_copy(g.r_meta);
     sh_gains = copy_shading(g.r_meta, &sh_cols, &sh_rows);
-    white_first = result_white(g.r_meta);
+    white_first = meter.white_rb;
     Em = (double)meter.t * meter.iso;
     p999 = hdr_p999(&meter, w, h, white);
     free(meter.px); meter.px = NULL;
@@ -7037,20 +7127,27 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     snprintf(ev, sizeof ev, "hdr_start n=%d long=%d\n", n_planned, have_long);
     emit_event(ev);
 
-    /* 4. The frames, back to back. */
-    for (i = 0; i < n_planned; ++i) {
+    /* 4. The frames: in one burst, or one by one -- also when the burst did not give them. */
+    t_frames = now_ms();
+    if (g_hdr_burst) {
+        nsh = hdr_take_series(n_planned, n_planned - have_long, t_s, iso_s, t_l, iso_l, w, h, t0, sh, out, out_size);
+        in_burst = nsh == n_planned;
+        if (in_burst) { long_taken = have_long; white_last = sh[nsh - 1].white_rb; }
+    }
+    for (i = nsh; i < n_planned; ++i) {
         const int is_long = have_long && i == n_planned - 1;
         if (g_abort) { aborted = 1; break; }             /* keep what we have */
         if ((rc = hdr_take(is_long ? t_l : t_s, is_long ? iso_l : iso_s, &w, &h, &sh[nsh], out, out_size))) {
             if (nsh >= 2) { rc = IR_OK; aborted = 1; break; }   /* merge what we have */
             goto done;
         }
-        white_last = result_white(g.r_meta);
+        white_last = sh[nsh].white_rb;
         if (is_long) long_taken = 1;
         ++nsh;
         snprintf(ev, sizeof ev, "progress kind=hdr frame=%d n=%d elapsed_ms=%.0f\n", nsh, n_planned, now_ms() - t0);
         emit_event(ev);
     }
+    t_frames = now_ms() - t_frames;
     if (nsh < 2) { rc = fail(out, out_size, IR_ECAPTURE, "hdr", "aborted before the second frame", nsh); goto done; }
     t_cap = now_ms() - t0;
     snprintf(ev, sizeof ev, "hdr_captured frames=%d ms=%.0f\n", nsh, t_cap);
@@ -7101,11 +7198,11 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     hdr_exp_text(sh[0].t, es, sizeof es);
     if (long_taken) {
         hdr_exp_text(sh[nsh - 1].t, el, sizeof el);
-        snprintf(desc, sizeof desc, "RAWfish-ir HDR: %d frames of %s at ISO %d and one of %s at ISO %d, aligned and merged; %+.1f EV to the viewfinder's exposure",
-                 nsh - 1, es, sh[0].iso, el, sh[nsh - 1].iso, baseline);
+        snprintf(desc, sizeof desc, "RAWfish-ir HDR: %d frames of %s at ISO %d and one of %s at ISO %d%s, aligned and merged; %+.1f EV to the viewfinder's exposure",
+                 nsh - 1, es, sh[0].iso, el, sh[nsh - 1].iso, in_burst ? ", in one burst" : "", baseline);
     } else {
-        snprintf(desc, sizeof desc, "RAWfish-ir HDR: %d frames of %s at ISO %d, aligned and merged; %+.1f EV to the viewfinder's exposure",
-                 nsh, es, sh[0].iso, baseline);
+        snprintf(desc, sizeof desc, "RAWfish-ir HDR: %d frames of %s at ISO %d%s, aligned and merged; %+.1f EV to the viewfinder's exposure",
+                 nsh, es, sh[0].iso, in_burst ? ", in one burst" : "", baseline);
     }
     dp.description = desc;
     if (datetime && datetime[0]) dp.datetime = datetime;
@@ -7136,6 +7233,8 @@ static int indraw_hdr_impl(const char *path, const char *datetime, int64_t expos
     else if (path) { jw_add(&w_, "\"dng\":{\"path\":"); jw_str(&w_, path); jw_add(&w_, ",\"state\":\"ok\"},"); }   /* "path" will be the JPG's */
     if (f) jw_add(&w_, "\"develop\":{\"range_stops\":%.2f,\"ms_maps\":%.0f,\"ms_render\":%.0f},",
                   rr.range_stops, rr.ms_maps, rr.ms_render);
+    /* burst: asked for, and given (false: one by one after all); frames_ms: the six, the metering frame apart */
+    jw_add(&w_, "\"burst\":{\"asked\":%s,\"given\":%s},\"frames_ms\":%.0f,", g_hdr_burst ? "true" : "false", in_burst ? "true" : "false", t_frames);
     jw_add(&w_, "\"size\":[%d,%d],\"frames\":%d,\"long\":%s,\"aborted\":%s,"
                 "\"meter\":{\"exposure_ns\":%lld,\"iso\":%d,\"p999\":%.4f},"
                 "\"short\":{\"exposure_ns\":%lld,\"iso\":%d},",

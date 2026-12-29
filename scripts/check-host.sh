@@ -267,6 +267,17 @@ gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=thread \
 out=$(/tmp/indraw-hdrmerge-tsan 2>&1) || { printf '%s\n' "$out"; echo "FAILED: hdrmerge under TSan" >&2; exit 1; }
 if printf '%s\n' "$out" | grep -q "ThreadSanitizer"; then printf '%s\n' "$out"; echo "FAILED: hdrmerge: a data race (TSan)" >&2; exit 1; fi
 echo "hdrmerge: no data race (TSan)"
+
+# Its frames asked in one burst (android/rawseries.h): images and results given by
+# two threads, in any order, some missing.
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I "$root/android" -o /tmp/indraw-rawseries-test "$root/android/tests/rawseries_test.c" -lpthread
+run_test /tmp/indraw-rawseries-test
+gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=thread \
+    -I "$root/android" -o /tmp/indraw-rawseries-tsan "$root/android/tests/rawseries_test.c" -lpthread
+out=$(/tmp/indraw-rawseries-tsan 2>&1) || { printf '%s\n' "$out"; echo "FAILED: rawseries under TSan" >&2; exit 1; }
+if printf '%s\n' "$out" | grep -q "ThreadSanitizer"; then printf '%s\n' "$out"; echo "FAILED: rawseries: a data race (TSan)" >&2; exit 1; fi
+echo "rawseries: no data race (TSan)"
 # Its development into the JPG's frame (android/hdrrender.h, demosaic.h):
 # colours, tone mapping, crop, tiles, threads; the same two ways.
 gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \

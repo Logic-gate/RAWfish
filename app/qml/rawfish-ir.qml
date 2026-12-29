@@ -1534,7 +1534,7 @@ ApplicationWindow {
                 // [develop] counting as three of them (sailfish/devvalues.h)
                 if (hdr && isYuv) viewfinder.sendCommand(hdrTuner.lookCommand(hdrTuner.configured(), true))
                 viewfinder.sendCommand("sh name=" + viewfinder.capturePrefix
-                                       + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" : "")
+                                       + " type=" + (isRaw ? "raw" : isYuv ? "yuv" : "jpg") + (hdr ? " hdr=1" + (settingsMenu.hdrBurst ? " burst=1" : "") : "")
                                        + " q=" + settingsMenu.effQuality
                                        + settingsMenu.photoProcessingFields()
                                        + settingsMenu.bracketFields()

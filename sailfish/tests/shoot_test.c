@@ -100,7 +100,13 @@ int main(void)
               "hdr as a JPG: one yuv line with hdr=1 and the pair");
         h.dng = 0;
         n = ctl_shoot_lines(&h, &xs, 5e8, 1e6, &fs, lines);
-        CHECK(n == 1 && !strstr(lines[0], "dng"), "hdr as a JPG alone: no DNG");
+        CHECK(n == 1 && !strstr(lines[0], "dng") && !strstr(lines[0], "burst"), "hdr as a JPG alone: no DNG, its frames one by one");
+        h.burst = 1;
+        n = ctl_shoot_lines(&h, &xs, 5e8, 1e6, &fs, lines);
+        CHECK(n == 1 && !strcmp(lines[0], "yuv photo hdr=1 n=4 colour=2 median=1 luma=1 sharpen=3 q=90 burst=1 exp=0.0166667 iso=400"), "hdr, its frames in one burst: burst=1");
+        h.yuv = 0; h.raw = 1;
+        n = ctl_shoot_lines(&h, &xs, 5e8, 1e6, &fs, lines);
+        CHECK(n == 1 && !strncmp(lines[0], "hdr photo burst=1 exp=", 22), "as a DNG alone too");
     }
     r.hdr = 0; r.bracket = -1;
     /* 4. a stacked shutter with a pair: a stack. */

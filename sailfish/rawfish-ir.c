@@ -1545,10 +1545,11 @@ static void usage(void)
             "                                [hdr=1]   (this JPG, and at once an HDR photo, NAME_hdr_...jpg: six RAW frames\n"
             "                                           merged, developed with the hdrlook of now, sharpness included;\n"
             "                                           dng=1: the merged RAW too; no ev=; where the YUV cannot be taken\n"
-            "                                           beside the RAW, the HDR photo alone)\n"
+            "                                           beside the RAW, the HDR photo alone; burst=1: as for hdr)\n"
             "                                [hdr=again]   (the DNG of hdrload developed, with the hdrlook of now)\n"
-            "         hdr NAME [exp=SEC iso=N]   (the HDR photo as one DNG: six RAW frames, aligned and merged, measured\n"
-            "                                 from this exposure, else from the RAW meter's; needs raw=)\n"
+            "         hdr NAME [exp=SEC iso=N] [burst=1]   (the HDR photo as one DNG: six RAW frames, aligned and merged, measured\n"
+            "                                 from this exposure, else from the RAW meter's; needs raw=. burst=1: the six\n"
+            "                                 asked of the camera at once; else each once the one before it has come)\n"
             "         hdrlook [mean] N1 ... N38   (the look of the photo of hdrload, and of the HDR photos (yuv hdr=1): 8\n"
             "                     numbers for the whole photo, EXPOSURE (tenths of a stop, -30..30) CONTRAST\n"
             "                     TEMPERATURE TINT SATURATION (-100..100) LOCAL SHARPNESS HAZE (0..100), then for\n"
@@ -1954,7 +1955,13 @@ static int cmd_stack(indraw_stack_fn stack, char **save, char *out)
     return 0;
 }
 
-/* Handles one "hdr NAME [exp=T iso=N]" line: the HDR photo (android/hdrmerge.h),
+/* burst=1: the next HDR photo's six frames asked of the camera at once, not one by one. */
+static void hdr_burst(void *bridge, int on)
+{
+    void (*fn)(int) = (void (*)(int))a_dlsym(bridge, "indraw_hdr_burst");
+    if (fn) fn(on);
+}
+/* Handles one "hdr NAME [exp=T iso=N] [burst=1]" line: the HDR photo (android/hdrmerge.h),
  * one DNG from five short frames and one long, exposed from the pair given
  * (the viewfinder's; none: the RAW meter's latest frame). */
 static void white_send(int less, int less_tint);  /* below, with the colour fix */
@@ -1999,12 +2006,12 @@ static void hdr_look_finish(const int v[DEVT_N], ir_yuv_t *f, double scale)
     for (; i < DEVT_N; ++i) l.z[(i - DEVT_GLOBALS) / DEVT_Z_VALUES][(i - DEVT_GLOBALS) % DEVT_Z_VALUES] = v[i];
     if (devf_apply(f->y, f->w, f->h, &l, scale, 0)) log_line("# develop: ", "out of memory: no local contrast nor sharpness");
 }
-static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
+static int cmd_hdr(void *bridge, indraw_hdr_fn hdr, char **save, char *out)
 {
     int failed;
     char *prefix = strtok_r(NULL, " \t\r\n", save);
     char file[1200], *tok, dt[24];
-    int iso = 0;
+    int iso = 0, burst = 0;
     int64_t exposure_ns = 0;
     struct timespec now;
     if (!prefix) { emit("{\"ok\":false,\"error\":\"hdr: missing NAME\"}"); return 1; }
@@ -2017,10 +2024,13 @@ static int cmd_hdr(indraw_hdr_fn hdr, char **save, char *out)
             if (!parse_exposure(tok + 4, &exposure_ns)) { emit("{\"ok\":false,\"error\":\"hdr: bad exp\"}"); return 1; }
         } else if (!strncmp(tok, "iso=", 4)) {
             if (!PARSE_ISO(tok, iso)) { emit("{\"ok\":false,\"error\":\"hdr: bad iso\"}"); return 1; }
-        } else { emit("{\"ok\":false,\"error\":\"hdr: unknown option\"}"); return 1; }
+        } else if (!strcmp(tok, "burst=1")) burst = 1;
+        else if (!strcmp(tok, "burst=0")) burst = 0;
+        else { emit("{\"ok\":false,\"error\":\"hdr: unknown option\"}"); return 1; }
     }
     if (!hdr) { emit("{\"ok\":false,\"error\":\"hdr: bridge has no indraw_hdr\"}"); return 1; }
     white_send(g_hdr_warmth_less, g_hdr_tint_less);     /* hdrlook's own are for the development */
+    hdr_burst(bridge, burst);
     failed = hdr(file, dt, exposure_ns, iso, out, OUT_SIZE);
     white_send(0, 0);
     emit(out);
@@ -3101,7 +3111,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
     char *prefix = strtok_r(NULL, " \t\r\n", save), *tok, hname[200];
     char file[1200];
     static char cap[OUT_SIZE];
-    int quality = 95, iso = 0, focus_mode = F_KEEP, rc, n = 1, nev = 0, do_save = 0, k, saved = 0, denoise = 0, sharpen = 0, colour = -1, median = 0, want_dng = 0, plain = 0;
+    int quality = 95, iso = 0, focus_mode = F_KEEP, rc, n = 1, nev = 0, do_save = 0, k, saved = 0, denoise = 0, sharpen = 0, colour = -1, median = 0, want_dng = 0, plain = 0, burst = 0;
     int hdr = 0;                               /* the picture made here. 1, hdr=1: the HDR photo; 2, hdr=again: a DNG of the gallery developed (android/hdrrender.h) */
     typedef int (*hdragain_fn)(int, const adjust_t *, ir_yuv_t *, char *, size_t);
     adjust_t hadj;                             /* the HDR photo's adjustments */
@@ -3157,6 +3167,8 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
         }
         else if (!strcmp(tok, "save=yuv")) do_save = 1;
         else if (!strcmp(tok, "hdr=1")) hdr = 1;
+        else if (!strcmp(tok, "burst=1")) burst = 1;       /* its six frames asked at once */
+        else if (!strcmp(tok, "burst=0")) burst = 0;
         else if (!strcmp(tok, "hdr=again")) hdr = 2;      /* the photo of hdrload, developed again */
         else if (!strcmp(tok, "dng=1")) want_dng = 1;     /* a DNG of the same instant, same name */
         else if (!strcmp(tok, "dng=0")) want_dng = 0;
@@ -3190,6 +3202,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
     int hdr_failed = 0;
     hdryuv_fn hf = (hdryuv_fn)a_dlsym(bridge, "indraw_hdr_yuv");
     if (hdr == 1 && hs->stage != 2) {
+        hdr_burst(bridge, burst);
         if (!hf) { emit("{\"ok\":false,\"error\":\"yuv: bridge has no indraw_hdr_yuv\"}"); return 1; }
         hs->now = now;
         hs->dng[0] = '\0';
@@ -3442,6 +3455,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
         char sw[240], desc[1500], et[24], evs[64] = "", fxd[920] = "";
         int nm = (n == 1 && nev == 0) ? 1 : n;          /* the frames merged */
         if (hdr) { const char *q = strstr(cap, "\"frames\":"); nm = q ? atoi(q + 9) : 1; }   /* the engine's */
+        const int in_burst = hdr == 1 && strstr(cap, "\"given\":true") != NULL;       /* its six frames came at once */
         ex.make = f.make[0] ? f.make : NULL;
         ex.model = f.model[0] ? f.model : NULL;
         /* Software says which JPEG this is and how it was made, so that a HAL
@@ -3491,7 +3505,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
         }
         snprintf(desc, sizeof desc, "RAWfish-ir %s: %d frame%s %s %s at ISO %d%s%s%s; colour NR %d, moire %d, luma NR %d, sharpen %d%s%s%s",
                  merged ? "HDR JPG from RAW" : hdr ? "JPG from RAW" : "JPG from YUV", nm, nm > 1 ? "s" : "",
-                 merged ? "merged and brought to the viewfinder's" : "of", et, f.iso, evs,
+                 merged ? in_burst ? "in one burst, merged and brought to the viewfinder's" : "merged and brought to the viewfinder's" : "of", et, f.iso, evs,
                  nm > 1 && !hdr ? ", merged by tiles" : "",
                  nm > 1 && nev > 0 ? " (the first frame's exposure)" : "",
                  denoise == 1 ? colour : 0, denoise == 1 ? median : 0, luma, sharpen,
@@ -4580,7 +4594,7 @@ int main(int argc, char **argv)
                     if (!strcmp(ccmd, "jpeg")) failed = cmd_jpeg(jpeg, &csave, out);
                     else if (!strcmp(ccmd, "raw")) failed = cmd_raw(bridge, raw, &csave, out);
                     else if (!strcmp(ccmd, "stack")) failed = cmd_stack(stack, &csave, out);
-                    else if (!strcmp(ccmd, "hdr")) failed = cmd_hdr(hdrfn, &csave, out);
+                    else if (!strcmp(ccmd, "hdr")) failed = cmd_hdr(bridge, hdrfn, &csave, out);
                     else if (!strcmp(ccmd, "burst")) failed = cmd_burst(bf, &csave, out);
                     else if (!strcmp(ccmd, "yuv")) failed = cmd_yuv(bridge, &csave, out);
                     else { log_line("# ", "controller: unknown capture line (not run)"); failed = 1; }
@@ -4639,7 +4653,7 @@ int main(int argc, char **argv)
                 if (!strcmp(cmd, "jpeg")) failures += cmd_jpeg(jpeg, &save, out);
                 else if (!strcmp(cmd, "raw")) failures += cmd_raw(bridge, raw, &save, out);
                 else if (!strcmp(cmd, "stack")) failures += cmd_stack(stack, &save, out);
-                else if (!strcmp(cmd, "hdr")) failures += cmd_hdr(hdrfn, &save, out);
+                else if (!strcmp(cmd, "hdr")) failures += cmd_hdr(bridge, hdrfn, &save, out);
                 else if (!strcmp(cmd, "noiseprofile")) failures += cmd_noiseprofile(np, &save, out);
                 else failures += cmd_burst(bf, &save, out);
                 ctl_engine_busy(0);

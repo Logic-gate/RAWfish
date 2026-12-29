@@ -580,7 +580,7 @@ static int view_command(const char *line)
     return 1;
 }
 
-/* "sh name=N type=jpg|raw|yuv hdr=0|1 q=Q noise=M edge=M bracket=off|0|1|2|3 bracket_n=3|5|7
+/* "sh name=N type=jpg|raw|yuv hdr=0|1 burst=0|1 q=Q noise=M edge=M bracket=off|0|1|2|3 bracket_n=3|5|7
  *     frames=auto|1|2|4|8 colour=0..5 median=0..4 luma=0..3 sharpen=0..5 dng=0|1 plain=0|1"
  *     (frames to dng, and plain, for yuv):
  * a press of the shutter (the self-timer is the interface's). The capture
@@ -598,6 +598,7 @@ static int shoot_command(const char *line)
     if ((v = field(line, "name"))) sscanf(v, "%63s", r.name);
     if ((v = field(line, "type"))) { r.raw = !strncmp(v, "raw", 3); r.yuv = !strncmp(v, "yuv", 3); }
     r.hdr = (v = field(line, "hdr")) && atoi(v) == 1;
+    r.burst = r.hdr && (v = field(line, "burst")) && atoi(v) == 1;
     r.frames = 1; r.colour = 2; r.median = 0; r.sharpen = 0;
     if ((v = field(line, "frames"))) r.frames = !strncmp(v, "auto", 4) ? 0 : atoi(v);
     r.frame_noise = g_frame_noise;
