@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- HDR (patch 0789): no more cut edges nor small squares of another tone in the dark and even places of a
+  photo taken by hand. A part of the picture with nothing but noise to go by was put at random by the
+  alignment; it now follows the hand, as the parts with detail tell it. Patch 0783 had made this fault show.
+  Fewer coloured specks along the edges too: a frame is taken or left for the four colours together.
 - **39 languages** (patch 0787), the app, its Settings page and its launcher comment: those of Sailfish OS 5.2.
   Traditional Chinese shows English. English stays the default. Written by an AI, French apart: native readers'
   corrections are welcome (docs/TRANSLATING.md).

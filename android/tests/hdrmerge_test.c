@@ -10,6 +10,8 @@
  *   - the moving object leaves no ghost;
  *   - without the camera's noise model, the one measured is close to the
  *     true one, and the result as good;
+ *   - in a dark or even place, whose tiles hold only noise, the frames are
+ *     put where the hand went, and what moves by itself where it went;
  *   - bad arguments are refused.
  * gcc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -O2 -I android \
  *     android/tests/hdrmerge_test.c -lpthread -lm */
@@ -186,6 +188,61 @@ static int run(int camera_noise, const char *what)
     return 0;
 }
 
+/* A photo as those of 29 December 2026: detail in two bright corners, and between them a wall
+ * and a dark place with nothing to go by, the hand moved and turned a little; in the
+ * middle of the wall a thing that moved by itself. How many tiles are put more than 2
+ * grey pixels from the truth, by the search alone, then once settled. */
+static double corner(double x, double y)
+{
+    if ((x < 330 && y < 250) || (x > 860 && y > 640)) return 60 + 25 * sin(x / 9) * sin(y / 11) + 15 * sin((x + 1.7 * y) / 23);
+    return x > 600 ? 0.8 + 0.4 * x / 1024 : 6 + 4 * x / 1024;
+}
+static double thing(double x, double y) { return 30 + 12 * sin(x / 5) * sin(y / 6) + 8 * sin((x - 1.3 * y) / 13); }
+static void test_settle(void)
+{
+    enum { W = 1024, H = 768 };
+    const double turn = 0.003, sx = 7, sy = -5;
+    uint16_t *px[2];
+    hdr_in_t in;
+    hdr_pyr_t p[2];
+    hdr_field_t f;
+    int i, k, x, y, astray[2] = { 0, 0 }, own = 0, all = 0;
+    char msg[200];
+    memset(&in, 0, sizeof in);
+    in.w = W; in.h = H; in.n = 2; in.white = WHITE;
+    for (i = 0; i < 2; ++i) {
+        px[i] = malloc((size_t)W * H * sizeof **px);
+        if (!px[i]) exit(1);
+        for (y = 0; y < H; ++y)
+            for (x = 0; x < W; ++x) {
+                double v = i ? corner(x - sx - turn * (y - H / 2), y - sy + turn * (x - W / 2)) : corner(x, y);
+                if (x >= 416 + 20 * i && x < 544 + 20 * i && y >= 448 + 12 * i && y < 576 + 12 * i) v = thing(x - 20 * i, y - 12 * i);
+                v += BLACK + sqrt(0.057 * v + 0.18) * nrand();                      /* the Jolla Phone 2's noise at ISO 100, in steps */
+                px[i][y * W + x] = (uint16_t)(v < 0 ? 0 : v + 0.5);
+            }
+        in.f[i].px = px[i]; in.f[i].gain = 1;
+        for (k = 0; k < 4; ++k) in.f[i].black[k] = BLACK;
+        if (hdr_pyr_build(&in, &in.f[i], 0, 2, &p[i])) exit(1);
+    }
+    if (hdr_align(&p[0], &p[1], 2, &f)) exit(1);
+    for (k = 0; k < 2; ++k) {
+        if (k && hdr_settle(&p[0], &p[1], 2, &f)) exit(1);
+        for (all = own = i = 0; i < f.tw * f.th; ++i) {
+            const int cx = 32 * (i % f.tw) + 16, cy = 32 * (i / f.tw) + 16;
+            const double tx = (sx + turn * (cy - H / 2)) / 2, ty = (sy - turn * (cx - W / 2)) / 2;
+            if (cx > 416 && cx < 544 && cy > 448 && cy < 576) { own += f.dx[i] == 10 && f.dy[i] == 6; continue; }
+            if (cx > 370 && cx < 600 && cy > 400 && cy < 620) continue;             /* its edges */
+            ++all; astray[k] += hypot(f.dx[i] - tx, f.dy[i] - ty) > 2;
+        }
+    }
+    snprintf(msg, sizeof msg, "tiles with only noise: %d of %d astray by the search, %d once settled", astray[0], all, astray[1]);
+    CHECK(astray[0] > all / 5 && astray[1] * 100 <= all, msg);
+    snprintf(msg, sizeof msg, "what moved by itself keeps its own shift: %d of 16 tiles", own);
+    CHECK(own == 16, msg);
+    for (i = 0; i < 2; ++i) { hdr_pyr_free(&p[i]); free(px[i]); }
+    free(f.dx); free(f.dy);
+}
+
 int main(void)
 {
     hdr_in_t in;
@@ -195,6 +252,7 @@ int main(void)
     run(1, "camera noise model");
     run(0, "measured noise model");
     run(2, "no read noise given");
+    test_settle();
     memset(&in, 0, sizeof in);
     CHECK(hdr_merge(&in, px, &rep) == -1, "no frames: refused");
     in.w = 63; in.h = 64; in.n = 2; in.white = WHITE;

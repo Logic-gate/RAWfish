@@ -12,6 +12,8 @@
  *     averaged, a four-level pyramid searched tile by tile, coarse to fine;
  *     the shifts are whole quads (two pixels), so that the colours of the
  *     mosaic stay where they are;
+ *   - then, not in HDR+: a tile with nothing but noise to go by takes the
+ *     hand's movement, told by the tiles that have detail (hdr_settle);
  *   - a merge decided PIXEL BY PIXEL, as the 2021 version does (its own
  *     words: "similar to the one used for Super Res Zoom", whose method
  *     Wronski et al. published in 2019): around each pixel, the mean of
@@ -25,7 +27,10 @@
  *     real difference and left out. A hard limit, because the long frame
  *     counts up to tens of times more than a short one (next point): a
  *     softer weight, such as HDR+'s Wiener c s^2 / (d^2 + c s^2), let it
- *     carry a moved or blurred detail into the photo (host test);
+ *     carry a moved or blurred detail into the photo (host test).
+ *     The four colours of a quad are taken or left together, by the mean of
+ *     their four d^2 / s^2 (patch 0789): each for itself, an edge out by a
+ *     pixel took the red of the long frame without its blue;
  *   - each frame merged is weighted by the inverse of its noise: the long
  *     frame, brought to the short frames' scale, is much cleaner in the
  *     shadows, so it carries them; where it clips (90 % of its white) it
@@ -318,6 +323,160 @@ static inline int hdr_align(const hdr_pyr_t *r, const hdr_pyr_t *f, int nt, hdr_
     return 0;
 }
 
+/* ---- the tiles that cannot tell --------------------------------------------
+ * In a dark or even place a tile holds only noise, and the shift found for it is a
+ * draw. The merge then puts there, noise for noise, what was elsewhere: squares of
+ * another tone on a wall, edges cut in the dark. So the hand's movement is taken from the tiles that
+ * can tell, and a tile keeps a shift of its own
+ * only where that explains it better than the noise could: something that moves, or
+ * is nearer. (Patch 0789. Before 0783 this hardly showed: in the dark, nearly nothing
+ * but the reference was merged.) */
+
+/* By how many of its own standard errors the shift (dx, dy) of a tile is better than
+ * (ox, oy): the mean over its pixels of how much nearer the reference it is, over the
+ * error of that mean. The search keeps the best of some 250 shifts, which by the noise
+ * alone comes to 3 or so: HDR_TELL is well over. 0: not to be compared (at the photo's edge). */
+#define HDR_TELL 4.5
+static inline double hdr_better(const hdr_img_t *r, const hdr_img_t *f, int x0, int y0, int T, int dx, int dy, int ox, int oy)
+{
+    double s = 0, ss = 0;
+    int x, y, n = 0;
+    for (y = y0; y < y0 + T && y < r->h; ++y) {
+        if (y + dy < 0 || y + oy < 0 || y + dy >= f->h || y + oy >= f->h) continue;
+        for (x = x0; x < x0 + T && x < r->w; ++x) {
+            double a, e;
+            if (x + dx < 0 || x + ox < 0 || x + dx >= f->w || x + ox >= f->w) continue;
+            a = r->p[(size_t)y * r->w + x];
+            e = fabs(a - f->p[(size_t)(y + oy) * f->w + x + ox]) - fabs(a - f->p[(size_t)(y + dy) * f->w + x + dx]);
+            s += e; ss += e * e; ++n;
+        }
+    }
+    if (n * 2 < T * T) return 0;
+    ss = ss / n - (s / n) * (s / n);             /* e's variance */
+    return ss > 0 ? s / n / sqrt(ss / n) : 0;
+}
+
+typedef struct { const hdr_img_t *r, *f; hdr_field_t *fld; const double *m; uint8_t *tells; int *odx, *ody; } hdr_settle_ctx_t;
+/* Which tiles tell: any step of two to a side is worse than the noise explains. */
+static inline void hdr_tells_rows(void *p, int ty0, int ty1)
+{
+    static const int side[4][2] = { { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 } };
+    const hdr_settle_ctx_t *c = p;
+    const int T = hdr_tile[0];
+    int tx, ty, k;
+    for (ty = ty0; ty < ty1; ++ty)
+        for (tx = 0; tx < c->fld->tw; ++tx) {
+            const int t = ty * c->fld->tw + tx, dx = c->fld->dx[t], dy = c->fld->dy[t];
+            c->tells[t] = 1;
+            for (k = 0; k < 4 && c->tells[t]; ++k)
+                if (hdr_better(c->r, c->f, tx * T, ty * T, T, dx, dy, dx + side[k][0], dy + side[k][1]) < HDR_TELL) c->tells[t] = 0;
+        }
+}
+/* The shift expected at a tile: the hand's, m, and what the tiles that tell around it
+ * have more than that (the lens's distortion, a nearer or farther thing). */
+static inline void hdr_expected(const hdr_settle_ctx_t *c, int tx, int ty, int *dx, int *dy)
+{
+    enum { R = 4 };
+    const int tw = c->fld->tw, th = c->fld->th;
+    double sx = 0, sy = 0, sw = 0.5;             /* (the hand's own part) */
+    int i, j;
+    for (j = ty > R ? ty - R : 0; j <= ty + R && j < th; ++j)
+        for (i = tx > R ? tx - R : 0; i <= tx + R && i < tw; ++i) {
+            const int t = j * tw + i;
+            double w, ex, ey;
+            if (!c->tells[t]) continue;
+            w = exp2(-((i - tx) * (i - tx) + (j - ty) * (j - ty)) / 4.0);
+            ex = c->odx[t] - (c->m[0] + c->m[1] * i + c->m[2] * j); ey = c->ody[t] - (c->m[3] + c->m[4] * i + c->m[5] * j);
+            if (ex * ex + ey * ey > 36) continue;            /* something that moves: its own affair */
+            sw += w; sx += w * ex; sy += w * ey;
+        }
+    *dx = (int)lrint(c->m[0] + c->m[1] * tx + c->m[2] * ty + sx / sw);
+    *dy = (int)lrint(c->m[3] + c->m[4] * tx + c->m[5] * ty + sy / sw);
+}
+/* Each tile's shift: the expected one, unless its own is better: a little
+ * for a tile that tells, beyond what the noise explains for the others. */
+static inline void hdr_settle_rows(void *p, int ty0, int ty1)
+{
+    const hdr_settle_ctx_t *c = p;
+    const int T = hdr_tile[0];
+    int tx, ty, dx, dy;
+    for (ty = ty0; ty < ty1; ++ty)
+        for (tx = 0; tx < c->fld->tw; ++tx) {
+            const int t = ty * c->fld->tw + tx;
+            hdr_expected(c, tx, ty, &dx, &dy);
+            if (hdr_better(c->r, c->f, tx * T, ty * T, T, c->odx[t], c->ody[t], dx, dy) > (c->tells[t] ? 0 : HDR_TELL)) continue;
+            c->fld->dx[t] = dx; c->fld->dy[t] = dy;
+        }
+}
+static inline int hdr_cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+/* The hand's movement from the n tiles that tell, into m: dx = m0 + m1 tx + m2 ty, dy
+ * likewise. First their median shift; then with a turn, by the tiles near it, and again
+ * by those near the result, so that what moves by itself does not count; last, when they
+ * are spread over the photo, a plane for each, which a tilted phone makes. Tiles in one
+ * corner alone would say anything of the opposite one: no plane then. */
+static inline void hdr_hand(const hdr_field_t *f, const uint8_t *tells, int n, int *tmp, double m[6])
+{
+    const int all = f->tw * f->th;
+    const double cx = f->tw / 2.0, cy = f->th / 2.0;
+    int i, k, round;
+    memset(m, 0, 6 * sizeof *m);
+    for (k = 0; k < 2; ++k) {
+        const int *d = k ? f->dy : f->dx;
+        int j = 0;
+        for (i = 0; i < all; ++i) if (tells[i] || n < 12) tmp[j++] = d[i];       /* hardly any: all of them */
+        qsort(tmp, (size_t)j, sizeof *tmp, hdr_cmp_int);
+        m[3 * k] = tmp[j / 2];
+    }
+    for (round = 0; round < 8; ++round) {
+        const double close = round < 2 ? 12 : round < 4 ? 6 : round < 6 ? 4 : 2;     /* grey pixels */
+        double s[6] = { 0 }, b[2][3] = { { 0 } }, mx, my, xx, xy, yy;
+        for (i = 0; i < all; ++i) if (tells[i]) {
+            const double x = i % f->tw, y = i / f->tw;
+            const double ex = f->dx[i] - (m[0] + m[1] * x + m[2] * y), ey = f->dy[i] - (m[3] + m[4] * x + m[5] * y);
+            if (ex * ex + ey * ey > close * close) continue;
+            s[0] += 1; s[1] += x - cx; s[2] += y - cy;
+            s[3] += (x - cx) * (x - cx); s[4] += (x - cx) * (y - cy); s[5] += (y - cy) * (y - cy);
+            for (k = 0; k < 2; ++k) {
+                const double d = k ? f->dy[i] : f->dx[i];
+                b[k][0] += d; b[k][1] += d * (x - cx); b[k][2] += d * (y - cy);
+            }
+        }
+        if (s[0] < 40) return;                   /* too few: the shift alone */
+        mx = s[1] / s[0]; my = s[2] / s[0];
+        xx = s[3] - s[1] * mx; xy = s[4] - s[1] * my; yy = s[5] - s[2] * my;       /* their spread */
+        if (round < 5) {                         /* a turn t: dx = -t y, dy = t x */
+            const double t = (b[1][1] - b[1][0] * mx - (b[0][2] - b[0][0] * my)) / (xx + yy + 1e-9);
+            m[1] = 0; m[2] = -t; m[4] = t; m[5] = 0;
+        } else {
+            const double det = xx * yy - xy * xy;
+            if (xx < 0.03 * s[0] * f->tw * f->tw || yy < 0.03 * s[0] * f->th * f->th || det < 0.1 * xx * yy) return;     /* (all over it: 0.083) */
+            for (k = 0; k < 2; ++k) {
+                const double bx = b[k][1] - b[k][0] * mx, by = b[k][2] - b[k][0] * my;
+                m[3 * k + 1] = (bx * yy - by * xy) / det;
+                m[3 * k + 2] = (by * xx - bx * xy) / det;
+            }
+        }
+        for (k = 0; k < 2; ++k) m[3 * k] = b[k][0] / s[0] - m[3 * k + 1] * (mx + cx) - m[3 * k + 2] * (my + cy);
+    }
+}
+/* All of it, on the finest level's field. 0 / -1. */
+static inline int hdr_settle(const hdr_pyr_t *r, const hdr_pyr_t *f, int nt, hdr_field_t *fld)
+{
+    const int all = fld->tw * fld->th;
+    double m[6];
+    hdr_settle_ctx_t c = { &r->l[0], &f->l[0], fld, m, calloc((size_t)all, 1), malloc((size_t)all * sizeof(int)), malloc((size_t)all * sizeof(int)) };
+    int *tmp = c.odx, i, n = 0;
+    if (!c.tells || !c.odx || !c.ody) { free(c.tells); free(c.odx); free(c.ody); return -1; }
+    hdr_parallel(hdr_tells_rows, &c, fld->th, nt);
+    for (i = 0; i < all; ++i) n += c.tells[i];
+    hdr_hand(fld, c.tells, n, tmp, m);
+    memcpy(c.odx, fld->dx, (size_t)all * sizeof(int));     /* the tiles' own, read while the others are written */
+    memcpy(c.ody, fld->dy, (size_t)all * sizeof(int));
+    hdr_parallel(hdr_settle_rows, &c, fld->th, nt);
+    free(c.tells); free(c.odx); free(c.ody);
+    return 0;
+}
+
 /* The sharpness of a grey level: the mean absolute gradient. */
 static inline double hdr_sharpness(const hdr_img_t *g)
 {
@@ -509,55 +668,64 @@ static inline double hdr_local_mean(const hdr_in_t *in, const hdr_frame_t *f, in
 static inline void hdr_merge_rows_band(hdr_merge_ctx_t *c, int band, int y0, int y1)
 {
     const hdr_in_t *in = c->in;
+    const hdr_frame_t *r = c->f[0];
     const int w = in->w, h = in->h, T = hdr_tile[0];
     const double W = in->white;
-    int x, y, k;
-    for (y = y0; y < y1; ++y) {
-        uint16_t *o = c->out + (size_t)y * w;
-        for (x = 0; x < w; ++x) {
-            const int ph = ((y & 1) << 1) | (x & 1);
-            const hdr_frame_t *r = c->f[0];
-            const double vr = (r->px[(size_t)y * w + x] - r->black[ph]) / (W - r->black[ph]);
-            double num = vr, den = 1.0, v, mr = 0, varr = 0, xr = 0;
-            int inner = x >= 2 && y >= 2 && x < w - 2 && y < h - 2, rclip = 0;
-            if (inner) {
-                mr = hdr_local_mean(in, r, x, y, ph, 2.0, &rclip);
-                xr = mr > 0 ? mr : 0;
-                varr = hdr_var(r, ph, xr);
+    int X, Y, x, y, k, ph;
+    /* Quad by quad (y0, y1: rows of quads): a frame is taken or left for its four colours
+     * together. Each deciding for itself, an edge out by a pixel took one colour of the
+     * long frame and not the next: coloured specks along it. */
+    for (Y = y0; Y < y1; ++Y)
+        for (X = 0; X < w / 2; ++X) {
+            const int inner = X >= 1 && Y >= 1 && X < w / 2 - 1 && Y < h / 2 - 1;
+            double num[4], den[4], mr[4] = { 0 }, varr[4] = { 0 }, xr[4] = { 0 };
+            int clip;
+            for (ph = 0; ph < 4; ++ph) {
+                x = 2 * X + (ph & 1); y = 2 * Y + (ph >> 1);
+                num[ph] = (r->px[(size_t)y * w + x] - r->black[ph]) / (W - r->black[ph]);
+                den[ph] = 1;
+                if (!inner) continue;
+                mr[ph] = hdr_local_mean(in, r, x, y, ph, 2.0, &clip);
+                xr[ph] = mr[ph] > 0 ? mr[ph] : 0;
+                varr[ph] = hdr_var(r, ph, xr[ph]);
             }
             for (k = 1; inner && k < c->n; ++k) {
                 const hdr_frame_t *f = c->f[k];
                 const hdr_field_t *fd = c->fld[k];
-                const int t = (y / 2 / T) * fd->tw + (x / 2 / T);
-                const int sx = x + 2 * fd->dx[t], sy = y + 2 * fd->dy[t];
-                double mf, vark, d2, smd, wr, iv;
-                int fclip;
-                if (sx < 2 || sy < 2 || sx >= w - 2 || sy >= h - 2) continue;   /* shifted outside */
-                mf = hdr_local_mean(in, f, sx, sy, ph, f->is_long ? HDR_LONG_CLIP : 2.0, &fclip);
+                const int t = (Y / T) * fd->tw + X / T, SX = X + fd->dx[t], SY = Y + fd->dy[t];
+                double iv[4], wr = 0;
+                int left = 0;
+                if (SX < 1 || SY < 1 || SX >= w / 2 - 1 || SY >= h / 2 - 1) continue;   /* shifted outside */
                 c->wcnt[band][k]++;
-                if (fclip) continue;                    /* the long frame clips here */
-                /* the frame's variance at the reference's signal, at the
-                 * short frames' scale: its own model at x * gain, / gain^2 */
-                vark = hdr_var(f, ph, xr * f->gain) / (f->gain * f->gain);
-                d2 = (mr - mf) * (mr - mf);
-                smd = (varr + vark) / 9.0;              /* the variance of the means' difference */
-                wr = 1.0 - d2 / (HDR_ROBUST_SIGMAS * HDR_ROBUST_SIGMAS * smd);
-                if (wr <= 0) continue;                  /* a real difference: left out */
+                for (ph = 0; ph < 4 && !left; ++ph) {
+                    const double mf = hdr_local_mean(in, f, 2 * SX + (ph & 1), 2 * SY + (ph >> 1), ph, f->is_long ? HDR_LONG_CLIP : 2.0, &clip);
+                    /* the frame's variance at the reference's signal, at the
+                     * short frames' scale: its own model at x * gain, / gain^2 */
+                    const double vark = hdr_var(f, ph, xr[ph] * f->gain) / (f->gain * f->gain);
+                    const double d2 = (mr[ph] - mf) * (mr[ph] - mf);
+                    const double smd = (varr[ph] + vark) / 9.0;          /* the variance of the means' difference */
+                    wr += d2 / smd / 4;          /* the four colours' mean: noise strays in one, a real difference in all */
+                    left = clip;                 /* the long frame clips here */
+                    iv[ph] = varr[ph] / vark;            /* inverse-variance: the long frame counts more */
+                }
+                wr = 1.0 - wr / (HDR_ROBUST_SIGMAS * HDR_ROBUST_SIGMAS);
+                if (left || wr <= 0) continue;   /* wr: a real difference */
                 wr *= wr;
-                iv = varr / vark;                       /* inverse-variance: the long frame counts more */
                 c->wsum[band][k] += wr;
-                v = (f->px[(size_t)sy * w + sx] - f->black[ph]) / (W - f->black[ph]) / f->gain;
-                num += wr * iv * v;
-                den += wr * iv;
+                for (ph = 0; ph < 4; ++ph) {
+                    x = 2 * SX + (ph & 1); y = 2 * SY + (ph >> 1);
+                    num[ph] += wr * iv[ph] * ((f->px[(size_t)y * w + x] - f->black[ph]) / (W - f->black[ph]) / f->gain);
+                    den[ph] += wr * iv[ph];
+                }
             }
-            (void)rclip;
-            v = num / den;
-            if (v < 0) v = 0;
-            if (v > 1) v = 1;
-            v = in->out_scale * (in->out_black[ph] + v * (W - in->out_black[ph]));
-            o[x] = (uint16_t)(v < 65535.0 ? v + 0.5 : 65535.0);
+            for (ph = 0; ph < 4; ++ph) {
+                double v = num[ph] / den[ph];
+                if (v < 0) v = 0;
+                if (v > 1) v = 1;
+                v = in->out_scale * (in->out_black[ph] + v * (W - in->out_black[ph]));
+                c->out[(size_t)(2 * Y + (ph >> 1)) * w + 2 * X + (ph & 1)] = (uint16_t)(v < 65535.0 ? v + 0.5 : 65535.0);
+            }
         }
-    }
 }
 
 static inline void hdr_merge_rows(void *p, int y0, int y1)
@@ -566,7 +734,7 @@ static inline void hdr_merge_rows(void *p, int y0, int y1)
     /* the band's index: the one hdr_parallel started at y0 (its own cut),
      * so that each thread adds to its own sums */
     int band = 0, i;
-    for (i = 0; i < c->nt; ++i) if ((int)((long)c->in->h * i / c->nt) == y0) { band = i; break; }
+    for (i = 0; i < c->nt; ++i) if ((int)((long)(c->in->h / 2) * i / c->nt) == y0) { band = i; break; }
     hdr_merge_rows_band(c, band, y0, y1);
 }
 
@@ -624,7 +792,7 @@ static inline int hdr_merge(const hdr_in_t *in, uint16_t *out, hdr_report_t *rep
             rpp = &rc_pyr;
         }
         if (hdr_pyr_build(in, &fr[i], clip, nt, &fp)) { if (rpp != &rp) hdr_pyr_free(&rc_pyr); rc = -2; break; }
-        if (hdr_align(rpp, &fp, nt, &fld[i])) rc = -2;
+        if (hdr_align(rpp, &fp, nt, &fld[i]) || hdr_settle(rpp, &fp, nt, &fld[i])) rc = -2;
         hdr_pyr_free(&fp);
         if (rpp != &rp) hdr_pyr_free(&rc_pyr);
         if (!rc) {                               /* the median shift, for the report */
@@ -701,7 +869,7 @@ static inline int hdr_merge(const hdr_in_t *in, uint16_t *out, hdr_report_t *rep
         if (i == ref) continue;
         mc.f[mc.n] = &fr[i]; mc.fld[mc.n] = &fld[i]; ++mc.n;
     }
-    hdr_parallel(hdr_merge_rows, &mc, in->h, nt);
+    hdr_parallel(hdr_merge_rows, &mc, in->h / 2, nt);
     rep->used_pct[ref] = 100.0f;
     for (i = 0, k = 1; i < in->n; ++i) {
         double ws = 0;
