@@ -15,6 +15,10 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- **Ordinary JPG** (patch 0799): less of a green centre under LED lamps (Jolla Phone 2, 26 mm). The red centre
+  it is corrected for comes with daylight, not with LEDs: the correction now follows the light, none under
+  3600 K, in full from 5000 K, in the photo and in the viewfinder (`light=` in `jpg_colour_fix`,
+  `docs/DEVICE-PROFILES.md`). In sunlight a little more red stays in the centre (8 % at most instead of 6).
 - **Lens shading** (patch 0797): no more green centre in HDR photos and DNGs taken under LED lamps (Jolla
   Phone 2, 26 mm). The shipped map took them for filament bulbs, which need twice as much red at the edges;
   it now has an LED's measure. Under a real filament or halogen bulb the centre is about 10 % too red instead

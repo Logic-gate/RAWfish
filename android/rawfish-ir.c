@@ -2763,6 +2763,19 @@ static void colour_temperature(const float gains[4], int *cct, double *duv)
     ct_estimate(g.ct_m1, g.ct_t1, g.ct_t2 > 0 ? g.ct_m2 : NULL, g.ct_t2, n, cct, duv);
 }
 
+/* The light's colour temperature (K) as the automatic white of the viewfinder last
+ * saw it, without the user's warmth and tint; with a white set by hand, that of the
+ * white it starts from. 0: none seen yet. Under g.lock. The one number our JPG and
+ * the viewfinder both choose the strength of the colour fix by (colourfix.h, light=). */
+static int light_seen(void)
+{
+    int cct;
+    double duv;
+    if (!g.wb_base_frozen && !g.wb_fixed && !g.awb_here) return 0;
+    colour_temperature(g.wb_fixed ? g.wb_fixed_gains : g.wb_base_frozen ? g.wb_base_gains : g.awb_gains, &cct, &duv);
+    return cct > 0 ? cct : 0;
+}
+
 /* Remembers the crop a result's frame was taken with, by its sensor
  * timestamp (called under g.lock), so the frame can be announced with it
  * ("fcrop"). Every request that produces a viewfinder frame must record
@@ -2930,16 +2943,17 @@ static void on_preview_result(void *ctx, ACameraCaptureSession *s,
              * (it ran on every result), under the lock as the matrices and
              * the calibration are the session's */
             float focus_real = -1.0f;
-            int cct = 0;
+            int cct = 0, light;
             double duv = 0;
             int have_gains = ACameraMetadata_getConstEntry(res, ACAMERA_COLOR_CORRECTION_GAINS, &e) == ACAMERA_OK && e.count == 4;
             pthread_mutex_lock(&g.lock);
             if (focus >= 0.0f) focus_real = focus_untranslate(focus);
             if (have_gains) colour_temperature(e.data.f, &cct, &duv);
+            light = light_seen();
             pthread_mutex_unlock(&g.lock);
             snprintf(line, sizeof line,
-                     "ae iso=%lld exp_ns=%lld ae_mode=%d ae_state=%d af_state=%d ev=%d focus=%.3f focus_real=%.3f cct=%d duv=%.4f\n",
-                     iso, exp_ns, ae_mode, ae_state, af_state, ev, focus, focus_real, cct, duv);
+                     "ae iso=%lld exp_ns=%lld ae_mode=%d ae_state=%d af_state=%d ev=%d focus=%.3f focus_real=%.3f cct=%d duv=%.4f light=%d\n",
+                     iso, exp_ns, ae_mode, ae_state, af_state, ev, focus, focus_real, cct, duv, light);
         }
         if (g.state_events) emit_event(line);     /* off in run mode: too noisy (read
                                                    * without out_lock: a flag set once
@@ -9942,10 +9956,12 @@ IR_API int indraw_yuv(int focus_mode, float focus_diopters, int64_t exposure_ns,
                       ir_yuv_t *f, char *out, size_t out_size)
 {
     long vf[3][64];
-    int rc;
+    int rc, light;
     photo_white_vf(vf);
+    pthread_mutex_lock(&g.lock); light = light_seen(); pthread_mutex_unlock(&g.lock);   /* before the photo's own white */
     photo_white_arm(&g.yuv_request, 1, exposure_ns <= 0);
     rc = indraw_yuv_impl(focus_mode, focus_diopters, exposure_ns, iso, timeout_ms, f, out, out_size);
+    if (rc == IR_OK) f->light_k = light;
     if (rc == IR_OK) photo_white_check((const long (*)[64])vf, f, 1, out, out_size);
     photo_white_disarm(&g.yuv_request, 1);
     focus_thaw();
@@ -10205,13 +10221,15 @@ IR_API int indraw_yuv_burst(int n, const float *ev, int64_t exposure_ns, int iso
                             ir_yuv_t *frames, int64_t *timestamps, char *out, size_t out_size)
 {
     long vf[3][64];
-    int rc;
+    int rc, light, i;
     burst_focus_wait();                          /* the lens at its distance, a search over (0553) */
     focus_freeze();
     lens_note("before");
     photo_white_vf(vf);
+    pthread_mutex_lock(&g.lock); light = light_seen(); pthread_mutex_unlock(&g.lock);
     photo_white_arm(g.yuv_burst_req, n > 0 && n <= YUV_BURST_MAX ? n : 0, 0);
     rc = indraw_yuv_burst_impl(n, ev, exposure_ns, iso, timeout_ms, frames, timestamps, out, out_size);
+    if (rc == IR_OK) for (i = 0; i < n; ++i) frames[i].light_k = light;
     if (rc == IR_OK) photo_white_check((const long (*)[64])vf, frames, n, out, out_size);
     photo_white_disarm(g.yuv_burst_req, n > 0 && n <= YUV_BURST_MAX ? n : 0);
     /* the DNG asked for this burst (indraw_yuv_dng_next) is used once: cleared

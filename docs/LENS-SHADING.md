@@ -60,6 +60,23 @@ lamp most rooms have. **Under a filament or halogen bulb the centre stays about
 10 % too red**; a calibration of your own under that bulb corrects it, at the LEDs'
 expense.
 
+**Our ordinary JPG** starts from the camera's own correction, which leaves another
+rest: on the same twelve photos (`jpgColourFix=0`), a centre 10 to 13 % too red in
+daylight and 17 % under the filament bulb, but none under the two LEDs, whose edges
+are 5 to 9 % too red instead. The fix (`jpg_colour_fix`, below) removed the same red
+everywhere, hence a green centre under an LED. Since patch 0799 it goes by the
+light (`light=3600,5000`). Its edges over its centre (R/G, the most over the picture),
+computed with `colourfix.c` on the same photos:
+
+| light | not corrected | until patch 0799 | since |
+|---|---|---|---|
+| sun | -14 % | -6 % | -8 % |
+| shade | -11 % | +2 % | +2 % |
+| daylight behind a window | -12 % | 2 % | 2 % |
+| warm LED | +6 % | +16 % | +5 % |
+| cool LED | -6 % | +10 % | +7 % |
+| filament bulb | -16 % | -21 % | -22 % |
+
 (A daylight series taken with RAWfish on 30 Sept gave other values -- 3.50
 in the corners, red BELOW green -- for a reason not established: its lens
 position is unknown (the AF had failed on the diffuser) and RAWfish shot in

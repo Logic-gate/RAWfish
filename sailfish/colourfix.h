@@ -22,6 +22,12 @@
  *              the light ones, in %, 100..500 (default 100: the same). The
  *              camera's tone curve is steep there and makes any cast
  *              stronger; see colourfix_dark;
+ *   light=     two colour temperatures A,B in K: the cast is removed in full
+ *              under a light of B or more, not at all at A or less, in
+ *              between in proportion (in mireds). Default: in full everywhere.
+ *              The JP2's comes with daylight and filament bulbs but not with
+ *              LED lamps, where removing it made the centre green
+ *              (docs/LENS-SHADING.md, "The light"); see colourfix_light;
  *   warmth=    the whole picture's red/blue ratio changed by -50..50 %
  *              (default 0): +W multiplies it by 1 + W/100, -W divides
  *              it by the same, so -30 undoes +30 (red and blue each take
@@ -89,6 +95,8 @@ typedef struct {
     float red_pct[COLOURFIX_RINGS_MAX];
     int strength;                  /* 0..100                                       */
     int dark;                      /* 100..500: the cast's strength in the dark tones, % */
+    double light_lo, light_hi;     /* light=, K (0: whatever the light)            */
+    double light_less;             /* the part of the cast left in for the light, 0..1 (colourfix_light) */
     float red_white;               /* the warmth's part of red_lut (the same everywhere) */
     int warmth;                    /* -50..50                                      */
     int tint;                      /* -50..50 (+ magenta)                          */
@@ -107,6 +115,13 @@ typedef struct {
 /* Reads a description (see the top) into cf; cf->on when it changes
  * anything. 0, or -1 with the reason in err (cf then off). */
 int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn);
+
+/* The part of the cast to remove under a light of k kelvins (light=), 0..1;
+ * 1 without light=, or when the light is unknown (k <= 0). */
+double colourfix_share(const colourfix_t *cf, double k);
+/* The same applied to cf, its tables made again: the red cast alone, neither the
+ * white nor the vignetting. */
+void colourfix_light(colourfix_t *cf, double k);
 
 /* The factors on R' and B' (gamma-encoded; the colour) and on all three
  * (kl, the vignetting) at a distance r2 = r^2 from the centre (r: 1 at the
@@ -144,7 +159,7 @@ double colourfix_poly(const colourfix_t *cf, double c[8]);
 double colourfix_poly_lum(const colourfix_t *cf, double c[8]);
 
 /* The description's own words again (for an event: no spaces inside a
- * value): "red=...", "strength=...", "dark=..." (over 100), "warmth=...", "tint=...", "vig=...",
+ * value): "red=...", "strength=...", "dark=..." (over 100), "light=..." (when given), "warmth=...", "tint=...", "vig=...",
  * "vignette=...", "pivot=..." (when vig= is given), "array=WxH" (when
  * given), separated by spaces. */
 void colourfix_words(const colourfix_t *cf, char *out, size_t n);

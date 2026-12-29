@@ -3345,6 +3345,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
      * (f.field: where the frame's pixels were on it). */
     if (!hdr && cfix.on) {                       /* HDR: from the RAW, its shading already evened out */
         double tc = mono_ms();
+        colourfix_light(&cfix, f.light_k);       /* light=: how much of the cast this light gives */
         if (colourfix_apply_yuv(&cfix, f.field, denoise ? &dn : &f) == 0) colourfixed = 1;
         else log_line("# colourfix: ", "the frame cannot take the correction: not corrected");
         cfix_ms = mono_ms() - tc;
@@ -3645,7 +3646,7 @@ static int yuv_photo(void *bridge, char **save, char *out, hdr_shot_t *hs)
         }
         if (luma > 0) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"luma\":{\"level\":%d,\"sigma\":%.2f,\"ms\":%.0f}", luma, luma_sigma_seen, luma_ms);
         if (sharpen) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"sharpen\":{\"level\":%d,\"ms\":%.0f}", sharpen, rep.ms_sharpen);
-        if (colourfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"colourfix\":{\"ms\":%.0f}", cfix_ms);
+        if (colourfixed) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"colourfix\":{\"ms\":%.0f,\"light\":%d,\"red_part\":%.2f}", cfix_ms, f.light_k, colourfix_share(&cfix, f.light_k));
         if (!hdr) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"white_by\":\"%s\"", white_by);
         if (adjusted) snprintf(out + strlen(out), OUT_SIZE - strlen(out), ",\"adjust\":{\"haze\":%d,\"contrast\":%d,\"vibrance\":%d,\"saturation\":%d,\"haze_t\":%.2f,\"ms\":%.0f}",
                                g_adjust.haze, g_adjust.contrast, g_adjust.vibrance, g_adjust.saturation, haze_seen, adj_ms);

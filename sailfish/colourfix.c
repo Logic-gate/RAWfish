@@ -48,7 +48,7 @@ static double tint_gain(int t) { return t >= 0 ? 1.0 / (1.0 + t / 100.0) : 1.0 -
 static void build(colourfix_t *cf)
 {
     /* a structure zeroed, never read from a description: effect 0 is 100 */
-    const double s = cf->strength / 100.0, x = cf->effect > 0 ? cf->effect / 100.0 : 1.0;
+    const double s = cf->strength / 100.0 * (1.0 - cf->light_less), x = cf->effect > 0 ? cf->effect / 100.0 : 1.0;
     const double w = pow(warmth_ratio(cf->warmth), x);
     int i;
     for (i = 0; i < COLOURFIX_LUT; ++i) {
@@ -86,6 +86,19 @@ static void finish(colourfix_t *cf)
 {
     build(cf);
     cf->on = (cf->rings > 0 && cf->strength > 0) || cf->warmth != 0 || cf->tint != 0 || (cf->vig_rings > 0 && cf->vignette > 0);
+}
+
+double colourfix_share(const colourfix_t *cf, double k)
+{
+    double w;
+    if (!(cf->light_lo > 0) || !(k > 0)) return 1.0;
+    w = (1.0 / cf->light_lo - 1.0 / k) / (1.0 / cf->light_lo - 1.0 / cf->light_hi);   /* in mireds, as the RAW's map (shading.h) */
+    return w < 0 ? 0 : w > 1 ? 1 : w;
+}
+void colourfix_light(colourfix_t *cf, double k)
+{
+    cf->light_less = 1.0 - colourfix_share(cf, k);
+    finish(cf);
 }
 
 int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
@@ -148,6 +161,12 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
             long v = strtol(tok + 5, &e, 10);
             if (e == tok + 5 || *e || v < 100 || v > 500) { if (err) snprintf(err, errn, "dark=: 100..500"); memset(cf, 0, sizeof *cf); return -1; }
             cf->dark = (int)v;
+        } else if (!strncmp(tok, "light=", 6)) {
+            if (sscanf(tok + 6, "%lf,%lf", &cf->light_lo, &cf->light_hi) != 2 || !(cf->light_lo >= 1000) || !(cf->light_hi <= 20000) ||
+                !(cf->light_lo < cf->light_hi)) {
+                if (err) snprintf(err, errn, "light=: two temperatures A,B in K, 1000..20000, A under B");
+                memset(cf, 0, sizeof *cf); return -1;
+            }
         } else if (!strncmp(tok, "warmth=", 7)) {
             long v = strtol(tok + 7, &e, 10);
             if (e == tok + 7 || *e || v < -50 || v > 50) { if (err) snprintf(err, errn, "warmth=: -50..50"); memset(cf, 0, sizeof *cf); return -1; }
@@ -166,7 +185,7 @@ int colourfix_parse(const char *spec, colourfix_t *cf, char *err, size_t errn)
                 memset(cf, 0, sizeof *cf); return -1;
             }
         } else {
-            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, dark=, warmth=, tint=, effect=, vig=, vignette=, pivot=, array=)", tok);
+            if (err) snprintf(err, errn, "unknown \"%.40s\" (red=, strength=, dark=, light=, warmth=, tint=, effect=, vig=, vignette=, pivot=, array=)", tok);
             memset(cf, 0, sizeof *cf); return -1;
         }
     }
@@ -269,6 +288,7 @@ void colourfix_words(const colourfix_t *cf, char *out, size_t n)
     }
     if (l < n) l += (size_t)snprintf(out + l, n - l, "strength=%d warmth=%d tint=%d", cf->strength, cf->warmth, cf->tint);
     if (l < n && cf->dark > 100) l += (size_t)snprintf(out + l, n - l, " dark=%d", cf->dark);
+    if (l < n && cf->light_lo > 0) l += (size_t)snprintf(out + l, n - l, " light=%.0f,%.0f", cf->light_lo, cf->light_hi);
     if (l < n && cf->effect > 100) l += (size_t)snprintf(out + l, n - l, " effect=%d", cf->effect);
     if (cf->vig_rings > 0 && l < n) {
         l += (size_t)snprintf(out + l, n - l, " vig=");

@@ -49,6 +49,26 @@ int main(void)
     CHECK(colourfix_parse("tint=60", &cf, err, sizeof err) != 0, "tint out of range refused");
     CHECK(colourfix_parse("tint=-10", &cf, err, sizeof err) == 0 && cf.on && cf.tint == -10, "a tint alone: something to do");
     CHECK(colourfix_parse("array=4096", &cf, err, sizeof err) != 0, "a bad array refused");
+    {   /* light=: the red cast alone follows the light, not the white nor the vignetting */
+        static const char *const bad[] = { "light=3600", "light=5000,3600", "light=3600,3600", "light=10,5000", "light=nan,5000" };
+        char words[600];
+        colourfix_t full, l, back;
+        size_t i;
+        const char *spec = "red=20,10,0 strength=80 light=3600,5000 warmth=10 vig=100,60";
+        for (i = 0; i < sizeof bad / sizeof bad[0]; ++i) CHECK(colourfix_parse(bad[i], &l, err, sizeof err) != 0, "refused: %s", bad[i]);
+        CHECK(colourfix_parse(spec, &full, err, sizeof err) == 0, "light read: %s", err);
+        CHECK(colourfix_share(&full, 0) == 1 && colourfix_share(&full, 3000) == 0 && colourfix_share(&full, 3600) == 0 &&
+              colourfix_share(&full, 5000) == 1 && colourfix_share(&full, 9000) == 1, "in full above, none below, in full when unknown");
+        CHECK(fabs(colourfix_share(&full, 2.0 / (1.0 / 3600 + 1.0 / 5000)) - 0.5) < 1e-9, "half way in mireds");
+        l = full; colourfix_light(&l, 3500);
+        CHECK(fabsf(l.red_lut[0] - l.red_white) < 1e-6f && l.blue == full.blue && l.lum_lut[200] == full.lum_lut[200], "an LED: no red fix, the rest unchanged");
+        colourfix_light(&l, 5500);
+        CHECK(l.red_lut[0] == full.red_lut[0] && l.red_lut[100] == full.red_lut[100], "daylight again: the whole fix again");
+        colourfix_words(&full, words, sizeof words);
+        CHECK(colourfix_parse(words, &back, err, sizeof err) == 0 && back.light_lo == 3600 && back.light_hi == 5000, "light read back: %s", words);
+        colourfix_parse("red=20,0", &l, err, sizeof err);
+        CHECK(colourfix_share(&l, 3000) == 1, "without light=: whatever the light");
+    }
     CHECK(colourfix_parse("", &cf, err, sizeof err) == 0 && !cf.on, "empty: nothing to do");
     CHECK(colourfix_parse("red=10,0 strength=0", &cf, err, sizeof err) == 0 && !cf.on, "strength 0: nothing to do");
 

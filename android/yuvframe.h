@@ -19,6 +19,8 @@ typedef struct {
     int wb_manual;
     int white_done;             /* the camera applied the user's white (photowhite.h):
                                  * the warmth and the tint are in the frame     */
+    int light_k;                /* the light's colour temperature as the viewfinder's
+                                 * automatic white saw it, K; 0 unknown (colourfix.h, light=) */
     int flash;                  /* Exif Flash value; 0 unknown (not written)     */
     float digital_zoom;         /* the zoom in force (1 = none)                  */
     char make[64], model[64];   /* the phone's, for the Exif                     */
