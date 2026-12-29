@@ -173,7 +173,7 @@ how much) and `min_focus_real=` (the closest focus in the diopters manual
 focus works in: the HAL's through the calibration table). Since 0.3.11,
 `jpg_default=frames,colour,moire,luma,sharpen`: our
 JPG's processing by default on this camera (its device profile's `jpg_*`
-keys, else the app's `1,2,0,0,3`), what the menu's green rings
+keys, else the app's `auto,2,0,0,3`), what the menu's green rings
 and "default" in `rawfish-ir.conf` mean (`luma_nr=` until 0.3.11-550,
 the luminance filter alone). The meter lines
 (`meter`, `vfmeter`) carry `mclip_lo=` / `mclip_hi=`, the metered area's
@@ -239,7 +239,6 @@ as events.
 | `xp source raw` / `xp source vf` | which meter drives the loop (the RAW meter in raw, the viewfinder's otherwise) |
 | `xp pvfps N` | the target frame rate of a Σ preview (1..30, 10 by default): one frame of the stack's exposure, as short as that, ISO permitting |
 | `xp state` | the state once |
-
 | `fc mode cont\|once\|manual` | the focus mode (applied to the preview; drops the reference) |
 | `fc mode manual search` | the FOCUS button entering manual: AF off where the lens is (`focus hold`), then one search in the middle, whose distance becomes the manual one (no trip to the manual distance first); a camera without focus searches (`touch_focus_off`) gets the plain `fc mode manual` |
 | `fc search` | one search in the middle (as `fc ref 0.5 0.5`), in the mode in force |
@@ -249,14 +248,12 @@ as events.
 | `fc clear` | the reference removed (regions reset, exposure freed, mode restated) |
 | `fc scene on\|off` | a scene drives the exposure: no spot measure after a tap |
 | `fc state` | the state once |
-
 | `vw zoom Z` / `vw loupe L` | the digital zoom (photo crop) / the focus loupe factor (1 closes it) |
 | `vw pan DU DV` | moves the loupe by a fraction of the display window (the interface undoes its view rotation first) |
 | `vw gesture on\|off` | a finger moves the loupe: the HAL crop stays at the zoom window meanwhile |
 | `vw tap U V` | a tap at a display-window point: the controller maps it to the viewfinder frame and runs the focus sequence (as `fc ref`) |
 | `vw clear` / `vw state` | the reference point forgotten / the state once |
-
-| `sh name=N type=jpg\|raw\|yuv [hdr=1 [burst=1]] q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 [dng=1] [plain=1]` | a press of the shutter: the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw; `plain=1`: a Rolapoid saved without it too; `hdr=1`: the HDR photo, `hdr` in raw, the ordinary JPG and the HDR one by `yuv ... hdr=1` with type yuv, with its DNG if `dng=1`, `burst=1` passed on), run as if typed; the self-timer is the interface's |
+| `sh name=N type=jpg\|raw\|yuv [hdr=1 [burst=1]] [frames=auto\|1\|2\|4\|8 colour=C median=D luma=L sharpen=S] q=Q noise=M edge=M bracket=off\|0\|1\|2\|3 bracket_n=3\|5\|7 [dng=1] [plain=1]` | a press of the shutter (`frames` to `sharpen`: type yuv, as for `yuv`; `auto`: by the ISO): the controller turns it into the engine's `jpeg` / `raw` / `stack` / `burst` lines (the held pair, the manual distance, a stack for a Σ speed, a burst or shots in turn for a bracket: bracket 0 takes `bracket_n` frames the same, 3 by default -- the menu's x3, x5, x7; bracket N three exposures; `type=jpg` with `dng=1`: the JPEG series, then the same series in raw; `plain=1`: a Rolapoid saved without it too; `hdr=1`: the HDR photo, `hdr` in raw, the ordinary JPG and the HDR one by `yuv ... hdr=1` with type yuv, with its DNG if `dng=1`, `burst=1` passed on), run as if typed; the self-timer is the interface's |
 
 Event: `vwstate zoom= loupe= view=x,y,w,h ref=has,u,v` -- the view window to
 show (array-normalised) and the reference point in display-window

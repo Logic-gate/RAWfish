@@ -83,7 +83,7 @@
 IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "colortemp.h"           /* the white balance as a colour temperature */
 #include "yuvsize.h"             /* the YUV stream a photo is averaged down from */
-#include "sunlight.h"
+#include "sunlight.h"            /* is the scene lit by the sun? (the shading map, our JPG's fix) */
 #include "shading.h"             /* the measured lens-shading calibration     */
 #include "lensdist.h"            /* the lens distortion model and its remap   */
 #include "shading_build.h"       /* building one from flat-field captures     */
@@ -96,7 +96,7 @@ IR_API void indraw_yuv_free(ir_yuv_t *f);
 #include "photowhite.h"          /* the user's white asked of the camera for our JPG */
 #include "hdrrender.h"           /* and its development into a JPG's frame         */
 #include "dngread.h"             /* a DNG of ours read back, to develop it again   */
-#include "mapsmooth.h"   /* a shading map without a grid */
+#include "mapsmooth.h"           /* a shading map without a grid */
 
 /* Our JPG's processing when the device profile gives no default (see
  * indraw_set_jpg_default): the app's own, the same in the CLI and the menu. */
@@ -2617,8 +2617,6 @@ static void on_raw_image(void *ctx, AImageReader *reader)
     pthread_mutex_unlock(&g.lock);
 }
 
-/* Still capture finished: copy what the camera really applied.
- * The result object is only valid during this callback. */
 /* The next photo is not announced to the interface ("captured", the white flash),
  * until 0: the JPG taken just before an HDR photo's frames, which announce the
  * end of both. */
@@ -2636,6 +2634,8 @@ static void captured_now(void)
     if (ev) emit_event(ev);
 }
 
+/* Still capture finished: copy what the camera really applied.
+ * The result object is only valid during this callback. */
 static void on_capture_completed(void *ctx, ACameraCaptureSession *s,
                                  ACaptureRequest *req, const ACameraMetadata *res)
 {

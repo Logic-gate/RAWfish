@@ -70,6 +70,8 @@ static const char *const k_conf_head =
         "Settings NOT in this file (dconf, from Settings > Apps > RAWfish-ir):\n"
         "  /apps/rawfish-ir/menu/startMode     last | simple | advanced   mode at start\n"
         "  /apps/rawfish-ir/menu/startManual   true | false               start in manual focus + exposure\n"
+        "  /apps/rawfish-ir/menu/zebraAtStart, peakingAtStart   true | false     the two aids on at start\n"
+        "  /apps/rawfish-ir/wb/                each camera's white (warmth and tint)\n"
         "  /apps/rawfish-ir/menu/showScenes    true | false               scenes in the camera menu (no switch in Settings at present)\n"
         "  output folders and file prefix (the [output] settings of the Settings page)\n"
         "The device's own data (sensor limits, focus calibration, the default JPG\n"
@@ -206,8 +208,8 @@ static const conf_key_t k_conf_keys[] = {
     { "menu", "bracket", "off", "list:off,0x3,0x5,0x7,1,2,3,0",
         "Bracketing: off; 0x3, 0x5, 0x7 = three, five or seven shots at the same\n"
         "exposure (x3, x5, x7); 1, 2, 3 = three shots at -N, 0, +N stops. In JPG\n"
-        "they are the camera's own JPEGs; with a DNG with each JPG (Settings), the\n"
-        "JPEG series, then the same series as DNGs.\n"
+        "they are the camera's own JPEGs; with TYPE on jpg+dng, the JPEG series, then\n"
+        "the same series as DNGs.\n"
         "                                    values: off, 0x3, 0x5, 0x7, 1, 2, 3   default off\n" },
     { "menu", "gridOn", "0", "list:0,1",
         "Rule-of-thirds grid.                          values: 0, 1            default 0\n" },
@@ -284,7 +286,8 @@ static const conf_key_t k_conf_keys[] = {
     { "jpeg", "jpgColourFix", "1", "list:0,1",
         "The colour shading and vignetting fix of our JPG, where the camera's\n"
         "device profile has one (docs/DEVICE-PROFILES.md, jpg_colour_fix). On the\n"
-        "Jolla Phone 2's 26 mm: half its red centre removed, half the vignetting\n"
+        "Jolla Phone 2's 26 mm: its red centre removed, as much as the light calls\n"
+        "for (all of it in the sun, none under a warm LED), and half the vignetting\n"
         "evened out (the centre darkened as much as the corners are brightened).\n"
         "The viewfinder shows it too. Not part of it: each camera's white (warmth\n"
         "and tint, Settings > Apps > RAWfish-ir), which applies either way. The\n"

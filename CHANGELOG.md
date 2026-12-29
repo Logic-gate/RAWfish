@@ -14,7 +14,11 @@ repository). Newest first.
 - The Xperia XA2 runs indRAW as a proof of concept (32-bit, 16:9
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
-## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+## 0.3.13 (beta) — HDR and Develop, each camera's white, the Rolapoid, 39 languages (patches 0636–0807)
+- A review of everything since 0.3.12 (patch 0807). Phones that cannot take the ordinary JPG with the HDR photo
+  (the XA2): TYPE says HDR, and no longer HDR + JPG. Develop: closed without a Save, it no longer moves the gallery
+  to a photo taken just before it was opened. The user guide, the engine's reference and rawfish-ir.conf.readme
+  brought up to date (TYPE's jpg+dng, the red centre by the light, what 0.3.13 resets).
 - **HDR** (patches 0785, 0805): on or off, the six RAW frames always asked of the camera in one burst, no more
   one by one, so as to hold still for less time. A camera that does not give them is not asked again until it is reopened: they are then taken one by
   one, as before. HDR is no longer in simple mode.

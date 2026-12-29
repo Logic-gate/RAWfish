@@ -1012,7 +1012,7 @@ Item {
                 onPicked: menu.hdrChosen = value }
             // Flash: off / auto / on (fires with the photo; automatic exposure
             // meters with a pre-flash first, ~0.5-1 s more) / torch (continuous).
-            // Right after Mode, in simple mode too.
+            // In simple mode too.
             MenuColumn { visible: !!(menu.viewfinder && menu.viewfinder.caps.flash)
                 colW: band.colW; maxRows: band.maxRows; header: header
                 dimmed: menu.hdrOn; dimmedHint: qsTr("HDR: no flash")

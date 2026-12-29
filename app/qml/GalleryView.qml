@@ -34,11 +34,8 @@ Item {
     property var viewfinder                 // the camera's IndrawPreview: folders, deleteFile()
     property var cameraPage                 // returnToCaptureMode()
     property var editor                     // HdrTuner: a photo developed again from its DNG
-    readonly property string folder: viewfinder ? "file://" + viewfinder.jpgDir : ""
-    readonly property string dngFolder: viewfinder ? "file://" + viewfinder.dngDir : ""
     // A zoomed picture pans: the switcher must not take the drag then.
     readonly property bool positionLocked: slides.currentItem ? slides.currentItem.zoomed : false
-    readonly property bool atNewest: slides.currentIndex === 0
     function toNewest() { slides.moveTo(0, PagedView.Immediate) }
     function toCamera() { if (cameraPage) cameraPage.returnToCaptureMode() }
 

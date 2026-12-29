@@ -137,7 +137,7 @@ int ctl_shoot_lines(const ctl_shoot_req_t *req, const ctl_exp_state_t *xs,
         return 1;
     }
     /* A bracket: the camera's JPEGs (type jpg) or DNGs (type raw) -- and
-     * with JPG + DNG (Settings, req->dng), the camera's JPEGs first, then
+     * with jpg+dng (TYPE; req->dng), the camera's JPEGs first, then
      * the same series again as DNGs (0.3.11, patch 0553): two series one
      * after the other, not one exposure for both (our own JPG of each shot
      * would have spaced the shots by its processing, about 1 s each).

@@ -301,7 +301,7 @@ Rectangle {
     Connections {
         target: tuner.viewfinder
         onFileWritten: if (kind === "jpeg") {
-            if (tuner.open) tuner.saved = path
+            if (tuner.ready) tuner.saved = path   // (before that: a photo taken just before, still being finished)
             if (tuner.saving) { tuner.saving = false; tuner.said = qsTr("Saved") }
         }
         onShotFailed: if (tuner.saving) { tuner.saving = false; tuner.said = qsTr("Not saved") }

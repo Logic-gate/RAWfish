@@ -26,15 +26,16 @@
  * slider turns the chosen one on. Each start of the app begins with every effect off, their levels
  * kept (patch 0585).
  *
- * The effects, in the panel's order (allEffects): the adjustments Contrast,
- * Saturation, Vibrance and Haze removal, the first three -100..100 with 0 in
- * the middle of the slider; Grain, Bleach (the bleach
- * bypass), Vignette (patch 0581), Grain and Soft (patch 0583), Super 8
+ * The effects (allEffects gives their order in the panel): the adjustments
+ * Contrast, Saturation, Vibrance and Haze removal, the first three -100..100
+ * with 0 in the middle of the slider; Bleach (the bleach bypass) and
+ * Vignette (patch 0581), Grain and Soft (patch 0583), Super 8
  * (patch 0584), Rolapoid (0695), Leaks (0586), Toning and Split (0589: Toning and
  * Split show their toners and pairs as choices, under what they do), each square
  * marked when its effect is on. The slider is the chosen effect's strength.
  *
- * The settings are the menu's (SettingsMenu: filterBleach..., kept in rawfish-ir.conf [filters]); the panel only shows and changes them.
+ * The settings are the menu's (SettingsMenu: filterBleach..., kept in
+ * rawfish-ir.conf [filters]); the panel only shows and changes them.
  * The camera page holds it in a box the size of the image, clipped: it
  * slides in at the image's right edge, never over the deck.
  */

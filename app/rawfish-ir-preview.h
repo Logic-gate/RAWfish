@@ -259,10 +259,10 @@ class IndrawPreview : public QQuickItem
      * share of the viewfinder's brightest pixels is striped. zebraLevel and
      * zebraLuma then do not apply. Nothing is striped until a first measure. */
     Q_PROPERTY(bool zebraRawShare READ zebraRawShare WRITE setZebraRawShare NOTIFY aidsChanged)
-    /* The RAW zebra's share times this (rawfish-ir.conf zebraStrength: 130 %
-     * = 1.3, a third more striped). */
     /* Faint stripes, dark ones only (HDR; patch 0731). */
     Q_PROPERTY(bool zebraFaint READ zebraFaint WRITE setZebraFaint NOTIFY aidsChanged)
+    /* The RAW zebra's share times this (rawfish-ir.conf zebraStrength: 130 %
+     * = 1.3, a third more striped). */
     Q_PROPERTY(qreal zebraShareScale READ zebraShareScale WRITE setZebraShareScale NOTIFY aidsChanged)
     /* The focus point's magnifier: a disc of bubbleRadius (item pixels, 0 =
      * none) centred on bubbleCentre (item coordinates, the item's rotation

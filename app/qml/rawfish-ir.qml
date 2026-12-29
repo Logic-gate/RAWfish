@@ -2610,7 +2610,7 @@ ApplicationWindow {
                     exposure.resetAuto()
                 }
                 // The zebra and the peaking at the start: on or off as the
-                // Settings page says (menuConf; both on by default), in either
+                // Settings page says (menuConf; both off by default), in either
                 // mode. Toggling them does not change that.
                 Component.onCompleted: {
                     // Settings asked for the defaults: the file is set aside
@@ -2833,7 +2833,7 @@ ApplicationWindow {
                         CycleButton {
                             width: parent.width; height: (parent.height - parent.topPadding) / page.leftButtons
                             compact: page.compactDeck
-                            caption: qsTr("TYPE"); value: settingsMenu.hdrOn ? qsTr("HDR\n+ JPG") : page.typeLabel(page.typeChosen)
+                            caption: qsTr("TYPE"); value: settingsMenu.hdrOn ? (page.ownJpeg ? qsTr("HDR\n+ JPG") : qsTr("HDR")) : page.typeLabel(page.typeChosen)
                             // A photo being taken or computed (viewfinder.processing):
                             // three dots turn round the button, each a little behind
                             // and fainter than the one before.
