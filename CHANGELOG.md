@@ -15,6 +15,9 @@ repository). Newest first.
   sensor); RAW and Σ work there (tried 24 Nov 2026).
 
 ## 0.3.13 (beta) — each camera's white, the plumb level, haze removal and colour (patches 0636–0755)
+- Zebra and focus peaking are off at the start (patch 0795), to spare the battery; their buttons are where they
+  were. To have them on again: Settings > Apps > RAWfish-ir. If they still come on, that page had kept them on:
+  switch them off there.
 - **Develop** (patch 0793): the viewfinder sleeps while a photo is open there, and wakes when it is closed.
   Its sensor, its light meter and its aids ran on behind the page and warmed the phone for nothing.
 - HDR (patch 0791): the exposure is no longer learned from Develop's Saves, everything else still is. It

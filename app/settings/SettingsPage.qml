@@ -46,8 +46,8 @@ Page {
         property bool showScenes: false
         property bool processingColumns: false
         property bool startManual: false
-        property bool zebraAtStart: true        // the viewfinder aids on at the start
-        property bool peakingAtStart: true
+        property bool zebraAtStart: false       // the viewfinder aids on at the start
+        property bool peakingAtStart: false
     }
     ConfigurationGroup {
         id: wb

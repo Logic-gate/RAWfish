@@ -63,8 +63,8 @@ ApplicationWindow {
         property bool showScenes: false              // scenes in the camera menu
         property bool processingColumns: false       // the JPG processing columns in the camera menu
         property bool startManual: false             // start in manual focus + exposure
-        property bool zebraAtStart: true             // the zebra on at the start
-        property bool peakingAtStart: true           // the focus peaking on at the start
+        property bool zebraAtStart: false            // the zebra on at the start
+        property bool peakingAtStart: false          // the focus peaking on at the start
     }
     // Each camera's white (Settings > Apps > RAWfish-ir): its warmth and tint,
     // % each, keys warmth_<ID> and tint_<ID>; set_<ID> once they hold a value
