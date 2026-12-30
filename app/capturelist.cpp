@@ -5,7 +5,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QRegularExpression>
 #include <QRunnable>
 #include <QThreadPool>
 
@@ -14,16 +13,20 @@
 
 /* ---- names ---------------------------------------------------------------- */
 
+CaptureNames::CaptureNames()
+    : m_time(QStringLiteral("(?:^|_)(\\d{4})(\\d{2})(\\d{2})_(\\d{2})(\\d{2})(\\d{2})(?:_(\\d{3})(?:-(\\d+))?)?(_dev(?:-(\\d+))?)?\\.[A-Za-z]+$")),
+      m_wanted(QStringLiteral("_(?:.{6}|.{3}|.{3}-.*)\\.(jpe?g|dng)$"), QRegularExpression::CaseInsensitiveOption)
+{
+}
+
 /* NAME_YYYYMMDD_HHMMSS.EXT, to the second, or NAME_YYYYMMDD_HHMMSS_mmm.EXT, to the
  * millisecond, when a shot in the same second came first: the plain name is the earlier
  * one; no NAME: the date first. A JPG developed again ("_dev", "_dev-2" at the end) comes
  * just after its photo. The name's time and not the file's: the three JPEGs of a bracket
  * are written by another thread, and their times do not follow the shots (14 Nov 2026). */
-double CaptureList::nameTime(const QString &n)
+double CaptureNames::time(const QString &n) const
 {
-    static thread_local const QRegularExpression re(QStringLiteral(      /* used by the reading's thread too */
-        "(?:^|_)(\\d{4})(\\d{2})(\\d{2})_(\\d{2})(\\d{2})(\\d{2})(?:_(\\d{3})(?:-(\\d+))?)?(_dev(?:-(\\d+))?)?\\.[A-Za-z]+$"));
-    const QRegularExpressionMatch m = re.match(n);
+    const QRegularExpressionMatch m = m_time.match(n);
     if (!m.hasMatch()) return -1;
     const auto num = [&m](int i) { return m.capturedRef(i).toInt(); };
     const QDate d(num(1), num(2), num(3));
@@ -37,12 +40,10 @@ double CaptureList::nameTime(const QString &n)
 
 /* The names FolderListModel was asked for: *_??????.EXT, *_???.EXT, *_???-*.EXT. The date
  * at the end is enough; the others are for older or renamed files. */
-bool CaptureList::wanted(const QString &n, bool *dng)
+bool CaptureNames::wanted(const QString &n, bool *dng) const
 {
-    static thread_local const QRegularExpression re(QStringLiteral("_(?:.{6}|.{3}|.{3}-.*)\\.(jpe?g|dng)$"),
-                                       QRegularExpression::CaseInsensitiveOption);
     if (n.startsWith(QLatin1Char('.'))) return false;        /* hidden, or being written */
-    const QRegularExpressionMatch m = re.match(n);
+    const QRegularExpressionMatch m = m_wanted.match(n);
     if (!m.hasMatch()) return false;
     *dng = m.captured(1).compare(QLatin1String("dng"), Qt::CaseInsensitive) == 0;
     return true;
@@ -60,11 +61,11 @@ QString CaptureList::previewOf(const QString &dng)
     return dng.left(slash) + QStringLiteral("/.previews/") + dng.mid(slash + 1, dot - slash - 1) + QStringLiteral("_vf.jpg");
 }
 
-static bool fill(const QString &dir, const QString &name, bool dng, Capture *c)
+static bool fill(const CaptureNames &names, const QString &dir, const QString &name, bool dng, Capture *c)
 {
     c->path = dir + QLatin1Char('/') + name;
     c->dng = dng;
-    c->t = CaptureList::nameTime(name);
+    c->t = names.time(name);
     if (c->t < 0) {                                          /* no date in it: the file's */
         const QFileInfo fi(c->path);
         if (!fi.isFile()) return false;
@@ -93,7 +94,7 @@ signals:
     void done(int run, const QVector<Capture> &found);
 private:
     /* The names alone (readdir): asking for each file's details was what took the time. */
-    static void read(const QString &dir, bool dngs, QVector<Capture> *found)
+    void read(const QString &dir, bool dngs, QVector<Capture> *found) const
     {
         DIR *d = dir.isEmpty() ? nullptr : opendir(QFile::encodeName(dir).constData());
         if (!d) return;
@@ -101,11 +102,12 @@ private:
             const QString name = QFile::decodeName(e->d_name);
             Capture c;
             bool dng;
-            if (e->d_type == DT_DIR || !CaptureList::wanted(name, &dng) || dng != dngs) continue;
-            if (fill(dir, name, dng, &c)) found->append(c);
+            if (e->d_type == DT_DIR || !m_names.wanted(name, &dng) || dng != dngs) continue;
+            if (fill(m_names, dir, name, dng, &c)) found->append(c);
         }
         closedir(d);
     }
+    const CaptureNames m_names;                              /* this thread's own */
     const int m_run;
     const QString m_jpgDir, m_dngDir;
 };
@@ -189,7 +191,7 @@ int CaptureList::rowOf(const QString &path) const
 {
     Capture c;
     c.path = path;
-    c.t = nameTime(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1));
+    c.t = m_names.time(path.mid(path.lastIndexOf(QLatin1Char('/')) + 1));
     if (c.t >= 0) {
         const int k = place(c);
         return k < m_rows.size() && m_rows.at(k).path == path ? k : -1;
@@ -203,8 +205,8 @@ bool CaptureList::make(const QString &path, Capture *c) const
     const int slash = path.lastIndexOf(QLatin1Char('/'));
     const QString dir = path.left(slash), name = path.mid(slash + 1);
     bool dng;
-    return slash > 0 && wanted(name, &dng) && dir == (dng ? m_dngDir : m_jpgDir) && QFileInfo(path).isFile()
-        && fill(dir, name, dng, c);
+    return slash > 0 && m_names.wanted(name, &dng) && dir == (dng ? m_dngDir : m_jpgDir) && QFileInfo(path).isFile()
+        && fill(m_names, dir, name, dng, c);
 }
 
 /* Around every change. A new capture that comes while the newest is shown is shown, as

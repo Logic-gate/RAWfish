@@ -497,6 +497,17 @@ gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/indraw-c
     || { echo "app/conftable.h: the host test does not build"; exit 1; }
 /tmp/indraw-conftable-test || { echo "app/conftable.h: the table is not coherent (see above)"; exit 1; }
 
+# No thread_local variables in the app (app/capturelist.h, CaptureNames, says why). The
+# comments may name them: they are taken away first.
+python3 - "$root" <<'PYEOFT' || exit 1
+import glob, re, sys
+bad = []
+for f in glob.glob(sys.argv[1] + "/app/*.cpp") + glob.glob(sys.argv[1] + "/app/*.h"):
+    code = re.sub(r'/\*.*?\*/|//[^\n]*', '', open(f).read(), flags=re.S)
+    if re.search(r'\b(thread_local|__thread)\b', code): bad.append(f)
+if bad: sys.exit("thread_local in the app, it would crash on the phone (app/capturelist.h): " + ", ".join(bad))
+PYEOFT
+
 # The gallery's list of captures (app/capturelist.cpp), 10000 of them included: Qt code,
 # tested where Qt 5's headers and moc are installed.
 moc5=$(ls /usr/lib/qt5/bin/moc 2>/dev/null || command -v moc-qt5 || true)

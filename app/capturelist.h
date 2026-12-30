@@ -9,7 +9,7 @@
  *
  * Here:
  *   - the folders are read in another thread (refresh): the names alone, which
- *     give the date (nameTime); only a file whose name has none is asked for its
+ *     give the date (CaptureNames); only a file whose name has none is asked for its
  *     details. When: at the start, when a folder changes, when the gallery opens;
  *   - a new photo, a deleted or a renamed one is one row changed (fileWritten,
  *     fileGone, fileRenamed): the folder is not read;
@@ -22,6 +22,7 @@
 #define RAWFISH_IR_CAPTURELIST_H
 
 #include <QAbstractListModel>
+#include <QRegularExpression>
 #include <QSet>
 #include <QString>
 #include <QTimer>
@@ -35,6 +36,22 @@ struct Capture {
     bool dng = false;
 };
 Q_DECLARE_TYPEINFO(Capture, Q_MOVABLE_TYPE);
+
+/* What a file's name says. Each thread has its own: the list has one, each reading of
+ * the folders another. An object, and not `thread_local` variables, which this app must
+ * not have (patch 0821): Sailfish loads it as a library into a program already running,
+ * and they would then lie on memory that is not ours, which Android's libraries, the
+ * graphics driver among them, use too. The app crashed on its return after a photo.
+ * scripts/check-host.sh refuses them. */
+class CaptureNames
+{
+public:
+    CaptureNames();
+    double time(const QString &fileName) const;              /* the capture's time, -1 without one */
+    bool wanted(const QString &fileName, bool *dng) const;   /* is it a capture's name? */
+private:
+    const QRegularExpression m_time, m_wanted;
+};
 
 class CaptureList : public QAbstractListModel
 {
@@ -78,11 +95,8 @@ public:
     Q_INVOKABLE void fileRenamed(const QString &from, const QString &to);
     Q_INVOKABLE void fileGone(const QString &path);          /* ignored while the file is there */
 
-    /* The capture's time from its name, -1 without one; whether the name is one of a
-     * capture; the order of the list (newest first; the files of one moment by their
-     * paths, always the same way); a DNG's preview, in .previews/. */
-    static double nameTime(const QString &fileName);
-    static bool wanted(const QString &fileName, bool *dng);
+    /* The order of the list (newest first; the files of one moment by their paths,
+     * always the same way); a DNG's preview, in .previews/. */
     static bool before(const Capture &a, const Capture &b);
     static QString previewOf(const QString &dng);
 
@@ -109,6 +123,7 @@ private:
     void begin();
     void end();
 
+    const CaptureNames m_names;
     QVector<Capture> m_rows;
     QString m_jpgDir, m_dngDir;
     QUrl m_newestJpg;

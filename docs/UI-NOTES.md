@@ -714,6 +714,14 @@ ours.
   the app comes back to it; only the differences go into the list;
 - a DNG's preview is looked for when its page is made, by its name.
 
+Its first version kept two `thread_local` variables, and the app crashed when it came back
+to the front after a photo (found and removed in patch 0821). Sailfish starts an app by
+loading it, as a library, into a program already running. `thread_local` variables of an
+app are placed as if it were that program: they fell on memory that
+Android's libraries use too, the graphics driver among them. (Read in the compiled code, and
+the logs show the crash from patch 0803 on; it was not followed in a debugger.) `CaptureNames` replaces them, and
+`scripts/check-host.sh` refuses any in the app.
+
 The photos of other apps with such names are still shown, as before. Tested with the real
 GalleryView.qml on stand-ins for Silica's components (10000 files); Silica's own PagedView
 with that many rows is to be seen on the phone.

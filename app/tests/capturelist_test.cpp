@@ -54,16 +54,17 @@ struct View {
 static void test_names()
 {
     bool d;
-    const double t = CaptureList::nameTime("photo__20261229_142914.jpg");
-    CHECK(t > 0 && CaptureList::nameTime("20261229_142914.jpg") == t, "with a prefix or without");
-    CHECK(CaptureList::nameTime("a_20261229_142914_123.jpg") == t + 123, "the milliseconds");
-    CHECK(qAbs(CaptureList::nameTime("a_20261229_142914_123-2.jpg") - (t + 123.02)) < 1e-3, "the counter");
-    CHECK(CaptureList::nameTime("a_20261229_142914_dev.jpg") > t && CaptureList::nameTime("a_20261229_142914_dev-2.jpg") > CaptureList::nameTime("a_20261229_142914_dev.jpg")
-          && CaptureList::nameTime("a_20261229_142914_dev-2.jpg") < t + 1, "developed again: just after its photo");
-    CHECK(CaptureList::nameTime("IMG_1234.jpg") < 0 && CaptureList::nameTime("a_20269929_142914.jpg") < 0, "no date, or not one");
-    CHECK(CaptureList::wanted("20261229_142914.jpg", &d) && !d && CaptureList::wanted("a_20261229_142914_123-2.DNG", &d) && d, "ours, and Jolla Camera's");
-    CHECK(CaptureList::wanted("x_abc.jpeg", &d) && !d, "an older name");
-    CHECK(!CaptureList::wanted("holiday.jpg", &d) && !CaptureList::wanted("a_20261229_142914.png", &d) && !CaptureList::wanted(".a_123456.jpg", &d), "not these");
+    const CaptureNames names;
+    const double t = names.time("photo__20261229_142914.jpg");
+    CHECK(t > 0 && names.time("20261229_142914.jpg") == t, "with a prefix or without");
+    CHECK(names.time("a_20261229_142914_123.jpg") == t + 123, "the milliseconds");
+    CHECK(qAbs(names.time("a_20261229_142914_123-2.jpg") - (t + 123.02)) < 1e-3, "the counter");
+    CHECK(names.time("a_20261229_142914_dev.jpg") > t && names.time("a_20261229_142914_dev-2.jpg") > names.time("a_20261229_142914_dev.jpg")
+          && names.time("a_20261229_142914_dev-2.jpg") < t + 1, "developed again: just after its photo");
+    CHECK(names.time("IMG_1234.jpg") < 0 && names.time("a_20269929_142914.jpg") < 0, "no date, or not one");
+    CHECK(names.wanted("20261229_142914.jpg", &d) && !d && names.wanted("a_20261229_142914_123-2.DNG", &d) && d, "ours, and Jolla Camera's");
+    CHECK(names.wanted("x_abc.jpeg", &d) && !d, "an older name");
+    CHECK(!names.wanted("holiday.jpg", &d) && !names.wanted("a_20261229_142914.png", &d) && !names.wanted(".a_123456.jpg", &d), "not these");
     CHECK(CaptureList::previewOf("/p/a_1.dng") == "/p/.previews/a_1_vf.jpg", "the preview's place");
 }
 
