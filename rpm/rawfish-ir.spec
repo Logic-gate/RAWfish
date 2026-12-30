@@ -1,7 +1,7 @@
 Name:       rawfish-ir
 Summary:    RAWfish-ir camera: the app with its engine
 # Keep in step with rawfish-ir-version.h (scripts/build-rpm.sh checks).
-Version:    0.3.13
+Version:    0.3.14
 # "beta" in the release, so the files say it: rawfish-ir-all-in-one-0.3.13-1.beta.<arch>.rpm.
 # The package's name and the version's order are untouched: the first
 # version after the beta takes a higher Version and a plain "1" here.
